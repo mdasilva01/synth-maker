@@ -36,11 +36,12 @@ export const modTargets = [
   { id: "amp", label: "Volume", unit: "%", range: 100, step: 1, decimals: 0 },
   { id: "drive", label: "Drive", unit: "dB", range: 18, step: 0.5, decimals: 1 },
   { id: "pan", label: "Pan", unit: "%", range: 100, step: 1, decimals: 0 },
-  { id: "morph", label: "Morph", unit: "%", range: 100, step: 1, decimals: 0 },
+  // Scans a Table oscillator's wavetable (Morph in older patches).
+  { id: "position", label: "Table position", unit: "%", range: 100, step: 1, decimals: 0 },
 ];
 
 // What a new route starts at, in the target's units.
-export const defaultRouteAmounts = { pitch: 2, filter: 1, filterHz: 1000, filter2: 1, amp: 50, drive: 6, pan: 50, morph: 50 };
+export const defaultRouteAmounts = { pitch: 2, filter: 1, filterHz: 1000, filter2: 1, amp: 50, drive: 6, pan: 50, position: 50 };
 
 export const lfoWaves = [
   { id: "sine", label: "Sine" },
@@ -190,11 +191,12 @@ export function sanitizeModulation(value) {
   });
 
   const routes = (Array.isArray(value?.routes) ? value.routes : [])
+    .map((route) => (route?.target === "morph" ? { ...route, target: "position" } : route))
     .filter((route) => route && getModTarget(route.target) && getSourceInfo(route.source, modulators))
     .slice(0, maxRoutes)
     .map((route) => {
       const target = getModTarget(route.target);
-      return { source: route.source, target: route.target, amount: number(route.amount, 0, -target.range, target.range), enabled: route.enabled !== false };
+      return { source: route.source, target: target.id, amount: number(route.amount, 0, -target.range, target.range), enabled: route.enabled !== false };
     });
 
   return { modulators, routes };

@@ -5,3 +5,4 @@
 import "./bitcrusher.js";
 import "./sync-oscillator.js";
 import "./modal-resonator.js";
+import "./wavetable.js";

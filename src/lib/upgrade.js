@@ -10,13 +10,17 @@
 //   Space panning      -> each oscillator's `pan`
 //   ring rate in Hz    -> ringModRatio (multiples of the note)
 //
+// Version 4 replaced Morph with wavetables: an oscillator that morphed
+// between two waves becomes a Table oscillator playing a two-frame table of
+// those waves, with Position where Morph was (and Morph routes move it).
+//
 // upgradeSound converts an older sound (a patch, or a song-mode sound) so it
 // plays the same. Song mode still builds sounds the old way, so the engine
 // upgrades whatever it is given.
 import { buildPreset } from "./shapes.js";
 import { createEnvelope, migrateLegacyModulation, nextModulatorId } from "./modulation.js";
 
-export const soundVersion = 3;
+export const soundVersion = 4;
 
 // Types that were mostly noise (they also always had noise on).
 export const noiseHeavyTypes = ["hat", "cymbal", "clap"];
@@ -126,6 +130,30 @@ const upgradeCache = new WeakMap();
 export function upgradeSound(sound) {
   if (!sound || sound.version >= soundVersion) return sound;
   if (upgradeCache.has(sound)) return upgradeCache.get(sound);
+  const upgraded = upgradeToV4(sound.version >= 3 ? sound : upgradeToV3(sound));
+  upgradeCache.set(sound, upgraded);
+  return upgraded;
+}
+
+function upgradeToV4(sound) {
+  const routes = sound.modulation.routes.map((route) => (route.target === "morph" ? { ...route, target: "position" } : route));
+  // In version 3 any Morph route gave every oscillator a morph partner.
+  const morphRouted = routes.some((route) => route.target === "position" && Math.abs(route.amount) > 1e-4);
+  const oscillators = (sound.oscillators ?? []).map((osc) => {
+    const { morph = 0, morphType = "square", morphWave, ...rest } = osc;
+    if (!(morph > 0.001 || morphRouted) || osc.type === "table") return rest;
+    return {
+      ...rest,
+      type: "table",
+      table: "pair",
+      tablePair: { a: { type: osc.type, wave: osc.wave }, b: { type: morphType, wave: morphWave } },
+      tablePosition: Math.min(1, Math.max(0, morph)),
+    };
+  });
+  return { ...sound, oscillators, modulation: { ...sound.modulation, routes }, version: soundVersion };
+}
+
+function upgradeToV3(sound) {
 
   const type = sound.synthType;
   const cutoff = sound.filterCutoff ?? 3400;
@@ -156,15 +184,13 @@ export function upgradeSound(sound) {
   const rest = { ...sound };
   legacyKeys.forEach((key) => delete rest[key]);
 
-  const upgraded = {
+  return {
     ...rest,
     oscillators: panOscillators(sound.oscillators ?? [], sound.synthSpace),
     modulation,
     ...getTypeNoiseColor(type, cutoff),
     noiseSnap: getTypeNoiseSnap(type),
     ringModRatio: ringRateToRatio(Number(sound.ringModRate ?? 48)),
-    version: soundVersion,
+    version: 3,
   };
-  upgradeCache.set(sound, upgraded);
-  return upgraded;
 }

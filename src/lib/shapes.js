@@ -83,6 +83,26 @@ export function sampleShape(shape, count, { inclusive = false } = {}) {
 
 // Fourier series of a drawn single-cycle wave, with the DC offset removed and
 // the oscillator's phase applied, for audioContext.createPeriodicWave.
+// Sine-series amplitude of harmonic n for the standard waves (the
+// oscillators' PeriodicWaves and the wavetable builder use these).
+export function getHarmonicAmplitude(type, n) {
+  if (type === "sine") return n === 1 ? 1 : 0;
+  if (type === "saw") return -(2 / Math.PI) * (1 / n);
+
+  if (type === "square") {
+    if (n % 2 === 0) return 0;
+    return (4 / Math.PI) * (1 / n);
+  }
+
+  if (type === "triangle") {
+    if (n % 2 === 0) return 0;
+    const k = (n - 1) / 2;
+    return (8 / (Math.PI * Math.PI)) * ((-1) ** k) * (1 / (n * n));
+  }
+
+  return 0;
+}
+
 export function shapeToHarmonics(shape, harmonicCount, phaseDegrees) {
   const sampleCount = 1024;
   const samples = sampleShape(shape, sampleCount);

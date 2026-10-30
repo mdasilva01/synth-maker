@@ -58,6 +58,7 @@ import { createDefaultModal, modalMaterials, modalShapes, sanitizeModal } from "
 // three.js is large, so the 3D object view loads only once its section opens.
 const ObjectViewer = lazy(() => import("./components/ObjectViewer.jsx"));
 const MathPanel = lazy(() => import("./components/MathPanel.jsx"));
+const WavetableView = lazy(() => import("./components/WavetableView.jsx"));
 import { NumberControl, SliderControl } from "./components/Controls.jsx";
 import { ChoiceLabel, InfoTip } from "./components/Explain.jsx";
 import { ExplainContext } from "./lib/explainContext.js";
@@ -84,7 +85,7 @@ import {
   effectsChainSamples,
   filterResponseSamples,
   industrialSamples,
-  morphedWaveSamples,
+  oscillatorWaveSamples,
   ottSamples,
   oscillatorMixSamples,
   reverbSamples,
@@ -100,11 +101,11 @@ import {
   rollShaper,
   envelopeDisplaySamples,
   sanitizeShape,
-  waveValueAt,
 } from "./lib/shapes.js";
+import { builtInTables, getOscillatorTableSpec, getTablePreview } from "./lib/wavetables.js";
 import { addFilterEnvelope, addPitchDrop, getSpacePan, getTypeNoiseColor, getTypeNoiseSnap, noiseHeavyTypes, ringRateToRatio, soundVersion, upgradeSound } from "./lib/upgrade.js";
 
-const waveTypes = ["sine", "saw", "square", "triangle", "draw"];
+const waveTypes = ["sine", "saw", "square", "triangle", "draw", "table"];
 const filterTypes = ["lowpass", "highpass", "bandpass", "formant", "comb"];
 const filter2Types = ["lowpass", "highpass", "bandpass", "notch"];
 const vowelLabels = ["A", "E", "I", "O", "U"];
@@ -215,8 +216,8 @@ const initPatch = {
     mod: "none",
     modAmount: 2,
     modRatio: 1,
-    morph: 0,
-    morphType: "square",
+    table: "harmonics",
+    tablePosition: 0,
   })),
   envelope: { attack: 0.01, decay: 0.2, sustain: 0.8, release: 0.3 },
   filter: {
@@ -259,8 +260,8 @@ function withAddedFlags(oscillators) {
   return oscillators.map((osc) => ({ ...osc, added: osc.added ?? osc.enabled }));
 }
 
-// Unison copies, FM/sync modulation, and the morph partner wave.
-const oscillatorDefaults = { pan: 0, unison: 1, unisonSpread: 20, mod: "none", modAmount: 2, modRatio: 1, morph: 0, morphType: "square" };
+// Unison copies, FM/sync modulation, and the wavetable (for Table waves).
+const oscillatorDefaults = { pan: 0, unison: 1, unisonSpread: 20, mod: "none", modAmount: 2, modRatio: 1, table: "harmonics", tablePosition: 0 };
 
 const initialOscillators = withAddedFlags([
   { id: 1, enabled: true, type: "saw", octave: 0, detune: -8, gain: 0.26, ...oscillatorDefaults },
@@ -428,6 +429,11 @@ function maxResonanceAt(cutoff) {
   return clamp(18 - (15 * Math.log2(Math.max(cutoff, 1) / 2500)) / Math.log2(9000 / 2500), 3, 18);
 }
 
+function tableLabel(osc) {
+  if (osc.table === "pair") return "morph pair";
+  return (builtInTables.find((table) => table.id === osc.table) ?? builtInTables[0]).label;
+}
+
 // How hard each note plays: the bar's first beat strongest, other beats a
 // little softer, off-beats softer still, with a slight human wobble.
 function getAccent(beat) {
@@ -474,7 +480,7 @@ function App() {
     setSynthSpace, setPatchName, setModal, setModulation, setDelaySync, setDelayDivision, setChorusSync,
     setChorusDivision,
   } = setters;
-  const [openSections, setOpenSections] = useState(["oscillators", "object", "modulation", "effects"]);
+  const [openSections, setOpenSections] = useState(["oscillators", "wavetable", "object", "modulation", "effects"]);
   const modulationRef = useRef(modulation);
   const noteStartRef = useRef(0);
 
@@ -517,6 +523,8 @@ function App() {
       // Private windows can block storage; the toggle still works this session.
     }
   }, [explainInline]);
+  // Which Table oscillator the wavetable view shows (the first one by default).
+  const [wavetableOscId, setWavetableOscId] = useState(null);
   // The math panel replaces the scope on the right while open.
   const [mathOpen, setMathOpen] = useState(false);
   // How far the 3D object visibly moves (display only; not saved).
@@ -672,14 +680,6 @@ function App() {
 
   function isSectionOpen(id) {
     return openSections.includes(id);
-  }
-
-  function selectMorphWave(id, morphType) {
-    if (isLocked(`osc-${id}`) || isLocked("group-oscillators")) return;
-
-    setOscillators((current) =>
-      current.map((osc) => (osc.id === id ? { ...osc, morphType, morphWave: osc.morphWave || createDefaultWave() } : osc))
-    );
   }
 
   function toggleSection(id) {
@@ -1044,7 +1044,7 @@ function App() {
     const drawWaveChance = type === "kick" || type === "tom" ? 0 : { clean: 0.04, balanced: 0.1, industrial: 0.18 }[mode] ?? 0.1;
     const jaggedWaves = ["gritty", "buzzy", "metallic"].includes(character);
 
-    // Unison follows density; FM, sync and morph appear by character and
+    // Unison follows density; FM, sync and wavetables appear by character and
     // quality. Drums stay simple so their pitch drops and transients read.
     const wildness = { clean: 0.4, balanced: 1, industrial: 1.5 }[mode] ?? 1;
     const rollOscillatorExtras = (index) => {
@@ -1061,7 +1061,8 @@ function App() {
       const modAllowed = !["kick", "tom", "hat", "cymbal", "clap", "snare"].includes(type);
       const modRoll = Math.random();
       const mod = !modAllowed ? "none" : modRoll < fmChance ? "fm" : modRoll < fmChance + syncChance ? "sync" : "none";
-      const morphOn = !isPercussiveType && chance(0.15 * wildness);
+      // A third of pitched oscillators play a wavetable.
+      const tableOn = !isPercussiveType && chance(1 / 3);
 
       return {
         unison: unison ? randInt(unison[0], unison[1]) : 1,
@@ -1069,8 +1070,7 @@ function App() {
         mod,
         modAmount: mod === "fm" ? rand(0.5, 2 + 2 * wildness, 2) : mod === "sync" ? rand(1.5, 2.5 + wildness * 1.5, 2) : 2,
         modRatio: mod === "fm" ? pick([1, 1, 2, 3, 0.5, 1.5]) : 1,
-        morph: morphOn ? rand(0.2, 0.8, 2) : 0,
-        morphType: pick(wavePool),
+        ...(tableOn ? { type: "table", table: pick(builtInTables).id, tablePosition: rand(0, 1, 2) } : {}),
       };
     };
 
@@ -1327,7 +1327,6 @@ function App() {
         const on = coin();
         const mod = pick(["none", "fm", "sync"]);
         const type = pick(waveTypes);
-        const morphType = pick(waveTypes);
         return {
           ...osc,
           added: on,
@@ -1344,9 +1343,8 @@ function App() {
           mod,
           modAmount: mod === "sync" ? round(uniform(1, 8), 2) : round(uniform(0, 10), 2),
           modRatio: pick(fmRatios),
-          morph: round(uniform(0, 1), 2),
-          morphType,
-          morphWave: morphType === "draw" ? randomWaveShape({ jagged: coin() }) : osc.morphWave,
+          table: pick(builtInTables).id,
+          tablePosition: round(uniform(0, 1), 2),
         };
       });
     }
@@ -2296,8 +2294,12 @@ function App() {
           mod: pickFrom(["none", "fm", "sync"], imported.mod, "none"),
           modAmount: num(imported.modAmount, 2, 0, 16),
           modRatio: fmRatios.includes(Number(imported.modRatio)) ? Number(imported.modRatio) : 1,
+          table: pickFrom([...builtInTables.map((table) => table.id), "pair"], imported.table, "harmonics"),
+          tablePosition: num(imported.tablePosition, 0, 0, 1),
+          tablePair: imported.tablePair ?? undefined,
+          // Read only by upgradeSound, for patches from before wavetables.
           morph: num(imported.morph, 0, 0, 1),
-          morphType: pickFrom(waveTypes, imported.morphType, oscillatorDefaults.morphType),
+          morphType: pickFrom(waveTypes, imported.morphType, "square"),
           morphWave: sanitizeShape(imported.morphWave, undefined),
         };
       }),
@@ -2376,6 +2378,8 @@ function App() {
     const upgraded = isCurrent ? loaded : upgradeSound(loaded);
     setPatch({
       ...Object.fromEntries(Object.keys(initialPatchState).map((key) => [key, upgraded[key]])),
+      // Morph fields only matter to upgradeSound.
+      oscillators: upgraded.oscillators.map(({ morph, morphType, morphWave, ...osc }) => osc), // eslint-disable-line no-unused-vars
       modulation: sanitizeModulation(upgraded.modulation),
     });
   }
@@ -2575,6 +2579,39 @@ function App() {
     .filter(([enabled]) => enabled)
     .map(([, name]) => name);
 
+  // The 3D wavetable view, while any Table oscillator is on.
+  const tableOscillators = oscillators.filter((osc) => osc.added && osc.enabled && osc.type === "table");
+  const shownTableOsc = tableOscillators.find((osc) => osc.id === wavetableOscId) ?? tableOscillators[0];
+  const wavetableSection = shownTableOsc ? (
+    <Section
+      info="tableKind"
+      title="Wavetable"
+      icon={<Layers size={15} />}
+      summary={`Osc ${shownTableOsc.id} · ${tableLabel(shownTableOsc)} · position ${Math.round((shownTableOsc.tablePosition ?? 0) * 100)}%`}
+      open={isSectionOpen("wavetable")}
+      onToggle={() => toggleSection("wavetable")}
+    >
+      {tableOscillators.length > 1 && (
+        <div className="segmented">
+          {tableOscillators.map((osc) => (
+            <button key={osc.id} type="button" className={osc.id === shownTableOsc.id ? "active" : ""} onClick={() => setWavetableOscId(osc.id)}>
+              Osc {osc.id}
+            </button>
+          ))}
+        </div>
+      )}
+      <Suspense fallback={<div className="wavetable-view is-loading">Loading 3D view…</div>}>
+        <WavetableView
+          frames={getTablePreview(getOscillatorTableSpec(shownTableOsc))}
+          position={shownTableOsc.tablePosition ?? 0}
+          disabled={isLocked("group-oscillators") || isLocked(`osc-${shownTableOsc.id}`)}
+          onPosition={(position) => updateOscillator(shownTableOsc.id, "tablePosition", position)}
+        />
+      </Suspense>
+      <p className="section-note">Each line is one frame of the table, front to back. The bright one is the wave at Position: drag up or down to move through the stack.</p>
+    </Section>
+  ) : null;
+
   // The six categories, in signal order down the left column.
   const oscillatorsSection = (
     <Section
@@ -2605,8 +2642,8 @@ function App() {
             key={osc.id}
             level={2}
             title={`Osc ${osc.id}`}
-            preview={<WavePreview values={morphedWaveSamples(osc, waveValueAt)} />}
-            summary={`${osc.type}${(osc.morph ?? 0) > 0 ? `→${osc.morphType}` : ""} · ${osc.octave > 0 ? "+" : ""}${osc.octave} oct · ${osc.detune > 0 ? "+" : ""}${osc.detune}¢ · ${osc.gain.toFixed(2)}${(osc.unison ?? 1) > 1 ? ` · ×${osc.unison}` : ""}${osc.mod === "fm" ? " · FM" : osc.mod === "sync" ? " · sync" : ""}`}
+            preview={<WavePreview values={oscillatorWaveSamples(osc)} />}
+            summary={`${osc.type === "table" ? `table: ${tableLabel(osc)} @ ${Math.round((osc.tablePosition ?? 0) * 100)}%` : osc.type} · ${osc.octave > 0 ? "+" : ""}${osc.octave} oct · ${osc.detune > 0 ? "+" : ""}${osc.detune}¢ · ${osc.gain.toFixed(2)}${(osc.unison ?? 1) > 1 ? ` · ×${osc.unison}` : ""}${osc.mod === "fm" ? " · FM" : osc.mod === "sync" ? " · sync" : ""}`}
             open={isOpen}
             onToggle={() => toggleSection(sectionId)}
             enabled={osc.enabled}
@@ -2646,7 +2683,20 @@ function App() {
                 onChange={(wave) => updateOscillator(osc.id, "wave", wave)}
               />
             ) : (
-              <WavePreview className="wave-preview large" width={320} height={80} values={morphedWaveSamples(osc, waveValueAt, 160)} />
+              <WavePreview className="wave-preview large" width={320} height={80} values={oscillatorWaveSamples(osc, 160)} />
+            )}
+            {osc.type === "table" && (
+              <>
+                <ChoiceLabel id="tableKind" choice={osc.table}>Table</ChoiceLabel>
+                <div className="segmented wrap">
+                  {[...builtInTables, ...(osc.tablePair ? [{ id: "pair", label: "Morph pair", note: "the two waves this oscillator morphed between" }] : [])].map((table) => (
+                    <button key={table.id} type="button" title={table.note} className={osc.table === table.id ? "active" : ""} onClick={() => updateOscillator(osc.id, "table", table.id)} disabled={oscLocked}>
+                      {table.label}
+                    </button>
+                  ))}
+                </div>
+                <SliderControl info="tablePosition" label="Position" value={osc.tablePosition ?? 0} min={0} max={1} step={0.01} decimals={2} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "tablePosition", value)} />
+              </>
             )}
 
             <div className="param-grid">
@@ -2655,25 +2705,6 @@ function App() {
               <NumberControl info="gain" label="Gain" value={osc.gain} min={0} max={0.8} step={0.01} decimals={2} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "gain", value)} />
               <NumberControl info="pan" label="Pan" value={osc.pan ?? 0} min={-1} max={1} step={0.01} decimals={2} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "pan", value)} />
             </div>
-
-            <ChoiceLabel id="morphTo" choice={osc.morphType}>Morph to</ChoiceLabel>
-            <div className="wave-buttons compact five">
-              {waveTypes.map((type) => (
-                <button key={type} className={osc.morphType === type ? "active" : ""} onClick={() => selectMorphWave(osc.id, type)} disabled={oscLocked}>
-                  {type}
-                </button>
-              ))}
-            </div>
-            {osc.morphType === "draw" && (
-              <ShapeEditor
-                shape={osc.morphWave || createDefaultWave()}
-                bipolar
-                disabled={oscLocked}
-                presets={["sine", "triangle", "rampDown", "square", "random"]}
-                onChange={(wave) => updateOscillator(osc.id, "morphWave", wave)}
-              />
-            )}
-            <SliderControl info="morph" label="Morph" value={osc.morph ?? 0} min={0} max={1} step={0.01} decimals={2} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "morph", value)} />
 
             <div className="osc-subhead">Unison</div>
             <div className="param-grid">
@@ -3453,6 +3484,7 @@ function App() {
         <div className="workspace">
           <div className="workspace-column">
             {oscillatorsSection}
+            {wavetableSection}
             {objectSection}
             {voiceSection}
             {filterSection}

@@ -1,11 +1,15 @@
 // Voice engine: builds each note's audio graph from a plain `sound` settings
 // object, plus the shared output stage, worklets, and loudness helpers.
 import { createDriveCurve } from "../lib/dsp.js";
-import { createDefaultWave, sampleShape, shapeToHarmonics } from "../lib/shapes.js";
+import { createDefaultWave, getHarmonicAmplitude, sampleShape, shapeToHarmonics } from "../lib/shapes.js";
 import { isWorkletReady, loadWorklets } from "./worklets.js";
 import { divisionSeconds, getActiveRoutes, getCurveLength, getLfoRate, getSourceInfo, sampleLfo } from "../lib/modulation.js";
 import { getMalletSeconds, getModalSpectrum } from "../lib/modal.js";
 import { upgradeSound } from "../lib/upgrade.js";
+import { getOscillatorTableSpec, getTable } from "../lib/wavetables.js";
+
+// Which wavetables each audio context has been sent (see createSource).
+const sentTables = new WeakMap();
 
 const sharedNoiseBuffers = new WeakMap();
 const sharedReverbImpulses = new WeakMap();
@@ -14,23 +18,6 @@ function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
-export function getHarmonicAmplitude(type, n) {
-  if (type === "sine") return n === 1 ? 1 : 0;
-  if (type === "saw") return -(2 / Math.PI) * (1 / n);
-
-  if (type === "square") {
-    if (n % 2 === 0) return 0;
-    return (4 / Math.PI) * (1 / n);
-  }
-
-  if (type === "triangle") {
-    if (n % 2 === 0) return 0;
-    const k = (n - 1) / 2;
-    return (8 / (Math.PI * Math.PI)) * ((-1) ** k) * (1 / (n * n));
-  }
-
-  return 0;
-}
 
 export function centsToMultiplier(cents) {
   return 2 ** (cents / 1200);
@@ -117,6 +104,7 @@ export function getDistortionLabel(type) {
 // Every processor loads from the bundled worklet module (src/audio/worklets).
 // `loadBitcrusherModule` is the older name, kept for existing callers.
 export { isWorkletReady, loadWorklets, loadWorklets as loadBitcrusherModule };
+export { getHarmonicAmplitude };
 
 export const keytrackReferenceHz = 261.63;
 
@@ -499,7 +487,10 @@ export function getPatchInputGain({
 
   enabledOscillators.forEach((osc) => {
     const oscFrequency = baseFrequency * 2 ** osc.octave;
-    const harmonicType = osc.type === "draw" ? "saw" : osc.type;
+    // Table oscillators are estimated by their first wave (a Morph pair) or
+    // as a saw (built-in tables are mostly bright).
+    const waveType = osc.type === "table" ? (osc.table === "pair" ? osc.tablePair?.a?.type : "saw") : osc.type;
+    const harmonicType = waveType === "draw" || !waveType ? "saw" : waveType;
     for (let n = 1; n <= 24 && n * oscFrequency < nyquist; n++) {
       const amplitude = osc.gain * getHarmonicAmplitude(harmonicType, n) * magnitudeAt(n * oscFrequency);
       filteredPower += (amplitude * amplitude) / 2;
@@ -827,7 +818,7 @@ function buildModulation(audioContext, { modulators, routes }, { now, tempo, tem
     }
 
     let params = targets[target] || [];
-    let perUnit = { pitch: 100, filter: 1200, filter2: 1200, filterHz: 1, pan: 0.01, morph: 0.01 }[target];
+    let perUnit = { pitch: 100, filter: 1200, filter2: 1200, filterHz: 1, pan: 0.01, position: 0.01 }[target];
     if (params.length === 0 && (target === "filter" || target === "filterHz")) {
       // Formant and comb filters have no cutoff in Hz. Filter 1 (Hz) moves
       // them by the equivalent cents at the cutoff setting.
@@ -998,16 +989,6 @@ export function getDelaySeconds({ delaySync, delayDivision, delayTime, tempo }) 
 
 const maxOscillatorSources = 40;
 
-// Maps morph / 2 (-1..1) to the morph clamped to 0..1.
-let morphClampCurve = null;
-function getMorphClampCurve() {
-  if (!morphClampCurve) {
-    morphClampCurve = new Float32Array(1025);
-    for (let i = 0; i < morphClampCurve.length; i++) morphClampCurve[i] = clamp(((i / 1024) * 2 - 1) * 2, 0, 1);
-  }
-  return morphClampCurve;
-}
-
 // Builds one voice's full audio graph. Shared by live notes, sample export
 // and loudness calibration so they always sound identical. `glideFrom`
 // starts every oscillator at another note's pitch and slides into this one.
@@ -1141,13 +1122,13 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
   ampGain.gain.linearRampToValueAtTime(sustain, now + envelopeAttack + decay);
   patchGain.gain.setValueAtTime(patchInputGain, now);
 
-  // --- Oscillators: unison copies, optional morph partner, FM or hard sync.
+  // --- Oscillators: unison copies, FM or hard sync. Table oscillators scan
+  // a wavetable (see lib/wavetables.js); their Position can be modulated.
   // Pitch targets scale with the played note (for glide); detune targets take
   // vibrato and pitch shapers.
   const pitchTargets = [];
   const detuneTargets = [];
-  const morphBuses = [];
-  const morphShaperActive = modulation.routes.some((route) => route.target === "morph" && Math.abs(route.amount) > 1e-4);
+  const positionTargets = [];
   const gliding = glideFrom !== null && glideTime > 0;
 
   function schedulePitch(param, frequency) {
@@ -1159,25 +1140,54 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
     }
   }
 
-  function createSource(oscSpec, waveType, drawnWave, frequency) {
+  // Worklet sources have no start/stop of their own: the start time is
+  // passed in at creation, and stop sends the time to go silent and end.
+  function asScheduledSource(node) {
+    node.start = () => {};
+    node.stop = (when) => node.port.postMessage({ stop: when });
+    return node;
+  }
+
+  function createSource(oscSpec, frequency) {
+    if (oscSpec.type === "table") {
+      if (!isWorkletReady(audioContext)) return null;
+      const table = getTable(getOscillatorTableSpec(oscSpec));
+      // Each table crosses into an audio context once; later notes name it.
+      let sent = sentTables.get(audioContext);
+      if (!sent) sentTables.set(audioContext, (sent = new Set()));
+      const firstUse = !sent.has(table.id);
+      sent.add(table.id);
+      const node = asScheduledSource(
+        new AudioWorkletNode(audioContext, "fourier-wavetable", {
+          numberOfInputs: 0,
+          numberOfOutputs: 1,
+          outputChannelCount: [1],
+          processorOptions: { ...(firstUse ? { table } : { tableId: table.id }), startTime: now },
+        })
+      );
+      node.parameters.get("position").setValueAtTime(clamp(oscSpec.tablePosition ?? 0, 0, 1), now);
+      node.parameters.get("sync").setValueAtTime(oscSpec.mod === "sync" ? clamp(oscSpec.modAmount ?? 2, 1, 16) : 1, now);
+      schedulePitch(node.parameters.get("frequency"), frequency);
+      positionTargets.push(node.parameters.get("position"));
+      return { node, frequency: node.parameters.get("frequency"), detune: node.parameters.get("detune") };
+    }
+
     if (oscSpec.mod === "sync" && isWorkletReady(audioContext)) {
-      const node = new AudioWorkletNode(audioContext, "fourier-sync-osc", {
-        numberOfInputs: 0,
-        numberOfOutputs: 1,
-        outputChannelCount: [1],
-        processorOptions: { wave: waveType === "draw" ? "saw" : waveType, startTime: now },
-      });
+      const node = asScheduledSource(
+        new AudioWorkletNode(audioContext, "fourier-sync-osc", {
+          numberOfInputs: 0,
+          numberOfOutputs: 1,
+          outputChannelCount: [1],
+          processorOptions: { wave: oscSpec.type === "draw" ? "saw" : oscSpec.type, startTime: now },
+        })
+      );
       node.parameters.get("ratio").setValueAtTime(clamp(oscSpec.modAmount ?? 2, 1, 16), now);
       schedulePitch(node.parameters.get("frequency"), frequency);
-      // Worklet sources have no start/stop of their own: the start time is
-      // passed in at creation, and stop sends the time to go silent and end.
-      node.start = () => {};
-      node.stop = (when) => node.port.postMessage({ stop: when });
       return { node, frequency: node.parameters.get("frequency"), detune: node.parameters.get("detune") };
     }
 
     const oscillator = audioContext.createOscillator();
-    oscillator.setPeriodicWave(createPhaseShiftedPeriodicWave(audioContext, waveType, oscSpec.phase ?? 0, drawnWave));
+    oscillator.setPeriodicWave(createPhaseShiftedPeriodicWave(audioContext, oscSpec.type, oscSpec.phase ?? 0, oscSpec.wave));
     schedulePitch(oscillator.frequency, frequency);
     return { node: oscillator, frequency: oscillator.frequency, detune: oscillator.detune };
   }
@@ -1185,8 +1195,7 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
   // Keep the total number of oscillator sources per voice bounded.
   const requestedSources = enabledOscillators.reduce((sum, osc) => {
     const copies = clamp(Math.round(osc.unison || 1), 1, 7);
-    const layers = (osc.morph || 0) > 0.001 || morphShaperActive ? 2 : 1;
-    return sum + copies * layers * (osc.mod === "fm" ? 2 : 1);
+    return sum + copies * (osc.mod === "fm" ? 2 : 1);
   }, 0);
   const unisonScale = requestedSources > maxOscillatorSources ? maxOscillatorSources / requestedSources : 1;
 
@@ -1195,36 +1204,10 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
     const spread = oscSpec.unisonSpread ?? 20;
     const oscFrequency = getOscillatorFrequency(baseFrequency, oscSpec);
     const basePan = clamp(oscSpec.pan ?? 0, -1, 1);
-    const useMorph = (oscSpec.morph || 0) > 0.001 || morphShaperActive;
     const oscGain = audioContext.createGain();
     oscGain.gain.setValueAtTime(oscSpec.gain / Math.sqrt(copies), now);
     oscGain.connect(sourceBus);
     nodes.push(oscGain);
-
-    // Morph crossfade: A gets (1 - m), B gets m, where m = base morph plus any morph shaper.
-    let morphInverter = null;
-    let morphClamp = null;
-    if (useMorph) {
-      const morphSource = audioContext.createConstantSource();
-      morphSource.offset.setValueAtTime(oscSpec.morph || 0, now);
-      const morphBus = audioContext.createGain();
-      morphInverter = audioContext.createGain();
-      morphInverter.gain.setValueAtTime(-1, now);
-      // Morph plus its modulation is clamped to 0..1 before it drives the
-      // crossfade, so routes can't push a layer's gain negative.
-      const morphHalf = audioContext.createGain();
-      morphHalf.gain.setValueAtTime(0.5, now);
-      morphClamp = audioContext.createWaveShaper();
-      morphClamp.curve = getMorphClampCurve();
-      morphSource.connect(morphBus);
-      morphBus.connect(morphHalf);
-      morphHalf.connect(morphClamp);
-      morphClamp.connect(morphInverter);
-      morphSource.start(now);
-      sources.push(morphSource);
-      morphBuses.push(morphBus);
-      nodes.push(morphBus, morphHalf, morphClamp, morphInverter);
-    }
 
     for (let copy = 0; copy < copies; copy++) {
       const position = copies === 1 ? 0 : copy / (copies - 1) - 0.5;
@@ -1234,48 +1217,33 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
       panner.connect(oscGain);
       nodes.push(panner);
 
-      const layers = [[oscSpec.type, oscSpec.wave, false]];
-      if (useMorph) layers.push([oscSpec.morphType || "square", oscSpec.morphWave, true]);
+      const source = createSource(oscSpec, frequency);
+      if (!source) continue;
+      source.node.connect(panner);
+      pitchTargets.push({ param: source.frequency, ratio: frequency / baseFrequency });
+      detuneTargets.push(source.detune);
 
-      layers.forEach(([waveType, drawnWave, isMorphTarget]) => {
-        const source = createSource(oscSpec, waveType, drawnWave, frequency);
-        let output = source.node;
+      if (oscSpec.mod === "fm" && (oscSpec.modAmount ?? 0) > 0) {
+        // 2-operator FM: a sine at frequency x ratio pushes this oscillator's
+        // frequency by index x modulator frequency.
+        const ratio = oscSpec.modRatio || 1;
+        const modulator = audioContext.createOscillator();
+        const modGain = audioContext.createGain();
+        modulator.type = "sine";
+        schedulePitch(modulator.frequency, frequency * ratio);
+        schedulePitch(modGain.gain, frequency * ratio * oscSpec.modAmount);
+        modulator.connect(modGain);
+        modGain.connect(source.frequency);
+        modulator.start(now);
+        sources.push(modulator);
+        nodes.push(modGain);
+        pitchTargets.push({ param: modulator.frequency, ratio: (frequency * ratio) / baseFrequency });
+        pitchTargets.push({ param: modGain.gain, ratio: (frequency * ratio * oscSpec.modAmount) / baseFrequency });
+        detuneTargets.push(modulator.detune);
+      }
 
-        if (useMorph) {
-          const crossfade = audioContext.createGain();
-          crossfade.gain.setValueAtTime(isMorphTarget ? 0 : 1, now);
-          (isMorphTarget ? morphClamp : morphInverter).connect(crossfade.gain);
-          source.node.connect(crossfade);
-          output = crossfade;
-          nodes.push(crossfade);
-        }
-
-        output.connect(panner);
-        pitchTargets.push({ param: source.frequency, ratio: frequency / baseFrequency });
-        detuneTargets.push(source.detune);
-
-        if (oscSpec.mod === "fm" && (oscSpec.modAmount ?? 0) > 0) {
-          // 2-operator FM: a sine at frequency x ratio pushes this oscillator's
-          // frequency by index x modulator frequency.
-          const ratio = oscSpec.modRatio || 1;
-          const modulator = audioContext.createOscillator();
-          const modGain = audioContext.createGain();
-          modulator.type = "sine";
-          schedulePitch(modulator.frequency, frequency * ratio);
-          schedulePitch(modGain.gain, frequency * ratio * oscSpec.modAmount);
-          modulator.connect(modGain);
-          modGain.connect(source.frequency);
-          modulator.start(now);
-          sources.push(modulator);
-          nodes.push(modGain);
-          pitchTargets.push({ param: modulator.frequency, ratio: (frequency * ratio) / baseFrequency });
-          pitchTargets.push({ param: modGain.gain, ratio: (frequency * ratio * oscSpec.modAmount) / baseFrequency });
-          detuneTargets.push(modulator.detune);
-        }
-
-        source.node.start(now);
-        sources.push(source.node);
-      });
+      source.node.start(now);
+      sources.push(source.node);
     }
   });
 
@@ -1351,7 +1319,7 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
       comb: filterStage1.combDelay ? { param: filterStage1.combDelay.delayTime, delay: 1 / getCombFrequency(filterCutoff, baseFrequency) } : null,
       filter2: filterStage2?.detuneParams ?? [],
       pan: [voicePanner.pan],
-      morph: morphBuses,
+      position: positionTargets,
     },
   });
   sources.push(...modulationNodes.sources);

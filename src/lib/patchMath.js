@@ -4,7 +4,8 @@
 // (renderStageTaps); this file only explains them.
 import { getActiveRoutes, getCurveLength, getLfoRate, getModulatorLabel, getSourceInfo, modTargets, sampleLfo } from "../lib/modulation.js";
 import { getModalSpectrum, modalMaterials, modalShapes } from "../lib/modal.js";
-import { sampleShape } from "../lib/shapes.js";
+import { sampleShape } from "./shapes.js";
+import { builtInTables } from "./wavetables.js";
 
 export const noteOffTime = 0.8;
 export const timelineEnd = 1.8;
@@ -91,6 +92,11 @@ export function lowestPeriod(sound, baseFrequency) {
 
 // --- Formulas ---------------------------------------------------------------------
 
+function tableName(osc) {
+  if (osc.table === "pair") return "pair";
+  return builtInTables.find((table) => table.id === osc.table)?.label.replace(/→/g, "to") ?? "table";
+}
+
 const waveSeries = {
   sine: String.raw`\sin\theta`,
   saw: String.raw`-\tfrac{2}{\pi}\sum_{n=1}^{64} \tfrac{\sin n\theta}{n}`,
@@ -131,14 +137,19 @@ export function buildFormulaTree(sound, context, t) {
   const oscillatorNodes = enabledOscillators.map((osc) => {
     const frequency = f0 * 2 ** osc.octave * 2 ** (osc.detune / 1200);
     const unison = Math.max(1, Math.round(osc.unison || 1));
-    const morph = (osc.morph || 0) > 0.001;
-    const wave = morph ? String.raw`\big(${n(1 - osc.morph)}\,w_\text{${osc.type}} + ${n(osc.morph)}\,w_\text{${osc.morphType}}\big)` : String.raw`w_\text{${osc.type}}`;
+    const isTable = osc.type === "table";
+    const wave = isTable ? String.raw`T_\text{${tableName(osc)}}` : String.raw`w_\text{${osc.type}}`;
     const phase = osc.mod === "fm" && osc.modAmount > 0 ? String.raw`2\pi \!\int\! \big(f + ${n(osc.modAmount)} f_m \sin 2\pi f_m t\big)dt` : String.raw`2\pi\,${n(frequency, 2)}\,t`;
     const children = [
       { id: `osc${osc.id}-f`, title: "f", tex: String.raw`${n(f0, 2)} \cdot 2^{${osc.octave}} \cdot 2^{${osc.detune}/1200} = ${n(frequency, 2)}\ \text{Hz}` },
-      { id: `osc${osc.id}-w`, title: `w_${osc.type}`, tex: String.raw`w(\theta) = ${waveSeries[osc.type] ?? waveSeries.saw}` },
+      isTable
+        ? {
+            id: `osc${osc.id}-w`,
+            title: "table",
+            tex: String.raw`T(\theta) = (1-\beta)F_k(\theta) + \beta F_{k+1}(\theta),\ k + \beta = ${n(osc.tablePosition ?? 0)}\,(N-1)`,
+          }
+        : { id: `osc${osc.id}-w`, title: `w_${osc.type}`, tex: String.raw`w(\theta) = ${waveSeries[osc.type] ?? waveSeries.saw}` },
     ];
-    if (morph) children.push({ id: `osc${osc.id}-m`, title: `w_${osc.morphType}`, tex: String.raw`w(\theta) = ${waveSeries[osc.morphType] ?? waveSeries.saw}` });
     if (unison > 1) children.push({ id: `osc${osc.id}-u`, title: "unison", tex: String.raw`${unison}\ \text{copies},\ f_i = f \cdot 2^{${n(osc.unisonSpread ?? 20, 0)}(i/${unison - 1} - 1/2)/1200}` });
     if (osc.mod === "fm") children.push({ id: `osc${osc.id}-fm`, title: "FM", tex: String.raw`f_m = ${n(osc.modRatio || 1)} f,\ \ \text{index } I = ${n(osc.modAmount)}` });
     if (osc.mod === "sync") children.push({ id: `osc${osc.id}-sync`, title: "sync", tex: String.raw`\text{runs at } ${n(Math.max(1, osc.modAmount))} f,\ \text{restarts every } 1/f` });
