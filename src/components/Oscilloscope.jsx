@@ -9,6 +9,9 @@ const flatScopePath = "M 0,110 L 720,110";
 const scopePoints = 280;
 const scopeCycles = 1;
 const scopeFreeRunSamples = 2048;
+// Older traces drawn behind the live one, stepped back into the screen.
+const trailCount = 4;
+const trailEvery = 4; // frames between trail snapshots
 
 // Draws the output waveform and publishes a smoothed output level as the
 // --level CSS variable (0..1) so the rest of the page can react to sound.
@@ -17,6 +20,7 @@ const scopeFreeRunSamples = 2048;
 export function Oscilloscope({ analyserRef }) {
   const glowPathRef = useRef(null);
   const tracePathRef = useRef(null);
+  const trailRefs = useRef([]);
   const readoutRef = useRef(null);
 
   useEffect(() => {
@@ -24,6 +28,8 @@ export function Oscilloscope({ analyserRef }) {
     let data;
     let level = 0;
     let lockedPeriod = 0;
+    let frameCount = 0;
+    const trail = [];
     const root = document.documentElement;
 
     function draw() {
@@ -84,6 +90,12 @@ export function Oscilloscope({ analyserRef }) {
 
       glowPathRef.current?.setAttribute("d", path);
       tracePathRef.current?.setAttribute("d", path);
+      frameCount++;
+      if (frameCount % trailEvery === 0) {
+        trail.unshift(path);
+        trail.length = Math.min(trail.length, trailCount);
+        trail.forEach((d, i) => trailRefs.current[i]?.setAttribute("d", d));
+      }
       if (readoutRef.current && readoutRef.current.textContent !== readout) readoutRef.current.textContent = readout;
       frameId = requestAnimationFrame(draw);
     }
@@ -125,6 +137,16 @@ export function Oscilloscope({ analyserRef }) {
           ))}
 
           <line x1="0" x2="720" y1="110" y2="110" className="axis" />
+          {Array.from({ length: trailCount }, (_, i) => (
+            <path
+              key={i}
+              ref={(node) => (trailRefs.current[i] = node)}
+              d={flatScopePath}
+              className="wave-path trail-path"
+              transform={`translate(${(i + 1) * 9} ${-(i + 1) * 7})`}
+              style={{ opacity: 0.32 - i * 0.07 }}
+            />
+          ))}
           <path ref={glowPathRef} d={flatScopePath} className="wave-path glow-path" />
           <path ref={tracePathRef} d={flatScopePath} className="wave-path" />
         </svg>

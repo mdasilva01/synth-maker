@@ -430,12 +430,25 @@ button {
   overflow: visible;
 }
 
-.wave-preview path {
+.wave-preview {
+  color: var(--accent);
+}
+
+.wave-preview .wave-line,
+.wave-preview .wave-echo {
   fill: none;
   stroke: var(--accent);
   stroke-width: 1.6;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
+}
+
+.wave-preview .wave-echo {
+  stroke-width: 1;
+}
+
+.wave-preview .wave-fill {
+  stroke: none;
 }
 
 .wave-preview.large {
@@ -448,7 +461,7 @@ button {
   box-sizing: border-box;
 }
 
-.wave-preview.large path {
+.wave-preview.large .wave-line {
   stroke-width: 2;
 }
 
@@ -1380,7 +1393,7 @@ and motion.
   border-color: rgba(105, 230, 255, 0.22);
 }
 
-.section:not(.disabled) .section-header .wave-preview path {
+.section:not(.disabled) .section-header .wave-preview .wave-line {
   filter: drop-shadow(0 0 4px rgba(105, 230, 255, 0.6));
 }
 
@@ -2005,4 +2018,17 @@ and motion.
   border-radius: 50%;
   background: var(--pink);
   box-shadow: 0 0 6px var(--pink);
+}
+
+/* Depth echoes behind the drawn shape and the scope trace. */
+.shape-echo {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.2;
+  pointer-events: none;
+}
+
+.trail-path {
+  stroke-width: 1.4;
+  filter: none;
 }

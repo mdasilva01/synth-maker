@@ -219,6 +219,15 @@ export default function MathDemo() {
         ctx.lineWidth = 1.5;
         tracePath(ctx, previous, width, height, scale);
       }
+      // Depth echoes: the same trace stepped back into the screen.
+      [3, 2, 1].forEach((step) => {
+        ctx.save();
+        ctx.translate(step * 7, -step * 5);
+        ctx.strokeStyle = `rgba(105,230,255,${0.3 - step * 0.08})`;
+        ctx.lineWidth = 1;
+        tracePath(ctx, view, width, height, scale, build ? build.progress : 1);
+        ctx.restore();
+      });
       ctx.strokeStyle = "#69e6ff";
       ctx.lineWidth = 2;
       ctx.shadowColor = "rgba(105,230,255,0.6)";
@@ -267,6 +276,13 @@ export default function MathDemo() {
         ctx.lineWidth = 1;
         plot(previousSpectrum, "rgba(255,255,255,0.18)");
       }
+      [2, 1].forEach((step) => {
+        ctx.save();
+        ctx.translate(step * 7, -step * 5);
+        ctx.lineWidth = 1;
+        plot(spectrum, `rgba(255,95,210,${0.28 - step * 0.09})`, build ? build.progress : 1);
+        ctx.restore();
+      });
       ctx.lineWidth = 1.6;
       plot(spectrum, "#ff5fd2", build ? build.progress : 1);
       // Filter response overlay on the filter and tone stages.
