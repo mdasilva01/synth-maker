@@ -3713,7 +3713,7 @@ function App() {
               </label>
               <label className="select-label">
                 <span className="dock-label-text">
-                  <InfoTip id="kbOctave">Oct</InfoTip>
+                  <InfoTip id="kbOctave" value={keyboardOctave}>Oct</InfoTip>
                 </span>
                 <select value={keyboardOctave} onChange={(e) => setKeyboardOctave(Number(e.target.value))} aria-label="Octave">
                   {[1, 2, 3, 4, 5, 6].map((octave) => (
@@ -3738,7 +3738,7 @@ function App() {
             </label>
             <label className="select-label tempo-label" title="Tempo for auto-play and for anything synced to the beat (LFOs, envelopes, delay, chorus)">
               <span className="dock-label-text">
-                  <InfoTip id="bpm">BPM</InfoTip>
+                  <InfoTip id="bpm" value={autoTempo}>BPM</InfoTip>
                 </span>
               <NumberField value={autoTempo} min={20} max={300} step={1} decimals={0} onChange={setAutoTempo} ariaLabel="Tempo in BPM" />
             </label>
@@ -3797,7 +3797,7 @@ function App() {
               </label>
               <label className="select-label" title="Delays the off-beats; 100% is a full triplet shuffle. Also used by Band">
                 <span className="new-sound-label">
-                  <InfoTip id="swing">Swing</InfoTip>
+                  <InfoTip id="swing" value={autoSwing}>Swing</InfoTip>
                 </span>
                 <NumberField value={Math.round(autoSwing * 100)} min={0} max={100} step={1} decimals={0} onChange={(value) => setAutoSwing(value / 100)} ariaLabel="Swing in percent" />
               </label>

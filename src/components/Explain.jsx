@@ -59,6 +59,19 @@ export function InfoTip({ id, value, choice, children }) {
 
   if (!entry) return null;
   const choiceText = choice !== undefined ? getChoiceText(id, choice) : null;
+  // A formula needs the control's value; one that can't be filled in (no
+  // value passed, or not a number it understands) is left out rather than
+  // showing NaN.
+  const filled = (make) => {
+    try {
+      const out = make(value);
+      return out === null || out === undefined || /NaN|undefined|Infinity/.test(String(out)) ? null : out;
+    } catch {
+      return null;
+    }
+  };
+  const mathTex = entry.math ? filled(entry.math) : null;
+  const extraText = entry.extra ? filled(entry.extra) : null;
 
   return (
     <span
@@ -101,8 +114,8 @@ export function InfoTip({ id, value, choice, children }) {
             <div className="info-title">{entry.title}</div>
             <p>{entry.short}</p>
             {choiceText && <p className="info-choice">{choiceText}</p>}
-            {entry.math && <TeX tex={entry.math(value)} />}
-            {entry.extra && <p className="info-extra">{entry.extra(value)}</p>}
+            {mathTex && <TeX tex={mathTex} />}
+            {extraText && <p className="info-extra">{extraText}</p>}
             {entry.interacts && (
               <p className="info-interacts">
                 <span>How it interacts</span>
