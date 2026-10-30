@@ -1,0 +1,132 @@
+{
+  "name": "swipe kick",
+  "createdWith": "Fourier Foundry",
+  "randomizer": {
+    "quality": "industrial",
+    "type": "kick",
+    "character": "gritty",
+    "motion": "still",
+    "space": "echo",
+    "transient": "snap",
+    "density": "stacked",
+    "register": "sub"
+  },
+  "oscillators": [
+    {
+      "id": 1,
+      "enabled": true,
+      "type": "triangle",
+      "octave": -2,
+      "detune": -17,
+      "gain": 0.12,
+      "phase": 288
+    },
+    {
+      "id": 2,
+      "enabled": true,
+      "type": "square",
+      "octave": 0,
+      "detune": -29,
+      "gain": 0.26,
+      "phase": 112
+    },
+    {
+      "id": 3,
+      "enabled": true,
+      "type": "triangle",
+      "octave": -1,
+      "detune": -13,
+      "gain": 0.11,
+      "phase": 350
+    },
+    {
+      "id": 4,
+      "enabled": false,
+      "type": "saw",
+      "octave": -1,
+      "detune": 31,
+      "gain": 0.11,
+      "phase": 20
+    },
+    {
+      "id": 5,
+      "enabled": false,
+      "type": "square",
+      "octave": 0,
+      "detune": -22,
+      "gain": 0.12,
+      "phase": 26
+    },
+    {
+      "id": 6,
+      "enabled": true,
+      "type": "triangle",
+      "octave": -1,
+      "detune": 14,
+      "gain": 0.07,
+      "phase": 155
+    },
+    {
+      "id": 7,
+      "enabled": false,
+      "type": "saw",
+      "octave": 1,
+      "detune": -31,
+      "gain": 0.15,
+      "phase": 23
+    },
+    {
+      "id": 8,
+      "enabled": true,
+      "type": "square",
+      "octave": -1,
+      "detune": 17,
+      "gain": 0.31,
+      "phase": 198
+    }
+  ],
+  "envelope": {
+    "attack": 0.0011200000000000001,
+    "decay": 0.053,
+    "sustain": 0.002,
+    "release": 0.0825
+  },
+  "filter": {
+    "type": "lowpass",
+    "cutoff": 396,
+    "resonance": 5.8,
+    "envelopeAmount": -1073
+  },
+  "lfo": {
+    "target": "off",
+    "rate": 2.36,
+    "depth": 75
+  },
+  "modifiers": {
+    "noiseLevel": 0,
+    "drive": 0.28,
+    "distortionType": "hardClip",
+    "bitcrushBits": 13,
+    "bitcrushAmount": 0.55,
+    "ringModRate": 216,
+    "ringModMix": 0,
+    "toneCutoff": 1184,
+    "toneResonance": 4.3,
+    "chorusMix": 0,
+    "chorusRate": 1.06,
+    "chorusDepthMs": 10,
+    "delayTime": 0.58,
+    "delayFeedback": 0,
+    "delayMix": 0,
+    "reverbDecay": 1.13,
+    "reverbMix": 0,
+    "enabled": {
+      "noise": false,
+      "chorus": false,
+      "delay": false,
+      "bitcrush": true,
+      "ringMod": false,
+      "reverb": false
+    }
+  }
+}

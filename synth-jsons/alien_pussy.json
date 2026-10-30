@@ -1,0 +1,132 @@
+{
+  "name": "alien pussy",
+  "createdWith": "Fourier Foundry",
+  "randomizer": {
+    "quality": "industrial",
+    "type": "pad",
+    "character": "dreamy",
+    "motion": "pulse",
+    "space": "slap",
+    "transient": "snap",
+    "density": "focused",
+    "register": "high"
+  },
+  "oscillators": [
+    {
+      "id": 1,
+      "enabled": true,
+      "type": "sine",
+      "octave": 1,
+      "detune": 15,
+      "gain": 0.32,
+      "phase": 220
+    },
+    {
+      "id": 2,
+      "enabled": true,
+      "type": "triangle",
+      "octave": 1,
+      "detune": 9,
+      "gain": 0.18,
+      "phase": 114
+    },
+    {
+      "id": 3,
+      "enabled": true,
+      "type": "sine",
+      "octave": 1,
+      "detune": 17,
+      "gain": 0.17,
+      "phase": 1
+    },
+    {
+      "id": 4,
+      "enabled": false,
+      "type": "sine",
+      "octave": 1,
+      "detune": 6,
+      "gain": 0.14,
+      "phase": 9
+    },
+    {
+      "id": 5,
+      "enabled": true,
+      "type": "triangle",
+      "octave": 1,
+      "detune": 11,
+      "gain": 0.31,
+      "phase": 75
+    },
+    {
+      "id": 6,
+      "enabled": false,
+      "type": "triangle",
+      "octave": 1,
+      "detune": 20,
+      "gain": 0.05,
+      "phase": 342
+    },
+    {
+      "id": 7,
+      "enabled": false,
+      "type": "triangle",
+      "octave": 2,
+      "detune": -14,
+      "gain": 0.06,
+      "phase": 20
+    },
+    {
+      "id": 8,
+      "enabled": false,
+      "type": "saw",
+      "octave": 2,
+      "detune": -9,
+      "gain": 0.11,
+      "phase": 89
+    }
+  ],
+  "envelope": {
+    "attack": 0.21476000000000003,
+    "decay": 0.229,
+    "sustain": 0.18600000000000003,
+    "release": 0.9680000000000001
+  },
+  "filter": {
+    "type": "lowpass",
+    "cutoff": 3683,
+    "resonance": 2.6,
+    "envelopeAmount": 321
+  },
+  "lfo": {
+    "target": "filter",
+    "rate": 4.53,
+    "depth": 1780
+  },
+  "modifiers": {
+    "noiseLevel": 0,
+    "drive": 0.34,
+    "distortionType": "softClip",
+    "bitcrushBits": 16,
+    "bitcrushAmount": 0,
+    "ringModRate": 25,
+    "ringModMix": 0.56,
+    "toneCutoff": 7828,
+    "toneResonance": 5.4,
+    "chorusMix": 0.11,
+    "chorusRate": 1.66,
+    "chorusDepthMs": 17.6,
+    "delayTime": 0.09,
+    "delayFeedback": 0.14,
+    "delayMix": 0.21,
+    "reverbDecay": 0.58,
+    "reverbMix": 0.02,
+    "enabled": {
+      "noise": false,
+      "chorus": true,
+      "delay": true,
+      "bitcrush": false,
+      "ringMod": true,
+      "reverb": true
+    }
+  }
+}

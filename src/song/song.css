@@ -1,0 +1,405 @@
+/* Blind song page. Shares tokens, buttons, scope, and wave previews with the
+   synth (App.css); everything here is layout and song-specific pieces. */
+
+.song-app {
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-x: clip;
+  background:
+    radial-gradient(circle at 75% 18%, rgba(72, 205, 255, 0.1), transparent 30%),
+    radial-gradient(circle at 22% 80%, rgba(160, 110, 255, 0.11), transparent 32%),
+    #03101d;
+}
+
+.song-app::before {
+  content: "";
+  position: fixed;
+  inset: -20%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 22% 28%, rgba(255, 95, 210, 0.16), transparent 34%),
+    radial-gradient(circle at 78% 18%, rgba(105, 230, 255, 0.15), transparent 32%),
+    radial-gradient(circle at 62% 82%, rgba(167, 123, 255, 0.16), transparent 36%);
+  opacity: calc(0.55 + var(--level) * 0.9);
+  animation: ambient-drift 28s ease-in-out infinite alternate;
+}
+
+.song-topbar a.patch-button {
+  text-decoration: none;
+}
+
+.song-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid rgba(105, 230, 255, 0.12);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.18);
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+
+.fact b {
+  color: var(--text);
+}
+
+.song-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 10px;
+  align-items: start;
+}
+
+.song-tracks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.song-track {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel);
+  backdrop-filter: blur(16px);
+  transition: border-color 0.2s ease, box-shadow 0.25s ease;
+}
+
+.song-track.current {
+  border-color: rgba(255, 95, 210, 0.45);
+  box-shadow: 0 0 24px rgba(255, 95, 210, 0.12);
+}
+
+.song-track.chosen {
+  border-color: rgba(124, 255, 107, 0.22);
+}
+
+.song-track.verdict-great {
+  border-color: rgba(124, 255, 107, 0.6);
+}
+
+.song-track.verdict-okay {
+  border-color: rgba(255, 170, 70, 0.55);
+}
+
+.song-track.verdict-clash {
+  border-color: rgba(255, 110, 110, 0.6);
+}
+
+/* After the reveal, each part's pattern takes its verdict color. */
+.song-tracks .song-track.verdict-great .pattern-hit,
+.song-tracks .song-track.verdict-great .pattern-note {
+  fill: var(--green);
+}
+
+.song-tracks .song-track.verdict-okay .pattern-hit,
+.song-tracks .song-track.verdict-okay .pattern-note {
+  fill: #ffaa46;
+}
+
+.song-tracks .song-track.verdict-clash .pattern-hit,
+.song-tracks .song-track.verdict-clash .pattern-note {
+  fill: #ff6e6e;
+}
+
+.song-track-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  cursor: pointer;
+}
+
+.song-track-role {
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.song-track-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--green);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.song-track-pending {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-style: italic;
+}
+
+.song-track.current .song-track-pending {
+  color: var(--pink);
+}
+
+.pattern-view {
+  display: block;
+  width: 100%;
+  height: 46px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.pattern-beat {
+  fill: rgba(255, 255, 255, 0.025);
+}
+
+.pattern-beat.bar {
+  fill: rgba(255, 255, 255, 0.05);
+}
+
+.pattern-hit,
+.pattern-note {
+  fill: var(--accent);
+  opacity: 0.85;
+}
+
+.song-track.current .pattern-hit,
+.song-track.current .pattern-note {
+  fill: var(--pink);
+}
+
+.song-track.chosen .pattern-hit,
+.song-track.chosen .pattern-note {
+  fill: var(--green);
+}
+
+.pattern-playhead {
+  stroke: white;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 0 4px white);
+}
+
+.candidate-card {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 95, 210, 0.3);
+  background: rgba(0, 0, 0, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: rise-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* Three sounds to listen to freely, then one to choose. */
+.candidate-picks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.candidate-pick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 14px 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.2s ease, transform 0.1s ease;
+}
+
+.candidate-pick:hover:not(:disabled) {
+  border-color: rgba(105, 230, 255, 0.45);
+  background: rgba(105, 230, 255, 0.08);
+}
+
+.candidate-pick:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.candidate-pick.selected {
+  border-color: var(--pink);
+  background: rgba(255, 95, 210, 0.12);
+}
+
+.candidate-pick.chosen:not(.selected) {
+  border-color: rgba(124, 255, 107, 0.45);
+}
+
+.candidate-pick.playing {
+  box-shadow: 0 0 18px rgba(255, 95, 210, 0.4);
+}
+
+.candidate-pick:disabled {
+  cursor: wait;
+}
+
+.choose-button {
+  justify-content: center;
+}
+
+.choose-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.candidate-card .export-button,
+.score-actions .patch-button,
+.score-actions .export-button,
+.song-topbar .patch-button,
+.song-topbar .randomize-button {
+  padding: 6px 11px;
+  gap: 6px;
+  font-size: 0.78rem;
+}
+
+.song-side {
+  position: sticky;
+  top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.song-side .visual-panel {
+  display: flex;
+}
+
+.song-side .scope {
+  flex: 1;
+  height: 150px;
+}
+
+.song-panel {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel);
+  backdrop-filter: blur(16px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.song-panel h2 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.95rem;
+}
+
+.song-panel h2 svg {
+  color: var(--accent);
+}
+
+.song-panel p {
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.song-progress {
+  color: var(--text) !important;
+  font-weight: 700;
+}
+
+.reveal-button {
+  justify-content: center;
+  padding: 10px 14px;
+  font-size: 0.9rem;
+}
+
+.reveal-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.score-panel {
+  text-align: center;
+  align-items: stretch;
+}
+
+.score-label {
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.score-value {
+  font-size: 3.2rem;
+  font-weight: 900;
+  line-height: 1;
+  background: linear-gradient(90deg, var(--accent), var(--pink));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.score-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.score-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--pink));
+  box-shadow: 0 0 12px rgba(255, 95, 210, 0.5);
+}
+
+.score-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+@media (max-width: 900px) {
+  .song-stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .song-side {
+    position: static;
+    order: -1;
+  }
+
+}
+
+/* A part the player turned off: still visible, clearly out of the song. */
+.song-track.off {
+  opacity: 0.45;
+  border-style: dashed;
+}
+
+.song-track.off .pattern-hit,
+.song-track.off .pattern-note {
+  fill: rgba(255, 255, 255, 0.35);
+}
+
+.song-track-head .toggle {
+  min-width: 0;
+  padding: 4px 10px;
+  font-size: 0.68rem;
+}

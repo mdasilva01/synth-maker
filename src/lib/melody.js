@@ -1,0 +1,130 @@
+// Phrase generators for auto-play. A phrase is a list of notes
+// { start, length, midi } in beats (quarter notes), always 4 bars of 4/4.
+
+export const scales = {
+  major: { label: "Major", steps: [0, 2, 4, 5, 7, 9, 11], parent: "major" },
+  minor: { label: "Minor", steps: [0, 2, 3, 5, 7, 8, 10], parent: "minor" },
+  majorPentatonic: { label: "Major pent", steps: [0, 2, 4, 7, 9], parent: "major" },
+  minorPentatonic: { label: "Minor pent", steps: [0, 3, 5, 7, 10], parent: "minor" },
+};
+
+// The 8 keyboard keys for a scale, as semitones above the root.
+export function keyboardPattern(scaleId) {
+  const { steps } = scales[scaleId] || scales.major;
+  return Array.from({ length: 8 }, (_, i) => steps[i % steps.length] + 12 * Math.floor(i / steps.length));
+}
+
+// Chord roots per bar, as semitones above the key's root, with chord tones
+// built from the parent major/minor scale.
+const progressions = {
+  major: [
+    [0, 7, 9, 5], // I V vi IV
+    [0, 9, 5, 7], // I vi IV V
+    [0, 5, 7, 0], // I IV V I
+  ],
+  minor: [
+    [0, 8, 3, 10], // i VI III VII
+    [0, 5, 7, 0], // i iv v i
+    [0, 10, 8, 7], // i VII VI v
+  ],
+};
+
+const parentSteps = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10] };
+
+function chordTones(rootSemitone, parent) {
+  const steps = parentSteps[parent];
+  const index = steps.indexOf(rootSemitone % 12);
+  if (index === -1) return [rootSemitone, rootSemitone + 4, rootSemitone + 7];
+  return [0, 2, 4].map((offset) => {
+    const step = index + offset;
+    return steps[step % 7] + 12 * Math.floor(step / 7);
+  });
+}
+
+// Bar rhythms in eighth notes (each sums to 8).
+const rhythms = [
+  [2, 2, 2, 2],
+  [1, 1, 2, 2, 2],
+  [3, 1, 2, 2],
+  [2, 1, 1, 2, 2],
+  [2, 2, 4],
+  [1, 1, 1, 1, 2, 2],
+  [3, 3, 2],
+  [2, 2, 2, 1, 1],
+];
+const cadenceRhythms = [[2, 2, 4], [4, 4], [3, 1, 4], [2, 1, 1, 4]];
+
+function pick(items) {
+  return items[Math.floor(Math.random() * items.length)];
+}
+
+function weightedStep() {
+  const roll = Math.random();
+  const size = roll < 0.6 ? 1 : roll < 0.7 ? 0 : roll < 0.9 ? 2 : 3 + Math.floor(Math.random() * 2);
+  return Math.random() < 0.5 ? -size : size;
+}
+
+// A 4-bar melody: chord tones on strong beats, mostly stepwise motion in
+// between, the first bar's rhythm echoed in bar 3, and a cadence on the root.
+export function generateMelodyPhrase({ rootMidi, scaleId, progression: fixedProgression = null }) {
+  const scale = scales[scaleId] || scales.major;
+  const { steps } = scale;
+  // Callers with their own harmony (the song generator) pass chord roots per bar.
+  const progression = fixedProgression || pick(progressions[scale.parent]);
+  const degreeToMidi = (degree) => rootMidi + 12 * Math.floor(degree / steps.length) + steps[((degree % steps.length) + steps.length) % steps.length];
+  const minDegree = 0;
+  const maxDegree = Math.round(steps.length * 1.6);
+
+  // Scale degree closest to `from` whose pitch class is one of the chord tones.
+  const nearestChordDegree = (from, tones) => {
+    let best = from;
+    let bestDistance = Infinity;
+    for (let degree = minDegree; degree <= maxDegree; degree++) {
+      const pitchClass = (degreeToMidi(degree) - rootMidi) % 12;
+      if (tones.some((tone) => tone % 12 === pitchClass) && Math.abs(degree - from) < bestDistance) {
+        best = degree;
+        bestDistance = Math.abs(degree - from);
+      }
+    }
+    return best;
+  };
+
+  const motif = pick(rhythms);
+  const barRhythms = [motif, pick(rhythms), motif, pick(cadenceRhythms)];
+  const notes = [];
+  let degree = Math.round(steps.length * 0.6);
+
+  barRhythms.forEach((rhythm, bar) => {
+    const tones = chordTones(progression[bar], scale.parent);
+    let position = 0;
+
+    rhythm.forEach((eighths, index) => {
+      const isLastNote = bar === 3 && index === rhythm.length - 1;
+      const onStrongBeat = position % 4 === 0;
+
+      if (isLastNote) {
+        degree = degree > steps.length * 0.8 ? steps.length : 0;
+      } else if (onStrongBeat) {
+        degree = nearestChordDegree(degree, tones);
+      } else {
+        degree += weightedStep();
+        if (degree < minDegree) degree = minDegree + 1;
+        if (degree > maxDegree) degree = maxDegree - 1;
+      }
+
+      // Occasional rests on weak notes keep phrases from feeling like scales.
+      const rest = !isLastNote && !onStrongBeat && Math.random() < 0.12;
+      if (!rest) notes.push({ start: bar * 4 + position / 2, length: eighths / 2, midi: degreeToMidi(degree) });
+      position += eighths;
+    });
+  });
+
+  return notes;
+}
+
+// The root note repeated in a steady pulse (eighth notes, accents on the beat
+// are left to the sound itself).
+export function generateRepeatPhrase({ rootMidi, subdivision = 2 }) {
+  const step = 1 / subdivision;
+  return Array.from({ length: 16 * subdivision }, (_, i) => ({ start: i * step, length: step, midi: rootMidi }));
+}
