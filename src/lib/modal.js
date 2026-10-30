@@ -166,6 +166,15 @@ function getRawModes(shape, material) {
   }));
 }
 
+// A mode's displacement at (u, v). Membrane and bell modes come in rotated
+// pairs; they are oriented to the strike angle so the strike lands on a peak
+// and only that orientation rings.
+export function evaluateMode(modal, mode, u, v) {
+  if (modal.shape === "membrane") return mode.shape(u, v, modal.strikeV);
+  if (modal.shape === "bell") return mode.shape(u, v, modal.strikeU);
+  return mode.shape(u, v);
+}
+
 // Mode shapes for drawing: each mode with its normalized amplitude at the
 // current strike point, so the viewer and the sound agree.
 export function getModes(modal) {
@@ -174,14 +183,7 @@ export function getModes(modal) {
   const stretch = 1 + (modal.stretch || 0);
 
   const modes = raw.map((mode) => {
-    // Membrane modes orient to the strike angle and bell modes to the strike
-    // angle around the rim, so the strike always lands on a peak there.
-    const atStrike =
-      modal.shape === "membrane"
-        ? mode.shape(modal.strikeU, modal.strikeV, modal.strikeV)
-        : modal.shape === "bell"
-          ? mode.shape(modal.strikeU, modal.strikeV, modal.strikeU)
-          : mode.shape(modal.strikeU, modal.strikeV);
+    const atStrike = evaluateMode(modal, mode, modal.strikeU, modal.strikeV);
     const ratio = mode.ratio ** stretch;
     return {
       ratio,

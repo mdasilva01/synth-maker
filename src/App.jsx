@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import JSZip from "jszip";
 import {
   Waves,
@@ -23,12 +23,17 @@ import {
   Redo2,
   Grid3x3,
   Cable,
+  Box,
 } from "lucide-react";
 import "./App.css";
 import { usePatchHistory } from "./state/usePatchHistory.js";
 import { createDefaultModMatrix, getModSource, getModTarget, sanitizeModMatrix, lfo2Waves } from "./lib/modMatrix.js";
 import { ModMatrixPanel } from "./components/ModMatrixPanel.jsx";
 import { connectMidi, createControllerBus, isMidiSupported, pitchBendRangeCents } from "./audio/midi.js";
+import { createDefaultModal, modalMaterials, modalShapes, sanitizeModal } from "./lib/modal.js";
+
+// three.js is large, so the 3D object view loads only once its section opens.
+const ObjectViewer = lazy(() => import("./components/ObjectViewer.jsx"));
 import { NumberControl, SliderControl } from "./components/Controls.jsx";
 import { Section } from "./components/Section.jsx";
 import { audioBufferToWav } from "./audio/wav.js";
@@ -303,6 +308,7 @@ const initialPatchState = {
   synthRegister: "mid",
   patchName: "Synthpop Lead",
   modMatrix: createDefaultModMatrix(),
+  modal: createDefaultModal(),
   lfo2Rate: 2,
   lfo2Wave: "triangle",
 };
@@ -409,7 +415,7 @@ function App() {
     chorusDepthMs, delayTime, delayFeedback, delayMix, distortionType, bitcrushBits, bitcrushAmount,
     ringModRate, ringModMix, toneCutoff, toneResonance, reverbDecay, reverbMix, noiseEnabled, chorusEnabled,
     delayEnabled, bitcrushEnabled, ringModEnabled, reverbEnabled, randomizeMode, synthType, synthCharacter,
-    synthMotion, synthSpace, synthTransient, synthDensity, synthRegister, patchName, modMatrix, lfo2Rate, lfo2Wave,
+    synthMotion, synthSpace, synthTransient, synthDensity, synthRegister, patchName, modMatrix, lfo2Rate, lfo2Wave, modal,
   } = patch;
   const {
     setOscillators, setShapers, setAttack, setDecay, setSustain, setRelease, setFilterType, setFilterCutoff,
@@ -421,9 +427,9 @@ function App() {
     setBitcrushAmount, setRingModRate, setRingModMix, setToneCutoff, setToneResonance, setReverbDecay,
     setReverbMix, setNoiseEnabled, setChorusEnabled, setDelayEnabled, setBitcrushEnabled, setRingModEnabled,
     setReverbEnabled, setRandomizeMode, setSynthType, setSynthCharacter, setSynthMotion, setSynthSpace,
-    setSynthTransient, setSynthDensity, setSynthRegister, setPatchName, setModMatrix, setLfo2Rate, setLfo2Wave,
+    setSynthTransient, setSynthDensity, setSynthRegister, setPatchName, setModMatrix, setLfo2Rate, setLfo2Wave, setModal,
   } = setters;
-  const [openSections, setOpenSections] = useState(["oscillators", "shapers", "effects"]);
+  const [openSections, setOpenSections] = useState(["oscillators", "object", "shapers", "effects"]);
   const shapersRef = useRef(shapers);
   const noteStartRef = useRef(0);
 
@@ -470,6 +476,8 @@ function App() {
   // Live MIDI: held notes by MIDI number, plus notes the sustain pedal is holding.
   const midiRef = useRef({ connection: null, notes: new Map(), sustain: false, sustained: new Set() });
   const midiLatestRef = useRef(null);
+  // When the struck object last rang, for the 3D view's animation.
+  const modalHitRef = useRef(null);
 
   useEffect(() => {
     shapersRef.current = shapers;
@@ -1263,6 +1271,7 @@ function App() {
     modMatrix,
     lfo2Rate,
     lfo2Wave,
+    modal,
   };
 
   // Held notes share the loudness budget: each voice is scaled by 1/sqrt(N),
@@ -1280,8 +1289,12 @@ function App() {
     held.forEach((voice) => voice.outputNode.gain.setTargetAtTime(voice.baseGain * scale, audioContext.currentTime, 0.04));
   }
 
-  function triggerNote(baseFrequency, { glideFrom = null, velocity = 1 } = {}) {
-    const hasSource = oscillators.some((osc) => osc.enabled) || (noiseEnabled && noiseLevel > 0);
+  // `soundOverride` plays settings that haven't reached state yet (striking
+  // the 3D object moves the strike point and plays it in the same click).
+  function triggerNote(baseFrequency, { glideFrom = null, velocity = 1, soundOverride = null } = {}) {
+    const voiceSound = soundOverride ?? sound;
+    const hasSource =
+      voiceSound.oscillators.some((osc) => osc.enabled) || (voiceSound.noiseEnabled && voiceSound.noiseLevel > 0) || voiceSound.modal?.enabled;
     if (!hasSource) return null;
 
     const audioContext = getAudioContext();
@@ -1290,7 +1303,7 @@ function App() {
     const baseGain = voiceOutputGain * getCalibratedGain(levelCalibrationRef.current, baseFrequency);
     const heldAfterThisNote = activeVoicesRef.current.filter((item) => !item.released).length + 1;
     const voice = {
-      ...buildVoice(audioContext, sound, {
+      ...buildVoice(audioContext, voiceSound, {
         baseFrequency,
         now: audioContext.currentTime,
         destination: masterBusRef.current.input,
@@ -1306,6 +1319,7 @@ function App() {
 
     activeVoicesRef.current.push(voice);
     noteStartRef.current = performance.now();
+    if (voiceSound.modal?.enabled) modalHitRef.current = { time: performance.now(), velocity };
     rebalanceHeldVoices();
 
     return voice;
@@ -1315,9 +1329,9 @@ function App() {
   // for the keyboard and auto-play. Mono keeps one voice and glides from the
   // last note; legato also slides an already-sounding voice instead of
   // retriggering it. Held notes stack, so releasing one returns to the last.
-  function noteOn(frequency, { velocity = 1 } = {}) {
+  function noteOn(frequency, { velocity = 1, sound: soundOverride = null } = {}) {
     if (voiceMode === "poly") {
-      const voice = triggerNote(frequency, { velocity });
+      const voice = triggerNote(frequency, { velocity, soundOverride });
       return voice ? { voice } : null;
     }
 
@@ -1330,7 +1344,7 @@ function App() {
     } else {
       if (sounding) releaseVoice(sounding);
       const glideFrom = glideTime > 0 && mono.lastFrequency ? mono.lastFrequency : null;
-      mono.voice = triggerNote(frequency, { glideFrom, velocity });
+      mono.voice = triggerNote(frequency, { glideFrom, velocity, soundOverride });
       if (!mono.voice) return null;
     }
 
@@ -1458,6 +1472,20 @@ function App() {
     denied: "MIDI access was blocked. Allow it in the browser's site settings, then try again.",
     on: midiDevices.length === 0 ? "Connected. Plug in a MIDI device and it will be picked up. Click to disconnect." : `Listening to ${midiDevices.join(", ")}. Click to disconnect.`,
   }[midiStatus];
+
+  function updateModal(changes) {
+    if (isLocked("group-object")) return;
+    setModal((current) => ({ ...current, ...changes }));
+  }
+
+  // Clicking the 3D object moves the strike point there and plays the
+  // keyboard's first note with it (turning the object on if it was off).
+  function strikeObject(strikeU, strikeV) {
+    const nextModal = isLocked("group-object") ? { ...modal, enabled: true } : { ...modal, enabled: true, strikeU, strikeV };
+    setModal(nextModal);
+    const handle = noteOn(keyboardNotes[0].frequency, { sound: { ...sound, modal: nextModal } });
+    if (handle) setTimeout(() => noteOff(handle), 240);
+  }
 
   function startKeyboardNote(noteIndex) {
     const note = keyboardNotes[noteIndex];
@@ -1633,6 +1661,26 @@ function App() {
 
   useEffect(() => clearAutoPlay, []);
 
+  // Start audio (and load the worklet processors) on the first click or key
+  // press anywhere, so the first note played doesn't wait on them.
+  const getAudioContextRef = useRef(null);
+  useEffect(() => {
+    getAudioContextRef.current = getAudioContext;
+  });
+  useEffect(() => {
+    function warmUp() {
+      getAudioContextRef.current?.();
+      window.removeEventListener("pointerdown", warmUp, true);
+      window.removeEventListener("keydown", warmUp, true);
+    }
+    window.addEventListener("pointerdown", warmUp, true);
+    window.addEventListener("keydown", warmUp, true);
+    return () => {
+      window.removeEventListener("pointerdown", warmUp, true);
+      window.removeEventListener("keydown", warmUp, true);
+    };
+  }, []);
+
   useEffect(() => {
     function handleGlobalKeyDown(event) {
       keyboardHandlersRef.current.keyDown?.(event);
@@ -1740,6 +1788,7 @@ function App() {
         matrix: modMatrix,
         lfo2: { rate: lfo2Rate, wave: lfo2Wave },
       },
+      object: modal,
       modifiers: {
         noiseLevel,
         drive,
@@ -1871,6 +1920,7 @@ function App() {
     setModMatrix(sanitizeModMatrix(modulation.matrix));
     setLfo2Rate(clamp(Number(modulation.lfo2?.rate ?? 2), 0.05, 20));
     setLfo2Wave(lfo2Waves.includes(modulation.lfo2?.wave) ? modulation.lfo2.wave : "triangle");
+    setModal(sanitizeModal(patch.object));
 
     setNoiseLevel(clamp(Number(modifiers.noiseLevel ?? noiseLevel), 0, 0.3));
     setDrive(clamp(Number(modifiers.drive ?? drive), 0, 1));
@@ -2373,6 +2423,88 @@ function App() {
           <div className="visual-panel">
             <Oscilloscope analyserRef={outputAnalyserRef} />
           </div>
+
+          <Section
+            title="Object"
+            icon={<Box size={15} />}
+            summary={
+              modal.enabled
+                ? `${modalMaterials.find((item) => item.id === modal.material)?.label} ${modalShapes.find((item) => item.id === modal.shape)?.label.toLowerCase()} · ${modal.hardness > 0.66 ? "hard" : modal.hardness < 0.33 ? "soft" : "medium"} mallet`
+                : "off · click the object to strike it"
+            }
+            open={isSectionOpen("object")}
+            onToggle={() => toggleSection("object")}
+            className={`${isLocked("group-object") ? "frozen" : ""} ${modal.enabled ? "" : "disabled"}`}
+            actions={
+              <>
+                <GroupLockButton locked={isLocked("group-object")} label="Object" onToggle={() => toggleLock("group-object")} />
+                <button className={modal.enabled ? "toggle active" : "toggle"} onClick={() => updateModal({ enabled: !modal.enabled })} disabled={isLocked("group-object")}>
+                  {modal.enabled ? "On" : "Off"}
+                </button>
+              </>
+            }
+          >
+            <Suspense fallback={<div className="object-viewer is-loading">Loading 3D view…</div>}>
+              <ObjectViewer modal={modal} getHit={() => modalHitRef.current} onStrike={strikeObject} />
+            </Suspense>
+            <p className="section-note">Click the object to strike it there. Dark areas are nodes: modes that don't move at the strike point stay silent.</p>
+            <div className="segmented">
+              {modalShapes.map((shape) => (
+                <button
+                  key={shape.id}
+                  type="button"
+                  title={shape.note}
+                  className={modal.shape === shape.id ? "active" : ""}
+                  onClick={() => updateModal({ shape: shape.id, strikeU: shape.strike[0], strikeV: shape.strike[1] })}
+                  disabled={isLocked("group-object")}
+                >
+                  {shape.label}
+                </button>
+              ))}
+            </div>
+            <div className="segmented">
+              {modalMaterials.map((material) => (
+                <button
+                  key={material.id}
+                  type="button"
+                  title={material.note}
+                  className={modal.material === material.id ? "active" : ""}
+                  onClick={() => updateModal({ material: material.id })}
+                  disabled={isLocked("group-object")}
+                >
+                  {material.label}
+                </button>
+              ))}
+            </div>
+            <div className="param-grid">
+              <SliderControl label="Hardness" value={modal.hardness} min={0} max={1} step={0.01} decimals={2} disabled={isLocked("group-object")} onChange={(hardness) => updateModal({ hardness })} />
+              <SliderControl label="Decay" value={modal.decay} min={0.1} max={4} unit="×" decimals={2} log disabled={isLocked("group-object")} onChange={(decay) => updateModal({ decay })} />
+              <SliderControl label="Stretch" value={modal.stretch} min={-0.5} max={0.5} step={0.01} decimals={2} disabled={isLocked("group-object")} onChange={(stretch) => updateModal({ stretch })} />
+              <SliderControl label="Level" value={modal.level} min={0} max={1} step={0.01} decimals={2} disabled={isLocked("group-object")} onChange={(level) => updateModal({ level })} />
+              <SliderControl
+                label={{ membrane: "Strike radius", bell: "Strike angle" }[modal.shape] ?? "Strike X"}
+                value={modal.strikeU}
+                min={0}
+                max={1}
+                step={0.01}
+                decimals={2}
+                disabled={isLocked("group-object")}
+                onChange={(strikeU) => updateModal({ strikeU })}
+              />
+              {modal.shape !== "bar" && modal.shape !== "string" && (
+                <SliderControl
+                  label={{ membrane: "Strike angle", bell: "Strike height" }[modal.shape] ?? "Strike Y"}
+                  value={modal.strikeV}
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  decimals={2}
+                  disabled={isLocked("group-object")}
+                  onChange={(strikeV) => updateModal({ strikeV })}
+                />
+              )}
+            </div>
+          </Section>
 
           <Section
             title="Shapers"
