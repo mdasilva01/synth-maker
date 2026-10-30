@@ -436,8 +436,8 @@ function App() {
 
 
   const [keyboardRoot, setKeyboardRoot] = useState("C");
-  const [keyboardOctave, setKeyboardOctave] = useState(3);
-  const [keyboardScale, setKeyboardScale] = useState("minorPentatonic");
+  const [keyboardOctave, setKeyboardOctave] = useState(4);
+  const [keyboardScale, setKeyboardScale] = useState("major");
   const [autoPlayMode, setAutoPlayMode] = useState(null);
   const [autoTempo, setAutoTempo] = useState(112);
   const [autoSwapBars, setAutoSwapBars] = useState(4);
