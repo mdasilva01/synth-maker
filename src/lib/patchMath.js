@@ -279,7 +279,7 @@ export function buildFormulaTree(sound, context, t) {
   ].filter(Boolean);
 
   return {
-    top: String.raw`\text{out}(t) = \text{Tone}\Big(\text{Drive}\big(\text{Filter}_{c(t)}\big(\text{Env}(t) \cdot (${sourceTerms.join(" + ") || "0"})\big)\big)\Big)`,
+    top: String.raw`\text{out}(t) = \text{Tone}\Big(\text{Drive}\big(\text{Filter}_{c(t)}\big(\text{Env}(t) \cdot x(t)\big)\big)\Big)`,
     nodes: [{ id: "source", stage: "source", title: "Sources", tex: String.raw`x(t) = ${sourceTerms.join(" + ") || "0"}`, children: sourceChildren }, envelopeNode, filterNode, driveNode, toneNode],
     shared,
     modulators: sound.modulation.modulators.map((item) => getModulatorLabel(item.id)),
