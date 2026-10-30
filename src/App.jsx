@@ -23,6 +23,7 @@ import {
   Grid3x3,
   Cable,
   Box,
+  MoreHorizontal,
 } from "lucide-react";
 import "./App.css";
 import { usePatchHistory } from "./state/usePatchHistory.js";
@@ -479,6 +480,10 @@ function App() {
   const [locks, setLocks] = useState({});
 
   const [isExporting, setIsExporting] = useState(false);
+  // On phones the top bar keeps only the essentials; the rest opens from ⋯.
+  const [topbarMenuOpen, setTopbarMenuOpen] = useState(false);
+  // Phones show auto-play controls only when opened (or while playing).
+  const [autoplayPanelOpen, setAutoplayPanelOpen] = useState(false);
   const [selectedPresetId, setSelectedPresetId] = useState("");
 
   const keyboardRef = useRef(null);
@@ -2244,7 +2249,7 @@ function App() {
 
   return (
     <main className="app" ref={appRef}>
-      <header className="topbar">
+      <header className={`topbar ${topbarMenuOpen ? "menu-open" : ""}`}>
         <div className="topbar-row">
           <div className="brand-inline">
             <Waves size={18} />
@@ -2257,7 +2262,18 @@ function App() {
           </button>
 
           <button
-            className="patch-button"
+            type="button"
+            className="patch-button icon-only topbar-menu-toggle"
+            onClick={() => setTopbarMenuOpen((open) => !open)}
+            aria-expanded={topbarMenuOpen}
+            aria-label="More actions"
+            title="More actions"
+          >
+            <MoreHorizontal size={16} />
+          </button>
+
+          <button
+            className="patch-button topbar-secondary"
             onClick={() => {
               setSelectedPresetId("");
               applyImportedPatch(initPatch);
@@ -2293,7 +2309,7 @@ function App() {
 
           <button
             type="button"
-            className={`categories-toggle ${isSectionOpen("categories") ? "open" : ""}`}
+            className={`categories-toggle topbar-secondary ${isSectionOpen("categories") ? "open" : ""}`}
             onClick={() => toggleSection("categories")}
             aria-expanded={isSectionOpen("categories")}
             title="Randomizer categories"
@@ -2302,14 +2318,14 @@ function App() {
             <span>{macroFields.map((field) => field.meta.label).join(" · ")}</span>
           </button>
 
-          <a className="patch-button song-link" href="./song.html" title="Build a song blind from generated parts">
+          <a className="patch-button song-link topbar-secondary" href="./song.html" title="Build a song blind from generated parts">
             <Music size={14} />
             Song mode
           </a>
 
           <span className="topbar-spacer" />
 
-          <div className="patch-actions">
+          <div className="patch-actions topbar-secondary">
             <input
               className="patch-name-input"
               value={patchName}
@@ -2962,7 +2978,7 @@ function App() {
 
       <footer
         ref={keyboardRef}
-        className="keyboard-dock"
+        className={`keyboard-dock ${autoplayPanelOpen || autoPlayMode ? "autoplay-open" : ""}`}
         tabIndex={0}
         onPointerDown={focusKeyboardPanel}
         onBlur={stopAllKeyboardNotes}
@@ -2986,8 +3002,8 @@ function App() {
           </button>
           <div className="keyboard-dock-selects">
             <label className="select-label">
-              Key
-              <select value={keyboardRoot} onChange={(e) => setKeyboardRoot(e.target.value)}>
+              <span className="dock-label-text">Key</span>
+              <select value={keyboardRoot} onChange={(e) => setKeyboardRoot(e.target.value)} aria-label="Key">
                 {rootOptions.map((root) => (
                   <option key={root} value={root}>
                     {root}
@@ -2996,8 +3012,8 @@ function App() {
               </select>
             </label>
             <label className="select-label">
-              Oct
-              <select value={keyboardOctave} onChange={(e) => setKeyboardOctave(Number(e.target.value))}>
+              <span className="dock-label-text">Oct</span>
+              <select value={keyboardOctave} onChange={(e) => setKeyboardOctave(Number(e.target.value))} aria-label="Octave">
                 {[1, 2, 3, 4, 5, 6].map((octave) => (
                   <option key={octave} value={octave}>
                     {octave}
@@ -3007,8 +3023,8 @@ function App() {
             </label>
           </div>
           <label className="select-label">
-            Scale
-            <select value={keyboardScale} onChange={(e) => setKeyboardScale(e.target.value)}>
+            <span className="dock-label-text">Scale</span>
+            <select value={keyboardScale} onChange={(e) => setKeyboardScale(e.target.value)} aria-label="Scale">
               {Object.entries(scales).map(([id, scale]) => (
                 <option key={id} value={id}>
                   {scale.label}
@@ -3016,6 +3032,16 @@ function App() {
               ))}
             </select>
           </label>
+          <button
+            type="button"
+            className={`patch-button icon-only autoplay-toggle ${autoPlayMode ? "is-playing" : ""}`}
+            onClick={() => setAutoplayPanelOpen((open) => !open)}
+            aria-expanded={autoplayPanelOpen || Boolean(autoPlayMode)}
+            aria-label="Auto-play"
+            title="Auto-play"
+          >
+            <Play size={13} />
+          </button>
         </div>
 
         <div className="autoplay-controls">
@@ -3044,8 +3070,8 @@ function App() {
                 onChange={(e) => setAutoTempo(clamp(Number(e.target.value) || 112, 50, 200))}
               />
             </label>
-            <label className="select-label">
-              New sound
+            <label className="select-label" title="Randomize the sound on bar lines while auto-play runs">
+              <span className="new-sound-label">New sound</span>
               <select value={autoSwapBars} onChange={(e) => setAutoSwapBars(Number(e.target.value))}>
                 <option value={0}>Off</option>
                 {[1, 2, 4, 8].map((bars) => (

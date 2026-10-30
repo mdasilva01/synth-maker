@@ -776,13 +776,6 @@ select {
   font-size: 0.62rem;
 }
 
-@media (max-width: 760px) {
-
-  .keyboard {
-    overflow-x: auto;
-    grid-template-columns: repeat(8, 72px);
-  }
-}
 
 .hidden-file-input {
   display: none;
@@ -1720,4 +1713,250 @@ and motion.
 .modulator-count {
   color: var(--muted);
   font-weight: 600;
+}
+
+/* The ⋯ button only exists on phones. */
+.topbar-menu-toggle {
+  display: none;
+}
+
+/* Phones: one-row top bar (extra actions behind ⋯), all eight keys across
+   the width, and dock controls that wrap instead of running off the edge. */
+@media (max-width: 720px) {
+  .app {
+    gap: 6px;
+    padding: 6px;
+  }
+
+  .topbar {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+
+  .topbar-row {
+    gap: 6px;
+  }
+
+  .brand-inline h1 {
+    font-size: 0.95rem;
+  }
+
+  .topbar-menu-toggle {
+    display: flex;
+    order: 3;
+  }
+
+  .brand-inline {
+    order: 0;
+    margin-right: auto;
+  }
+
+  .topbar .history-buttons {
+    order: 1;
+  }
+
+  .topbar .randomize-button {
+    order: 2;
+  }
+
+  .topbar-secondary {
+    order: 10;
+  }
+
+  /* With ⋯ open, the spacer becomes a line break so the first row stays put
+     and the extra actions start underneath it. */
+  .topbar-spacer {
+    order: 9;
+    display: none;
+  }
+
+  .topbar.menu-open .topbar-spacer {
+    display: block;
+    flex-basis: 100%;
+    height: 0;
+  }
+
+  .topbar:not(.menu-open) .topbar-secondary,
+  .topbar:not(.menu-open) .categories-panel {
+    display: none;
+  }
+
+  .topbar.menu-open .categories-toggle {
+    flex: 1 1 100%;
+  }
+
+  .topbar.menu-open .patch-actions {
+    flex: 1 1 100%;
+  }
+
+  .topbar.menu-open .patch-name-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: auto;
+  }
+
+  .keyboard-dock {
+    gap: 6px;
+    padding: 6px;
+  }
+
+  /* One top-bar line while ⋯ is closed; the title shortens if it must. */
+  .topbar:not(.menu-open) .topbar-row {
+    flex-wrap: nowrap;
+  }
+
+  .brand-inline {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .brand-inline h1 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .topbar .randomize-button {
+    padding: 6px 10px;
+  }
+
+  /* Dock controls: two compact, left-aligned rows. */
+  .keyboard-dock-controls,
+  .autoplay-controls {
+    justify-content: flex-start;
+  }
+
+  .keyboard-dock select,
+  .keyboard-dock input {
+    padding-top: 3px;
+    padding-bottom: 3px;
+    font-size: 0.74rem;
+  }
+
+  .keyboard-dock .select-label {
+    gap: 4px;
+    font-size: 0.7rem;
+  }
+
+  .autoplay-controls .segmented {
+    flex: 0 0 auto;
+  }
+
+  .autoplay-controls .segmented button {
+    padding: 4px 8px;
+  }
+
+  .new-sound-label {
+    display: none;
+  }
+
+  .midi-button {
+    padding: 3px 8px;
+  }
+
+  .keyboard-dock-title {
+    display: none;
+  }
+
+  .keyboard-dock-controls {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+
+  .keyboard-dock-controls .select-label {
+    margin-top: 0;
+  }
+
+  .keyboard-dock-controls select {
+    max-width: 96px;
+  }
+
+  .autoplay-settings {
+    gap: 6px;
+  }
+
+  .autoplay-settings input {
+    width: 44px;
+  }
+
+  .autoplay-note:empty {
+    display: none;
+  }
+
+  .autoplay-controls {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+  }
+
+
+  .autoplay-settings label {
+    margin-top: 0;
+  }
+
+  .keyboard {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 4px;
+    padding: 6px;
+    overflow: visible;
+  }
+
+  .keyboard-dock .key {
+    min-height: 56px;
+    min-width: 0;
+    padding: 0;
+    font-size: 0.78rem;
+  }
+
+  .keyboard-dock .key small {
+    display: none;
+  }
+}
+
+/* The auto-play toggle only exists on phones. */
+.autoplay-toggle {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .dock-label-text {
+    display: none;
+  }
+
+  .keyboard-dock-controls {
+    flex-wrap: nowrap;
+  }
+
+  .autoplay-toggle {
+    display: flex;
+    margin-left: auto;
+  }
+
+  .autoplay-toggle.is-playing {
+    border-color: var(--green);
+    color: var(--green);
+  }
+
+  .keyboard-dock:not(.autoplay-open) .autoplay-controls {
+    display: none;
+  }
+
+  .autoplay-controls .segmented button {
+    white-space: nowrap;
+  }
+}
+
+/* Tablets: controls on one line, all eight keys across the full width
+   underneath (side by side, the keys were squeezed off the edge). Kept at
+   the end so it follows the base .keyboard-dock .keyboard rule. */
+@media (min-width: 721px) and (max-width: 1100px) {
+  .keyboard-dock {
+    flex-wrap: wrap;
+  }
+
+  .keyboard-dock .keyboard {
+    flex: 1 1 100%;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
 }
