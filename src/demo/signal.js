@@ -80,6 +80,13 @@ export function lfoValue(t, patch) {
   return Math.sin(2 * Math.PI * patch.lfo1.rate * t);
 }
 
+// The time of the last whole period of the patch's lowest oscillator before
+// t: every oscillator at a whole octave above it repeats there too.
+export function periodStart(t, patch, f0) {
+  const lowest = f0 * 2 ** Math.min(...patch.oscillators.map((osc) => osc.octave));
+  return Math.floor(t * lowest) / lowest;
+}
+
 export function keytrackCents(f0) {
   return 600 * Math.log2(f0 / 261.63);
 }
@@ -190,8 +197,11 @@ function renderOscillator(osc, f0, t, length) {
 export const stageIds = ["osc", "env", "filter", "drive", "tone"];
 
 // Every stage's signal at time t. `length` includes the filter warm-up.
-export function renderStages(patch, { f0, t, velocity, length = warmup + windowSize }) {
-  const perOsc = patch.oscillators.map((osc) => renderOscillator(osc, f0, t, length));
+// Waves are drawn starting at `phaseTime` (default t): snapping it to whole
+// periods keeps the display still from frame to frame, like a triggered
+// scope, while envelopes and filter sweeps still follow t.
+export function renderStages(patch, { f0, t, velocity, phaseTime = t, length = warmup + windowSize }) {
+  const perOsc = patch.oscillators.map((osc) => renderOscillator(osc, f0, phaseTime, length));
   const osc = new Float32Array(length);
   perOsc.forEach((wave) => wave.forEach((value, i) => (osc[i] += value)));
 

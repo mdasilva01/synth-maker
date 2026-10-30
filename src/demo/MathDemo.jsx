@@ -12,6 +12,7 @@ import {
   keytrackCents,
   lfoValue,
   oscillatorFrequency,
+  periodStart,
   renderStages,
   sampleRate,
   spectrumDb,
@@ -117,7 +118,7 @@ export default function MathDemo() {
 
   const patch = useMemo(() => ({ ...demoPatch, filter: { ...demoPatch.filter, cutoff }, drive }), [cutoff, drive]);
   const [noteName, f0] = notes[noteIndex];
-  const render = useMemo(() => renderStages(patch, { f0, t: time, velocity }), [patch, f0, time, velocity]);
+  const render = useMemo(() => renderStages(patch, { f0, t: time, velocity, phaseTime: periodStart(time, patch, f0) }), [patch, f0, time, velocity]);
 
   const shownStage = build ? stageIds[build.index] : stage;
   const previousStage = build && build.index > 0 ? stageIds[build.index - 1] : null;
