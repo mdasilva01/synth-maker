@@ -6,7 +6,6 @@ import {
   Sparkles,
   Layers,
   Filter,
-  Orbit,
   SlidersHorizontal,
   Shuffle,
   Download,
@@ -27,8 +26,22 @@ import {
 } from "lucide-react";
 import "./App.css";
 import { usePatchHistory } from "./state/usePatchHistory.js";
-import { createDefaultModMatrix, getModSource, getModTarget, sanitizeModMatrix, lfo2Waves } from "./lib/modMatrix.js";
-import { ModMatrixPanel } from "./components/ModMatrixPanel.jsx";
+import {
+  builtinSources,
+  createDefaultRoutes,
+  createLfo,
+  getCurveLength,
+  getLfoRate,
+  getModTarget,
+  getModulatorLabel,
+  getSourceInfo,
+  migrateLegacyModulation,
+  readModulation,
+  sanitizeModulation,
+} from "./lib/modulation.js";
+import { ModulatorsPanel } from "./components/ModulatorsPanel.jsx";
+import { RoutingPanel } from "./components/RoutingPanel.jsx";
+import { RateControl } from "./components/RateControl.jsx";
 import { connectMidi, createControllerBus, isMidiSupported, pitchBendRangeCents } from "./audio/midi.js";
 import { createDefaultModal, modalMaterials, modalShapes, sanitizeModal } from "./lib/modal.js";
 
@@ -42,6 +55,7 @@ import { Oscilloscope } from "./components/Oscilloscope.jsx";
 import {
   buildVoice,
   createMasterBus,
+  getDelaySeconds,
   getCalibratedGain,
   getDistortionLabel,
   getSyncedPhase,
@@ -60,25 +74,19 @@ import {
   industrialSamples,
   morphedWaveSamples,
   ottSamples,
-  lfoSamples,
   oscillatorMixSamples,
   reverbSamples,
-  shapersSamples,
   textureSamples,
 } from "./lib/visuals.js";
 import { ShapeEditor, WavePreview } from "./components/ShapeEditor.jsx";
 import {
   createDefaultShapers,
   createDefaultWave,
-  getShaperTiming,
   shaperDivisions,
   randomWaveShape,
   rollShaper,
   envelopeDisplaySamples,
-  sampleShape,
   sanitizeShape,
-  sanitizeShapers,
-  shaperTargets,
   waveValueAt,
 } from "./lib/shapes.js";
 
@@ -88,7 +96,6 @@ const filter2Types = ["lowpass", "highpass", "bandpass", "notch"];
 const vowelLabels = ["A", "E", "I", "O", "U"];
 const fmRatios = [0.5, 1, 1.5, 2, 3, 4];
 const voiceModes = ["poly", "mono", "legato"];
-const lfoTargets = ["off", "pitch", "filter"];
 const distortionTypes = ["softClip", "hardClip", "foldback", "asymmetric", "fuzz"];
 const randomizeModes = [
   { id: "balanced", label: "Balanced", note: "playable range with a mix of clean and dirty FX" },
@@ -248,7 +255,6 @@ const initialOscillators = [
 // open sections, locks and keyboard settings stays outside it.
 const initialPatchState = {
   oscillators: initialOscillators,
-  shapers: createDefaultShapers(),
   attack: 0.015,
   decay: 0.16,
   sustain: 0.62,
@@ -272,17 +278,18 @@ const initialPatchState = {
   glideTime: 0.08,
   ottEnabled: false,
   ottDepth: 0.5,
-  lfoTarget: "filter",
-  lfoRate: 0.85,
-  lfoDepth: 350,
   noiseLevel: 0.025,
   drive: 0.08,
   chorusMix: 0.18,
   chorusRate: 0.65,
   chorusDepthMs: 4,
+  chorusSync: false,
+  chorusDivision: "1/2",
   delayTime: 0.22,
   delayFeedback: 0.18,
   delayMix: 0.14,
+  delaySync: false,
+  delayDivision: "1/8D",
   distortionType: "softClip",
   bitcrushBits: 12,
   bitcrushAmount: 0,
@@ -307,10 +314,12 @@ const initialPatchState = {
   synthDensity: "layered",
   synthRegister: "mid",
   patchName: "Synthpop Lead",
-  modMatrix: createDefaultModMatrix(),
   modal: createDefaultModal(),
-  lfo2Rate: 2,
-  lfo2Wave: "triangle",
+  // One LFO gently moving the filter, and velocity on volume.
+  modulation: {
+    modulators: [createLfo("lfo1", { rate: 0.85 })],
+    routes: [{ source: "lfo1", target: "filterHz", amount: 350 }, ...createDefaultRoutes()],
+  },
 };
 
 function clamp(value, min, max) {
@@ -408,29 +417,30 @@ function GroupLockButton({ locked, label, onToggle }) {
 function App() {
   const { patch, setters, checkpoint, undo, redo, canUndo, canRedo } = usePatchHistory(initialPatchState);
   const {
-    oscillators, shapers, attack, decay, sustain, release, filterType, filterCutoff, filterResonance,
+    oscillators, attack, decay, sustain, release, filterType, filterCutoff, filterResonance,
     filterEnvelopeAmount, filterAttack, filterDecay, filterSustain, filterRelease, filterDrive, filterVowel,
     filter2Enabled, filter2Type, filter2Cutoff, filter2Resonance, filter2Routing, voiceMode, glideTime,
-    ottEnabled, ottDepth, lfoTarget, lfoRate, lfoDepth, noiseLevel, drive, chorusMix, chorusRate,
-    chorusDepthMs, delayTime, delayFeedback, delayMix, distortionType, bitcrushBits, bitcrushAmount,
-    ringModRate, ringModMix, toneCutoff, toneResonance, reverbDecay, reverbMix, noiseEnabled, chorusEnabled,
-    delayEnabled, bitcrushEnabled, ringModEnabled, reverbEnabled, randomizeMode, synthType, synthCharacter,
-    synthMotion, synthSpace, synthTransient, synthDensity, synthRegister, patchName, modMatrix, lfo2Rate, lfo2Wave, modal,
+    ottEnabled, ottDepth, noiseLevel, drive, chorusMix, chorusRate, chorusDepthMs, delayTime, delayFeedback,
+    delayMix, distortionType, bitcrushBits, bitcrushAmount, ringModRate, ringModMix, toneCutoff,
+    toneResonance, reverbDecay, reverbMix, noiseEnabled, chorusEnabled, delayEnabled, bitcrushEnabled,
+    ringModEnabled, reverbEnabled, randomizeMode, synthType, synthCharacter, synthMotion, synthSpace,
+    synthTransient, synthDensity, synthRegister, patchName, modal, modulation, delaySync, delayDivision,
+    chorusSync, chorusDivision,
   } = patch;
   const {
-    setOscillators, setShapers, setAttack, setDecay, setSustain, setRelease, setFilterType, setFilterCutoff,
+    setOscillators, setAttack, setDecay, setSustain, setRelease, setFilterType, setFilterCutoff,
     setFilterResonance, setFilterEnvelopeAmount, setFilterAttack, setFilterDecay, setFilterSustain,
     setFilterRelease, setFilterDrive, setFilterVowel, setFilter2Enabled, setFilter2Type, setFilter2Cutoff,
     setFilter2Resonance, setFilter2Routing, setVoiceMode, setGlideTime, setOttEnabled, setOttDepth,
-    setLfoTarget, setLfoRate, setLfoDepth, setNoiseLevel, setDrive, setChorusMix, setChorusRate,
-    setChorusDepthMs, setDelayTime, setDelayFeedback, setDelayMix, setDistortionType, setBitcrushBits,
-    setBitcrushAmount, setRingModRate, setRingModMix, setToneCutoff, setToneResonance, setReverbDecay,
-    setReverbMix, setNoiseEnabled, setChorusEnabled, setDelayEnabled, setBitcrushEnabled, setRingModEnabled,
-    setReverbEnabled, setRandomizeMode, setSynthType, setSynthCharacter, setSynthMotion, setSynthSpace,
-    setSynthTransient, setSynthDensity, setSynthRegister, setPatchName, setModMatrix, setLfo2Rate, setLfo2Wave, setModal,
+    setNoiseLevel, setDrive, setChorusMix, setChorusRate, setChorusDepthMs, setDelayTime, setDelayFeedback,
+    setDelayMix, setDistortionType, setBitcrushBits, setBitcrushAmount, setRingModRate, setRingModMix,
+    setToneCutoff, setToneResonance, setReverbDecay, setReverbMix, setNoiseEnabled, setChorusEnabled,
+    setDelayEnabled, setBitcrushEnabled, setRingModEnabled, setReverbEnabled, setRandomizeMode, setSynthType,
+    setSynthCharacter, setSynthMotion, setSynthSpace, setSynthTransient, setSynthDensity, setSynthRegister,
+    setPatchName, setModal, setModulation, setDelaySync, setDelayDivision, setChorusSync, setChorusDivision,
   } = setters;
-  const [openSections, setOpenSections] = useState(["oscillators", "object", "shapers", "effects"]);
-  const shapersRef = useRef(shapers);
+  const [openSections, setOpenSections] = useState(["oscillators", "object", "modulators", "routing", "effects"]);
+  const modulationRef = useRef(modulation);
   const noteStartRef = useRef(0);
 
 
@@ -480,32 +490,31 @@ function App() {
   const modalHitRef = useRef(null);
 
   useEffect(() => {
-    shapersRef.current = shapers;
-  }, [shapers]);
+    modulationRef.current = modulation;
+  }, [modulation]);
 
   useEffect(() => {
     playheadTimingRef.current = { tempo: autoTempo, epoch: tempoEpoch };
   }, [autoTempo, tempoEpoch]);
 
-  // Stable playhead getters (created once) that read the latest shapers and
-  // tempo from refs, so the editors' animation loops never restart.
-  const [shaperPlayheads] = useState(() =>
-    Object.fromEntries(
-      createDefaultShapers().map(({ id }) => [
-        id,
-        () => {
-          const shaper = shapersRef.current.find((item) => item.id === id);
-          const isPlaying = activeVoicesRef.current.some((voice) => !voice.released);
-          if (!shaper || !isPlaying) return null;
+  // Playhead getters for the modulator editors, one per id and created once,
+  // reading the latest modulation and tempo from refs so the editors'
+  // animation loops never restart. Only shown while a note is held.
+  const playheadGettersRef = useRef({});
+  function getModulatorPlayhead(id) {
+    if (!playheadGettersRef.current[id]) {
+      playheadGettersRef.current[id] = () => {
+        const modulator = modulationRef.current.modulators.find((item) => item.id === id);
+        const isPlaying = activeVoicesRef.current.some((voice) => !voice.released);
+        if (!modulator || !isPlaying) return null;
 
-          const { tempo, epoch } = playheadTimingRef.current;
-          const { rate, length } = getShaperTiming(shaper, tempo);
-          if (shaper.mode === "once") return Math.min(1, (performance.now() - noteStartRef.current) / 1000 / length);
-          return getSyncedPhase((audioContextRef.current?.currentTime ?? 0) - epoch, rate);
-        },
-      ])
-    )
-  );
+        const { tempo, epoch } = playheadTimingRef.current;
+        if (modulator.kind === "env") return Math.min(1, (performance.now() - noteStartRef.current) / 1000 / getCurveLength(modulator, tempo));
+        return getSyncedPhase((audioContextRef.current?.currentTime ?? 0) - epoch, getLfoRate(modulator, tempo));
+      };
+    }
+    return playheadGettersRef.current[id];
+  }
 
   const keyboardNotes = useMemo(() => getScaleKeyboard(keyboardRoot, keyboardOctave, keyboardScale), [keyboardRoot, keyboardOctave, keyboardScale]);
 
@@ -604,9 +613,6 @@ function App() {
     setOpenSections((current) => (current.includes(id) ? current.filter((openId) => openId !== id) : [...current, id]));
   }
 
-  function updateShaper(id, changes) {
-    setShapers((current) => current.map((shaper) => (shaper.id === id ? { ...shaper, ...changes } : shaper)));
-  }
 
   // Randomize skips values in frozen sections.
   function setIfUnlocked(setter, value, groupKey) {
@@ -1069,11 +1075,8 @@ function App() {
 
     const allowedMotionTargets = motionProfile.targets.filter((target) => typeProfile.lfoTargets.includes(target) || target === "off");
     const nextTarget = pick(allowedMotionTargets.length > 0 ? allowedMotionTargets : ["off"]);
-    if (!isLocked("group-lfo")) {
-      setLfoTarget(nextTarget);
-    }
-    setIfUnlocked(setLfoRate, rand(Math.max(typeProfile.lfoRate[0], motionProfile.rate[0]), motionProfile.rate[1], 2), "group-lfo");
-    setIfUnlocked(setLfoDepth, nextTarget === "pitch" ? randInt(...motionProfile.pitchDepth) : randInt(...motionProfile.filterDepth), "group-lfo");
+    const rolledLfoRate = rand(Math.max(typeProfile.lfoRate[0], motionProfile.rate[0]), motionProfile.rate[1], 2);
+    const rolledLfoDepth = nextTarget === "pitch" ? randInt(...motionProfile.pitchDepth) : randInt(...motionProfile.filterDepth);
 
     const noiseLocked = isLocked("group-noise") || isLocked("group-oscillators");
     if (!noiseLocked) setNoiseEnabled(effectOn.noise);
@@ -1099,6 +1102,8 @@ function App() {
     setIfUnlocked(setChorusDepthMs, rand(0, type === "pad" ? 18 : mode === "clean" ? 10 : 16, 1), "group-chorus");
 
     setIfUnlocked(setDelayTime, spaceProfile.delayTime ? rand(...spaceProfile.delayTime, 2) : rand(type === "kick" ? 0.04 : 0.05, type === "pluck" ? 0.42 : 0.65, 2), "group-delay");
+    setIfUnlocked(setDelaySync, chance(0.5), "group-delay");
+    setIfUnlocked(setDelayDivision, pick(["1/16", "1/8", "1/8D", "1/4", "1/4D"]), "group-delay");
     setIfUnlocked(setDelayFeedback, effectOn.delay ? rand(...spaceProfile.delayFeedback, 2) : 0, "group-delay");
     setIfUnlocked(setDelayMix, effectOn.delay ? rand(...spaceProfile.delayMix, 2) : 0, "group-delay");
 
@@ -1125,25 +1130,29 @@ function App() {
       setOttDepth(rand(0.3, mode === "clean" ? 0.5 : 0.9, 2));
     }
 
-    // Shapers follow the categories: motion sets how often they appear and how
-    // fast loops run, transient stretches one-shots, quality sets intensity.
-    if (!isLocked("group-shapers")) {
+    // Modulators follow the categories the way the old LFO and shapers did:
+    // motion sets how often shapes appear and how fast loops run, transient
+    // stretches one-shots, quality sets intensity. Routes from playing
+    // sources (velocity, mod wheel...) are kept.
+    if (!isLocked("group-modulators") && !isLocked("group-routing")) {
       const motionBonus = { still: -0.1, subtle: 0, pulse: 0.12, wobble: 0.15, vibrato: 0.05, chaotic: 0.2 }[motion] ?? 0;
       const baseChance = clamp(({ clean: 0.12, balanced: 0.25, industrial: 0.4 }[mode] ?? 0.25) + motionBonus, 0, 0.8);
-
-      setShapers((current) =>
-        current.map((slot, index) =>
-          isLocked(`shaper-${slot.id}`)
-            ? slot
-            : rollShaper(slot, {
-                type,
-                quality: mode,
-                motionId: motion,
-                motionRate: motionProfile.rate,
-                transientScale: transientProfile.decay,
-                activeChance: baseChance * [1, 0.7, 0.5][index],
-              })
-        )
+      const rolledShapers = createDefaultShapers().map((slot, index) =>
+        rollShaper(slot, {
+          type,
+          quality: mode,
+          motionId: motion,
+          motionRate: motionProfile.rate,
+          transientScale: transientProfile.decay,
+          activeChance: baseChance * [1, 0.7, 0.5][index],
+        })
+      );
+      const generated = migrateLegacyModulation({ lfoTarget: nextTarget, lfoRate: rolledLfoRate, lfoDepth: rolledLfoDepth, shapers: rolledShapers, modMatrix: [] });
+      setModulation((current) =>
+        sanitizeModulation({
+          modulators: generated.modulators,
+          routes: [...generated.routes, ...current.routes.filter((route) => builtinSources.some((source) => source.id === route.source))],
+        })
       );
     }
   }
@@ -1202,7 +1211,7 @@ function App() {
         // Disconnect is best-effort cleanup for expired voices.
       }
       removeVoice(voice);
-    }, (releaseTime + delayTime + reverbDecay + 1.3) * 1000);
+    }, (releaseTime + getDelaySeconds({ delaySync, delayDivision, delayTime, tempo: autoTempo }) + reverbDecay + 1.3) * 1000);
   }
 
   useEffect(() => {
@@ -1251,9 +1260,6 @@ function App() {
     filterEnvelopeAmount,
     filterResonance,
     filterType,
-    lfoDepth,
-    lfoRate,
-    lfoTarget,
     noiseEnabled,
     noiseLevel,
     oscillators,
@@ -1263,16 +1269,17 @@ function App() {
     ringModEnabled,
     ringModMix,
     ringModRate,
-    shapers,
     sustain,
     synthSpace,
     synthType,
     toneCutoff,
     toneResonance,
-    modMatrix,
-    lfo2Rate,
-    lfo2Wave,
     modal,
+    modulation,
+    delaySync,
+    delayDivision,
+    chorusSync,
+    chorusDivision,
   };
 
   // Held notes share the loudness budget: each voice is scaled by 1/sqrt(N),
@@ -1775,7 +1782,6 @@ function App() {
         register: synthRegister,
       },
       oscillators,
-      shapers,
       envelope: { attack, decay, sustain, release },
       filter: {
         type: filterType,
@@ -1788,15 +1794,7 @@ function App() {
         filter2: { enabled: filter2Enabled, type: filter2Type, cutoff: filter2Cutoff, resonance: filter2Resonance, routing: filter2Routing },
       },
       voice: { mode: voiceMode, glide: glideTime },
-      lfo: {
-        target: lfoTarget,
-        rate: lfoRate,
-        depth: lfoDepth,
-      },
-      modulation: {
-        matrix: modMatrix,
-        lfo2: { rate: lfo2Rate, wave: lfo2Wave },
-      },
+      modulation: { version: 2, ...modulation },
       object: modal,
       modifiers: {
         noiseLevel,
@@ -1811,9 +1809,13 @@ function App() {
         chorusMix,
         chorusRate,
         chorusDepthMs,
+        chorusSync,
+        chorusDivision,
         delayTime,
         delayFeedback,
         delayMix,
+        delaySync,
+        delayDivision,
         reverbDecay,
         reverbMix,
         ott: { enabled: ottEnabled, depth: ottDepth },
@@ -1880,7 +1882,6 @@ function App() {
       );
     }
 
-    setShapers(sanitizeShapers(patch.shapers, createDefaultShapers()));
 
     setRandomizeMode(getValidOption(randomizeModes, legacyOptionIds.quality[randomizer.quality] ?? randomizer.quality, "balanced"));
     setSynthType(getValidOption(synthTypeOptions, randomizer.type, "lead"));
@@ -1921,14 +1922,19 @@ function App() {
     setOttEnabled(Boolean(modifiers.ott?.enabled));
     setOttDepth(clamp(Number(modifiers.ott?.depth ?? 0.5), 0, 1));
 
-    setLfoTarget(lfoTargets.includes(importedLfo.target) ? importedLfo.target : "off");
-    setLfoRate(clamp(Number(importedLfo.rate ?? lfoRate), 0.05, 12));
-    setLfoDepth(clamp(Number(importedLfo.depth ?? lfoDepth), 0, 4000));
-
-    const modulation = patch.modulation || {};
-    setModMatrix(sanitizeModMatrix(modulation.matrix));
-    setLfo2Rate(clamp(Number(modulation.lfo2?.rate ?? 2), 0.05, 20));
-    setLfo2Wave(lfo2Waves.includes(modulation.lfo2?.wave) ? modulation.lfo2.wave : "triangle");
+    // Older patches (one LFO, three shapers, mod matrix) convert to modulators.
+    setModulation(
+      readModulation({
+        modulation: patch.modulation,
+        lfoTarget: importedLfo.target,
+        lfoRate: importedLfo.rate,
+        lfoDepth: importedLfo.depth,
+        shapers: patch.shapers,
+        modMatrix: patch.modulation?.matrix,
+        lfo2Rate: patch.modulation?.lfo2?.rate,
+        lfo2Wave: patch.modulation?.lfo2?.wave,
+      })
+    );
     setModal(sanitizeModal(patch.object));
 
     setNoiseLevel(clamp(Number(modifiers.noiseLevel ?? noiseLevel), 0, 0.3));
@@ -1944,6 +1950,10 @@ function App() {
     setChorusRate(clamp(Number(modifiers.chorusRate ?? chorusRate), 0.05, 8));
     setChorusDepthMs(clamp(Number(modifiers.chorusDepthMs ?? chorusDepthMs), 0, 18));
     setDelayTime(clamp(Number(modifiers.delayTime ?? delayTime), 0.04, 1.2));
+    setDelaySync(Boolean(modifiers.delaySync));
+    setDelayDivision(shaperDivisions[modifiers.delayDivision] ? modifiers.delayDivision : "1/8D");
+    setChorusSync(Boolean(modifiers.chorusSync));
+    setChorusDivision(shaperDivisions[modifiers.chorusDivision] ? modifiers.chorusDivision : "1/2");
     setDelayFeedback(clamp(Number(modifiers.delayFeedback ?? delayFeedback), 0, 0.85));
     setDelayMix(clamp(Number(modifiers.delayMix ?? delayMix), 0, 0.75));
     setReverbDecay(clamp(Number(modifiers.reverbDecay ?? reverbDecay), 0.2, 6));
@@ -2535,100 +2545,15 @@ function App() {
           </Section>
 
           <Section
-            title="Shapers"
+            title="Modulators"
             icon={<Activity size={15} />}
-            preview={<WavePreview values={shapersSamples(shapers)} />}
-            summary={`${shapers.filter((shaper) => shaper.enabled).length} active`}
-            open={isSectionOpen("shapers")}
-            onToggle={() => toggleSection("shapers")}
-            className={isLocked("group-shapers") ? "frozen" : ""}
-            actions={<GroupLockButton locked={isLocked("group-shapers")} label="Shapers" onToggle={() => toggleLock("group-shapers")} />}
+            summary={modulation.modulators.length ? modulation.modulators.map((item) => getModulatorLabel(item.id)).join(" · ") : "none"}
+            open={isSectionOpen("modulators")}
+            onToggle={() => toggleSection("modulators")}
+            className={isLocked("group-modulators") ? "frozen" : ""}
+            actions={<GroupLockButton locked={isLocked("group-modulators")} label="Modulators" onToggle={() => toggleLock("group-modulators")} />}
           >
-            {shapers.map((shaper) => {
-              const target = shaperTargets[shaper.target];
-              const sectionId = `shaper-${shaper.id}`;
-
-              return (
-                <Section
-                  key={shaper.id}
-                  level={2}
-                  title={`Shape ${shaper.id}`}
-                  preview={<WavePreview values={sampleShape(shaper.shape, 48, { inclusive: true })} />}
-                  summary={`${target.label} · ${shaper.sync ? `${shaperDivisions[shaper.division]?.label}${shaper.mode === "once" ? " once" : ""}` : shaper.mode === "loop" ? `${shaper.rate} Hz` : `${shaper.length} s once`} · ${target.bipolar ? "±" : ""}${shaper.depth} ${target.unit}`}
-                  open={isSectionOpen(sectionId)}
-                  onToggle={() => toggleSection(sectionId)}
-                  className={`shaper ${shaper.enabled ? "" : "disabled"} ${isLocked(`shaper-${shaper.id}`) ? "frozen" : ""}`}
-                  actions={
-                    <>
-                      <GroupLockButton locked={isLocked(`shaper-${shaper.id}`)} label={`Shape ${shaper.id}`} onToggle={() => toggleLock(`shaper-${shaper.id}`)} />
-                      <button className={shaper.enabled ? "toggle active" : "toggle"} onClick={() => updateShaper(shaper.id, { enabled: !shaper.enabled })}>
-                        {shaper.enabled ? "On" : "Off"}
-                      </button>
-                    </>
-                  }
-                >
-                  <div className="segmented">
-                    {Object.entries(shaperTargets).map(([key, option]) => (
-                      <button key={key} type="button" className={shaper.target === key ? "active" : ""} onClick={() => updateShaper(shaper.id, { target: key, depth: Math.min(shaper.depth, option.maxDepth) })}>
-                        {option.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <ShapeEditor
-                    shape={shaper.shape}
-                    bipolar={target.bipolar}
-                    getPlayhead={shaper.enabled ? shaperPlayheads[shaper.id] : undefined}
-                    onChange={(shape) => updateShaper(shaper.id, { shape })}
-                  />
-
-                  <div className="segmented">
-                    {[["loop", "Loop"], ["once", "Once per note"]].map(([mode, label]) => (
-                      <button key={mode} type="button" className={shaper.mode === mode ? "active" : ""} onClick={() => updateShaper(shaper.id, { mode })}>
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="segmented">
-                    {[[false, "Free (Hz / s)"], [true, "Sync to BPM"]].map(([sync, label]) => (
-                      <button key={label} type="button" className={Boolean(shaper.sync) === sync ? "active" : ""} onClick={() => updateShaper(shaper.id, { sync })}>
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="param-grid">
-                    {shaper.sync ? (
-                      <label className="select-label stacked">
-                        {shaper.mode === "loop" ? "Every" : "Length"}
-                        <select value={shaper.division} onChange={(e) => updateShaper(shaper.id, { division: e.target.value })}>
-                          {Object.entries(shaperDivisions).map(([id, division]) => (
-                            <option key={id} value={id}>
-                              {division.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    ) : shaper.mode === "loop" ? (
-                      <SliderControl label="Rate" value={shaper.rate} min={0.1} max={80} unit="Hz" decimals={2} log onChange={(rate) => updateShaper(shaper.id, { rate })} />
-                    ) : (
-                      <SliderControl label="Length" value={shaper.length} min={0.02} max={4} unit="s" decimals={3} log onChange={(length) => updateShaper(shaper.id, { length })} />
-                    )}
-                    <SliderControl
-                      label={target.bipolar ? "Depth ±" : "Depth"}
-                      value={shaper.depth}
-                      min={0}
-                      max={target.maxDepth}
-                      step={target.step}
-                      unit={target.unit}
-                      decimals={target.step < 1 ? 1 : 0}
-                      onChange={(depth) => updateShaper(shaper.id, { depth })}
-                    />
-                  </div>
-                </Section>
-              );
-            })}
+            <ModulatorsPanel modulation={modulation} onChange={setModulation} getPlayhead={getModulatorPlayhead} disabled={isLocked("group-modulators")} />
           </Section>
         </div>
 
@@ -2768,50 +2693,19 @@ function App() {
           </Section>
 
           <Section
-            title="LFO"
-            icon={<Orbit size={15} />}
-            preview={<WavePreview values={lfoSamples(lfoTarget)} />}
-            summary={lfoTarget === "off" ? "Off" : `${lfoTarget} · ${lfoRate.toFixed(2)} Hz · ${lfoDepth}`}
-            open={isSectionOpen("lfo")}
-            onToggle={() => toggleSection("lfo")}
-            className={isLocked("group-lfo") ? "frozen" : ""}
-            actions={<GroupLockButton locked={isLocked("group-lfo")} label="LFO" onToggle={() => toggleLock("group-lfo")} />}
-          >
-            <div className="segmented">
-              {lfoTargets.map((target) => (
-                <button key={target} type="button" className={lfoTarget === target ? "active" : ""} onClick={() => setLfoTarget(target)} disabled={isLocked("group-lfo")}>
-                  {target}
-                </button>
-              ))}
-            </div>
-            <div className="param-grid">
-              <NumberControl label="Rate" value={lfoRate} min={0.05} max={12} step={0.01} unit="Hz" decimals={2} locked={isLocked("group-lfo")} onChange={setLfoRate} />
-              <NumberControl label="Depth" value={lfoDepth} min={0} max={lfoTarget === "pitch" ? 1200 : 4000} step={1} decimals={0} locked={isLocked("group-lfo")} onChange={setLfoDepth} />
-            </div>
-          </Section>
-
-          <Section
-            title="Mod matrix"
+            title="Routing"
             icon={<Grid3x3 size={15} />}
             summary={
-              modMatrix.length === 0
+              modulation.routes.length === 0
                 ? "No routes"
-                : modMatrix.map((slot) => `${getModSource(slot.source)?.label} → ${getModTarget(slot.target)?.label}`).join(" · ")
+                : modulation.routes.map((route) => `${getSourceInfo(route.source, modulation.modulators)?.label} → ${getModTarget(route.target)?.label}`).join(" · ")
             }
-            open={isSectionOpen("matrix")}
-            onToggle={() => toggleSection("matrix")}
-            className={isLocked("group-matrix") ? "frozen" : ""}
-            actions={<GroupLockButton locked={isLocked("group-matrix")} label="Mod matrix" onToggle={() => toggleLock("group-matrix")} />}
+            open={isSectionOpen("routing")}
+            onToggle={() => toggleSection("routing")}
+            className={isLocked("group-routing") ? "frozen" : ""}
+            actions={<GroupLockButton locked={isLocked("group-routing")} label="Routing" onToggle={() => toggleLock("group-routing")} />}
           >
-            <ModMatrixPanel
-              slots={modMatrix}
-              onChange={setModMatrix}
-              lfo2Rate={lfo2Rate}
-              lfo2Wave={lfo2Wave}
-              onLfo2RateChange={setLfo2Rate}
-              onLfo2WaveChange={setLfo2Wave}
-              disabled={isLocked("group-matrix")}
-            />
+            <RoutingPanel modulation={modulation} onChange={setModulation} disabled={isLocked("group-routing")} />
           </Section>
 
           <Section
@@ -2918,7 +2812,20 @@ function App() {
             >
               <div className="param-grid">
                 <NumberControl label="Mix" value={chorusMix} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-chorus")} onChange={setChorusMix} />
-                <NumberControl label="Rate" value={chorusRate} min={0.05} max={8} step={0.01} unit="Hz" decimals={2} locked={isLocked("group-chorus")} onChange={setChorusRate} />
+                <RateControl
+                  label="Rate"
+                  sync={chorusSync}
+                  division={chorusDivision}
+                  value={chorusRate}
+                  min={0.05}
+                  max={8}
+                  disabled={isLocked("group-chorus")}
+                  onChange={({ sync, division, value }) => {
+                    if (sync !== undefined) setChorusSync(sync);
+                    if (division !== undefined) setChorusDivision(division);
+                    if (value !== undefined) setChorusRate(value);
+                  }}
+                />
                 <NumberControl label="Depth" value={chorusDepthMs} min={0} max={18} step={0.1} unit="ms" decimals={1} locked={isLocked("group-chorus")} onChange={setChorusDepthMs} />
               </div>
             </Section>
@@ -2941,7 +2848,21 @@ function App() {
               }
             >
               <div className="param-grid">
-                <NumberControl label="Time" value={delayTime} min={0.04} max={1.2} step={0.01} unit="s" decimals={2} locked={isLocked("group-delay")} onChange={setDelayTime} />
+                <RateControl
+                  kind="time"
+                  label="Time"
+                  sync={delaySync}
+                  division={delayDivision}
+                  value={delayTime}
+                  min={0.04}
+                  max={1.2}
+                  disabled={isLocked("group-delay")}
+                  onChange={({ sync, division, value }) => {
+                    if (sync !== undefined) setDelaySync(sync);
+                    if (division !== undefined) setDelayDivision(division);
+                    if (value !== undefined) setDelayTime(value);
+                  }}
+                />
                 <NumberControl label="Feedback" value={delayFeedback} min={0} max={0.85} step={0.01} decimals={2} locked={isLocked("group-delay")} onChange={setDelayFeedback} />
                 <NumberControl label="Mix" value={delayMix} min={0} max={0.75} step={0.01} decimals={2} locked={isLocked("group-delay")} onChange={setDelayMix} />
               </div>

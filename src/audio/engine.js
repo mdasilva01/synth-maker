@@ -1,9 +1,9 @@
 // Voice engine: builds each note's audio graph from a plain `sound` settings
 // object, plus the shared output stage, worklets, and loudness helpers.
 import { createDriveCurve } from "../lib/dsp.js";
-import { createDefaultWave, getShaperTiming, mapShaperValues, sampleShape, shapeToHarmonics } from "../lib/shapes.js";
+import { createDefaultWave, sampleShape, shapeToHarmonics } from "../lib/shapes.js";
 import { isWorkletReady, loadWorklets } from "./worklets.js";
-import { getModSource, getModTarget } from "../lib/modMatrix.js";
+import { divisionSeconds, getCurveLength, getLfoRate, getSourceInfo, migrateLegacyModulation, sampleLfo } from "../lib/modulation.js";
 import { getMalletSeconds, getModalSpectrum } from "../lib/modal.js";
 
 export const noiseRequiredTypes = ["hat", "cymbal", "clap"];
@@ -115,29 +115,6 @@ export function connectChain(nodes) {
     from.connect(to);
     return to;
   });
-}
-
-// A shaper's curve as an audio-rate signal. Loops play a one-cycle buffer at
-// the shaper's rate; one-shots play the curve once over its length and then
-// hold the final value for the rest of the note.
-export function createShapeModulator(audioContext, shaper, values, now, { rate, length, epoch = 0 }) {
-  if (shaper.mode === "once") {
-    const source = audioContext.createConstantSource();
-    const curve = audioContext.createGain();
-    curve.gain.setValueCurveAtTime(values, now, length);
-    source.connect(curve);
-    source.start(now);
-    return { source, output: curve, nodes: [curve] };
-  }
-
-  const buffer = audioContext.createBuffer(1, values.length, audioContext.sampleRate);
-  buffer.copyToChannel(values, 0);
-  const source = audioContext.createBufferSource();
-  source.buffer = buffer;
-  source.loop = true;
-  source.playbackRate.setValueAtTime((rate * values.length) / audioContext.sampleRate, now);
-  source.start(now, getSyncedPhase(now - epoch, rate) * buffer.duration);
-  return { source, output: source, nodes: [] };
 }
 
 export function getDistortionLabel(type) {
@@ -721,17 +698,19 @@ function createFilterStage(audioContext, { type, cutoff, resonance, vowel, baseF
   };
 }
 
-// Builds a voice's mod matrix. Each source is created once per voice (live
-// controllers come in through one gain per voice, so a released voice can be
-// unhooked from them), then every slot scales its source onto its target.
+// Builds a voice's modulation: one signal per source that some route uses
+// (modulators, the filter envelope, velocity, live controllers...), then one
+// gain per route scaling that signal onto its target. Live controllers come in
+// through a per-voice gain so a released voice can be unhooked from them.
 // `targets` maps target ids to the AudioParams they move.
-function buildModMatrix(audioContext, slots, { now, velocity, baseFrequency, lfoRate, lfo2Rate, lfo2Wave, tempoEpoch, filterEnvelope, controllers, targets }) {
+function buildModulation(audioContext, { modulators, routes }, { now, tempo, tempoEpoch, velocity, baseFrequency, filterCutoff, filterEnvelope, controllers, targets }) {
   const sources = [];
   const nodes = [];
   const controllerLinks = [];
   const ampNodes = [];
+  const driveNodes = [];
   const sourceNodes = {};
-  let env2 = null;
+  const envelopes = [];
 
   function constant(value) {
     const node = audioContext.createConstantSource();
@@ -741,35 +720,60 @@ function buildModMatrix(audioContext, slots, { now, velocity, baseFrequency, lfo
     return node;
   }
 
+  // ADSR on a constant source, mapped to the modulator's polarity.
+  function adsr({ attack, decay, sustain, release }, map) {
+    const node = constant(map(0));
+    const attackEnd = now + Math.max(attack, 0.002);
+    node.offset.linearRampToValueAtTime(map(1), attackEnd);
+    node.offset.linearRampToValueAtTime(map(sustain), attackEnd + Math.max(decay, 0.001));
+    envelopes.push({ param: node.offset, rest: map(0), release });
+    return node;
+  }
+
+  function createModulatorNode(modulator) {
+    const map = modulator.polarity === "bipolar" ? (y) => y * 2 - 1 : (y) => y;
+
+    if (modulator.kind === "lfo") {
+      // One cycle in a looping buffer, started at the tempo clock's phase so
+      // every note's LFO moves together.
+      const rate = getLfoRate(modulator, tempo);
+      const values = sampleLfo(modulator, 1024).map(map);
+      const buffer = audioContext.createBuffer(1, values.length, audioContext.sampleRate);
+      buffer.copyToChannel(values, 0);
+      const node = audioContext.createBufferSource();
+      node.buffer = buffer;
+      node.loop = true;
+      node.playbackRate.setValueAtTime((rate * values.length) / audioContext.sampleRate, now);
+      node.start(now, getSyncedPhase(now - (tempoEpoch || 0), rate) * buffer.duration);
+      sources.push(node);
+      return node;
+    }
+
+    if (modulator.style === "curve") {
+      // Drawn one-shot: plays once over its length, then holds its last value.
+      const values = sampleShape(modulator.shape, 256, { inclusive: true }).map(map);
+      const node = constant(1);
+      const curve = audioContext.createGain();
+      curve.gain.setValueCurveAtTime(values, now, getCurveLength(modulator, tempo));
+      node.connect(curve);
+      nodes.push(curve);
+      return curve;
+    }
+
+    return adsr(modulator, map);
+  }
+
   function getSource(id) {
     if (sourceNodes[id]) return sourceNodes[id];
+    const modulator = modulators.find((item) => item.id === id);
     let node;
 
-    if (id === "lfo" || id === "lfo2") {
-      node = audioContext.createOscillator();
-      if (id === "lfo") {
-        node.setPeriodicWave(createSyncedSineWave(audioContext, getSyncedPhase(now - (tempoEpoch || 0), lfoRate)));
-        node.frequency.setValueAtTime(lfoRate, now);
-      } else {
-        node.type = lfo2Wave || "triangle";
-        node.frequency.setValueAtTime(lfo2Rate || 2, now);
-      }
-      node.start(now);
-      sources.push(node);
-    } else if (id === "env2") {
-      // The filter envelope's shape, normalized to 0..1.
-      const { attack, decay, sustain } = filterEnvelope;
-      node = constant(0);
-      node.offset.linearRampToValueAtTime(1, now + Math.max(attack, 0.002));
-      node.offset.linearRampToValueAtTime(sustain, now + Math.max(attack, 0.002) + Math.max(decay, 0.001));
-      env2 = node;
-    } else if (id === "velocity") {
-      node = constant(clamp(velocity, 0, 1));
-    } else if (id === "keytrack") {
-      node = constant(clamp(Math.log2(baseFrequency / keytrackReferenceHz) / 4, -1, 1));
-    } else if (id === "random") {
-      node = constant(Math.random() * 2 - 1);
-    } else if (controllers?.[id]) {
+    if (modulator) node = createModulatorNode(modulator);
+    else if (id === "filterEnv") node = adsr({ ...filterEnvelope }, (y) => y);
+    else if (id === "velocity") node = constant(clamp(velocity, 0, 1));
+    else if (id === "keytrack") node = constant(clamp(Math.log2(baseFrequency / keytrackReferenceHz) / 4, -1, 1));
+    else if (id === "random") node = constant(Math.random() * 2 - 1);
+    else if (controllers?.[id]) {
       node = audioContext.createGain();
       controllers[id].connect(node);
       controllerLinks.push([controllers[id], node]);
@@ -783,47 +787,71 @@ function buildModMatrix(audioContext, slots, { now, velocity, baseFrequency, lfo
     return node;
   }
 
-  slots.forEach(({ source: sourceId, target: targetId, amount }) => {
-    const source = getModSource(sourceId);
-    const target = getModTarget(targetId);
-    if (!source || !target || Math.abs(amount) < 0.001) return;
+  // Multiplies the voice by base + scale x source.
+  function gainStage(list, sourceId, base, scale) {
+    const stage = audioContext.createGain();
+    const depth = audioContext.createGain();
+    stage.gain.setValueAtTime(base, now);
+    depth.gain.setValueAtTime(scale, now);
+    getSource(sourceId).connect(depth);
+    depth.connect(stage.gain);
+    list.push(stage);
+    nodes.push(stage, depth);
+  }
 
-    if (targetId === "amp") {
-      // gain = 1 - |amount| x (how far the source is from its loud end), so
-      // full amount silences the note at the quiet end and leaves the loud end
-      // untouched. Bipolar sources are mapped to 0..1 first.
-      const strength = Math.abs(amount);
+  routes.forEach(({ source: sourceId, target, amount }) => {
+    const source = getSourceInfo(sourceId, modulators);
+    if (!source || Math.abs(amount) < 1e-4) return;
+
+    if (target === "amp") {
+      // Volume turns the note down where the source is low (or high, for a
+      // negative amount): full amount silences it at that end. Bipolar
+      // sources are read as 0..1 first.
+      const strength = Math.min(1, Math.abs(amount) / 100);
+      const half = source.bipolar ? strength / 2 : 0;
       const scale = (source.bipolar ? strength / 2 : strength) * Math.sign(amount);
-      const base = amount >= 0 ? 1 - strength + (source.bipolar ? strength / 2 : 0) : 1 - (source.bipolar ? strength / 2 : 0);
-      const ampNode = audioContext.createGain();
-      const depth = audioContext.createGain();
-      ampNode.gain.setValueAtTime(base, now);
-      depth.gain.setValueAtTime(scale, now);
-      getSource(sourceId).connect(depth);
-      depth.connect(ampNode.gain);
-      ampNodes.push(ampNode);
-      nodes.push(ampNode, depth);
+      gainStage(ampNodes, sourceId, amount >= 0 ? 1 - strength + half : 1 - half, scale);
       return;
     }
 
-    const params = targets[targetId] || [];
+    if (target === "drive") {
+      // Boosts (or cuts) the level going into the distortion by up to `amount` dB.
+      const k = 10 ** (amount / 20) - 1;
+      gainStage(driveNodes, sourceId, source.bipolar ? 1 + k / 2 : 1, source.bipolar ? k / 2 : k);
+      return;
+    }
+
+    let params = targets[target] || [];
+    let perUnit = { pitch: 100, filter: 1200, filter2: 1200, filterHz: 1, pan: 0.01, morph: 0.01 }[target];
+    if (target === "filterHz" && params.length === 0) {
+      // Formant and comb filters have no cutoff in Hz; move them by the
+      // equivalent cents at the cutoff setting instead.
+      params = targets.filter;
+      perUnit = clamp(1200 * Math.log2(1 + Math.abs(amount) / Math.max(filterCutoff, 100)), 0, 2400) / Math.abs(amount);
+    }
     if (params.length === 0) return;
     const depth = audioContext.createGain();
-    depth.gain.setValueAtTime(amount * target.range, now);
+    depth.gain.setValueAtTime(amount * perUnit, now);
     getSource(sourceId).connect(depth);
     params.forEach((param) => depth.connect(param));
     nodes.push(depth);
   });
 
-  function release(time, releaseSeconds) {
-    if (!env2) return;
-    const param = env2.offset;
-    if (typeof param.cancelAndHoldAtTime === "function") param.cancelAndHoldAtTime(time);
-    else param.cancelScheduledValues(time);
-    param.setTargetAtTime(0, time, Math.max(releaseSeconds, 0.01) / 4);
+  // Note release: ADSR envelopes fall back to rest; drawn ones keep holding.
+  function release(time, filterRelease) {
+    envelopes.forEach(({ param, rest, release: releaseSeconds }) => {
+      if (typeof param.cancelAndHoldAtTime === "function") param.cancelAndHoldAtTime(time);
+      else param.cancelScheduledValues(time);
+      param.setTargetAtTime(rest, time, Math.max(releaseSeconds ?? filterRelease, 0.01) / 4);
+    });
   }
 
-  return { sources, nodes, controllerLinks, ampNodes, release };
+  return { sources, nodes, controllerLinks, ampNodes, driveNodes, release };
+}
+
+// Delay time in seconds, from the Time setting or the tempo when synced.
+export function getDelaySeconds({ delaySync, delayDivision, delayTime, tempo }) {
+  return delaySync ? Math.min(4, divisionSeconds(delayDivision, tempo)) : delayTime;
 }
 
 const maxOscillatorSources = 40;
@@ -843,11 +871,15 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
     chorusEnabled,
     chorusMix,
     chorusRate,
+    chorusSync,
+    chorusDivision,
     decay,
     delayEnabled,
     delayFeedback,
     delayMix,
     delayTime,
+    delaySync,
+    delayDivision,
     distortionType,
     drive,
     filter2Cutoff,
@@ -865,13 +897,7 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
     filterSustain,
     filterType,
     filterVowel,
-    lfoDepth,
-    lfoRate,
-    lfoTarget,
-    lfo2Rate,
-    lfo2Wave,
     modal,
-    modMatrix,
     noiseEnabled,
     noiseLevel,
     oscillators,
@@ -881,7 +907,6 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
     ringModEnabled,
     ringModMix,
     ringModRate,
-    shapers,
     sustain,
     synthSpace,
     synthType,
@@ -896,25 +921,6 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
   const lfoGains = [];
   const nodes = [];
 
-  // One LFO per voice, fanned out to every parameter it moves.
-  function connectLfo(params, depth) {
-    if (lfoTarget === "off" || params.length === 0) return;
-
-    const lfo = audioContext.createOscillator();
-    const lfoGain = audioContext.createGain();
-
-    lfo.setPeriodicWave(createSyncedSineWave(audioContext, getSyncedPhase(now - (tempoEpoch || 0), lfoRate)));
-    lfo.frequency.setValueAtTime(lfoRate, now);
-    lfoGain.gain.setValueAtTime(depth, now);
-
-    lfo.connect(lfoGain);
-    params.forEach((param) => lfoGain.connect(param));
-    lfo.start(now);
-
-    lfos.push(lfo);
-    lfoGains.push(lfoGain);
-  }
-
   const enabledOscillators = oscillators.filter((osc) => osc.enabled);
   const effectiveNoiseLevel = noiseEnabled ? noiseLevel : 0;
   const effectiveChorusMix = chorusEnabled ? chorusMix : 0;
@@ -922,6 +928,8 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
   const effectiveBitcrushAmount = bitcrushEnabled ? bitcrushAmount : 0;
   const effectiveRingModMix = ringModEnabled ? ringModMix : 0;
   const effectiveReverbMix = reverbEnabled ? reverbMix : 0;
+  const effectiveDelayTime = getDelaySeconds({ delaySync, delayDivision, delayTime, tempo });
+  const effectiveChorusRate = chorusSync ? 1 / divisionSeconds(chorusDivision, tempo) : chorusRate;
   const envelopeAttack = Math.max(attack, 0.006);
   const keytrackCents = 600 * Math.log2(baseFrequency / keytrackReferenceHz);
 
@@ -982,9 +990,9 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
   const pitchTargets = [];
   const detuneTargets = [];
   const morphBuses = [];
-  const modSlots = (modMatrix || []).filter((slot) => Math.abs(slot.amount) > 0.001);
-  const morphShaperActive =
-    shapers.some((shaper) => shaper.enabled && shaper.depth > 0 && shaper.target === "morph") || modSlots.some((slot) => slot.target === "morph");
+  // Song-mode sounds and older patches still describe modulation the old way.
+  const modulation = sound.modulation ?? migrateLegacyModulation(sound);
+  const morphShaperActive = modulation.routes.some((route) => route.target === "morph" && Math.abs(route.amount) > 1e-4);
   const gliding = glideFrom !== null && glideTime > 0;
 
   function schedulePitch(param, frequency) {
@@ -1136,8 +1144,6 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
     detuneTargets.push(node.parameters.get("detune"));
   }
 
-  if (lfoTarget === "pitch") connectLfo(detuneTargets, lfoDepth);
-
   if (effectiveNoiseLevel > 0) {
     const noiseSource = audioContext.createBufferSource();
     const noiseGain = audioContext.createGain();
@@ -1166,76 +1172,30 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
     nodes,
   });
 
-  if (lfoTarget === "filter") {
-    if (filterStage1.frequencyParams.length > 0) {
-      connectLfo(filterStage1.frequencyParams, lfoDepth);
-    } else {
-      // Formant/comb stages have no cutoff in Hz; move them in cents instead.
-      connectLfo(filterStage1.detuneParams, clamp(1200 * Math.log2(1 + lfoDepth / Math.max(filterCutoff, 100)), 0, 2400));
-    }
-  }
-
-  // Drawable modulation shapers restart with every note; loops line up with
-  // the tempo clock.
-  const ampMods = [];
-  const driveMods = [];
   const voicePanner = audioContext.createStereoPanner();
-  const filterDetuneParams = [...filterStage1.detuneParams, ...(filterStage2?.detuneParams ?? [])];
-
-  shapers.forEach((shaper) => {
-    if (!shaper.enabled || shaper.depth <= 0) return;
-
-    const once = shaper.mode === "once";
-    const timing = getShaperTiming(shaper, tempo || 120);
-    const curveValues = sampleShape(shaper.shape, once ? 256 : 1024, { inclusive: once });
-    const modulator = createShapeModulator(audioContext, shaper, mapShaperValues(shaper.target, shaper.depth, curveValues), now, {
-      ...timing,
-      epoch: tempoEpoch || 0,
-    });
-    sources.push(modulator.source);
-    nodes.push(...modulator.nodes);
-
-    if (shaper.target === "pitch") {
-      detuneTargets.forEach((param) => modulator.output.connect(param));
-    } else if (shaper.target === "filter") {
-      filterDetuneParams.forEach((param) => modulator.output.connect(param));
-    } else if (shaper.target === "pan") {
-      modulator.output.connect(voicePanner.pan);
-    } else if (shaper.target === "morph") {
-      morphBuses.forEach((bus) => modulator.output.connect(bus));
-    } else {
-      // Volume and drive multiply the signal through a gain whose value is
-      // supplied entirely by the curve.
-      const modGain = audioContext.createGain();
-      modGain.gain.setValueAtTime(0, now);
-      modulator.output.connect(modGain.gain);
-      (shaper.target === "amp" ? ampMods : driveMods).push(modGain);
-      nodes.push(modGain);
-    }
-  });
-
-  const matrix = buildModMatrix(audioContext, modSlots, {
+  const modulationNodes = buildModulation(audioContext, modulation, {
     now,
+    tempo: tempo || 120,
+    tempoEpoch,
     velocity,
     baseFrequency,
-    lfoRate,
-    lfo2Rate,
-    lfo2Wave,
-    tempoEpoch,
-    filterEnvelope: { attack: filterAttack, decay: filterDecay, sustain: filterSustain },
+    filterCutoff,
+    filterEnvelope: { attack: filterAttack, decay: filterDecay, sustain: filterSustain, release: filterRelease },
     controllers,
     targets: {
       pitch: detuneTargets,
       filter: filterStage1.detuneParams,
+      filterHz: filterStage1.frequencyParams,
       filter2: filterStage2?.detuneParams ?? [],
       pan: [voicePanner.pan],
       morph: morphBuses,
     },
   });
-  sources.push(...matrix.sources);
-  nodes.push(...matrix.nodes);
-  ampMods.push(...matrix.ampNodes);
-  const controllerLinks = [...matrix.controllerLinks];
+  sources.push(...modulationNodes.sources);
+  nodes.push(...modulationNodes.nodes);
+  const ampMods = modulationNodes.ampNodes;
+  const driveMods = modulationNodes.driveNodes;
+  const controllerLinks = [...modulationNodes.controllerLinks];
 
   // Live pitch bend (in cents) reaches every oscillator through one per-voice node.
   if (controllers?.pitchBend) {
@@ -1353,8 +1313,8 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
       const chorusLfo = audioContext.createOscillator();
       const chorusLfoGain = gainNode(chorusDepthMs / 1000);
       chorusDelay.delayTime.setValueAtTime(0.018, now);
-      chorusLfo.setPeriodicWave(createSyncedSineWave(audioContext, getSyncedPhase(now - (tempoEpoch || 0), chorusRate)));
-      chorusLfo.frequency.setValueAtTime(chorusRate, now);
+      chorusLfo.setPeriodicWave(createSyncedSineWave(audioContext, getSyncedPhase(now - (tempoEpoch || 0), effectiveChorusRate)));
+      chorusLfo.frequency.setValueAtTime(effectiveChorusRate, now);
       chorusLfo.connect(chorusLfoGain);
       chorusLfoGain.connect(chorusDelay.delayTime);
       chorusLfo.start(now);
@@ -1368,9 +1328,9 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
 
   if (effectiveDelayMix > 0.001) {
     mixInto((input) => {
-      const delayNode = audioContext.createDelay(2);
+      const delayNode = audioContext.createDelay(4);
       const feedbackGain = gainNode(delayFeedback);
-      delayNode.delayTime.setValueAtTime(delayTime, now);
+      delayNode.delayTime.setValueAtTime(effectiveDelayTime, now);
       input.connect(delayNode);
       delayNode.connect(feedbackGain);
       feedbackGain.connect(delayNode);
@@ -1428,7 +1388,7 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
       else param.cancelScheduledValues(time);
       param.setTargetAtTime(baseCutoff, time, Math.max(filterRelease, 0.01) / 4);
     });
-    matrix.release(time, filterRelease);
+    modulationNodes.release(time, filterRelease);
   }
 
   return { sources, lfos, lfoGains, nodes, controllerLinks, ampGain, outputNode: outputLeveler.output, setPitch, releaseFilter };

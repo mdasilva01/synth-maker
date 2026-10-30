@@ -1653,3 +1653,71 @@ and motion.
   font-size: 0.78rem;
   cursor: default;
 }
+
+/* Modulators, routing and rate controls */
+.modulators {
+  display: grid;
+  gap: 8px;
+}
+
+.segmented.compact {
+  padding: 2px;
+  border-radius: 9px;
+}
+
+.segmented.compact button {
+  flex: 0 0 auto;
+  padding: 3px 9px;
+  font-size: 0.68rem;
+}
+
+.rate-control {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 0.8rem;
+}
+
+.rate-control .slider-control {
+  margin-top: 0;
+}
+
+.rate-control-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rate-control > select {
+  width: 100%;
+}
+
+.rate-control .slider-control .control-topline {
+  justify-content: flex-end;
+}
+
+.modulator-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.modulator-footer select {
+  min-width: 0;
+}
+
+.modulator-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.modulator-count {
+  color: var(--muted);
+  font-weight: 600;
+}

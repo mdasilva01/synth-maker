@@ -2,7 +2,7 @@
 // [0, 1] (0.5 = silence) so they can all be drawn by <WavePreview>.
 import { getStageMagnitude } from "../audio/engine.js";
 import { createDriveCurve } from "./dsp.js";
-import { evaluateShape, waveValueAt } from "./shapes.js";
+import { waveValueAt } from "./shapes.js";
 
 const COUNT = 72;
 
@@ -49,24 +49,6 @@ export function oscillatorMixSamples(oscillators) {
   }
 
   return toDisplay(signed);
-}
-
-export function shapersSamples(shapers) {
-  const active = shapers.filter((shaper) => shaper.enabled && shaper.depth > 0);
-  if (active.length === 0) return flat();
-
-  const signed = new Float32Array(COUNT);
-  for (let i = 0; i < COUNT; i++) {
-    const x = i / (COUNT - 1);
-    signed[i] = active.reduce((sum, shaper) => sum + (evaluateShape(shaper.shape, x) - 0.5), 0);
-  }
-
-  return toDisplay(signed);
-}
-
-export function lfoSamples(target) {
-  if (target === "off") return flat();
-  return toDisplay(Float32Array.from({ length: COUNT }, (_, i) => Math.sin((i / (COUNT - 1)) * 4 * Math.PI)), false);
 }
 
 // One cycle of a sine through the drive curve, with the noise layer on top.
