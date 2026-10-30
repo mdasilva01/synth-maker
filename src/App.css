@@ -2332,3 +2332,33 @@ and motion.
   color: var(--muted);
   font-size: 0.72rem;
 }
+
+/* The math panel's list of symbol definitions. */
+.fx-glossary {
+  margin-top: 10px;
+  font-size: 0.82rem;
+}
+
+.fx-glossary summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.fx-glossary dl {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+}
+
+.fx-glossary dl > div {
+  display: grid;
+  grid-template-columns: minmax(6rem, max-content) 1fr;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.fx-glossary dd {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.5;
+}

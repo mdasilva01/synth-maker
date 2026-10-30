@@ -108,7 +108,7 @@ const waveSeries = {
 const distortionCurves = {
   softClip: (a) => String.raw`y = \frac{\tanh(${n(a, 1)}\,x)}{\tanh ${n(a, 1)}}`,
   hardClip: (a) => String.raw`y = \operatorname{clip}_{[-1,1]}(${n(a * 0.25, 2)}\,x)`,
-  foldback: (a) => String.raw`y = \operatorname{fold}(${n(a * 0.16, 2)}\,x)\ \text{(peaks reflect back)}`,
+  foldback: (a, drive) => String.raw`y = \operatorname{fold}_{${n(0.35 + (1 - drive) * 0.55, 2)}}(${n(a * 0.16, 2)}\,x)\ \text{(peaks reflect back)}`,
   asymmetric: (a, drive) => String.raw`y = \frac{\tanh\big(${n(a, 1)}(x + ${n((0.6 * drive) / a, 3)})\big)}{\tanh ${n(a, 1)}}`,
   fuzz: (a, drive) => String.raw`y = \operatorname{sign}(x)\big(1 - e^{-${n(1 + drive * 80, 1)}|x|}\big)`,
 };
@@ -128,6 +128,59 @@ function routeTerm(route, sound) {
 }
 
 // The formula tree for a sound. Each node: { id, stage?, title, tex, value?, children? }.
+// Every symbol and function the formulas can use, with its definition. The
+// panel lists the ones the current sound's formulas actually contain
+// (`test` looks for the symbol in their TeX).
+const glossary = [
+  { test: /\\text\{out\}/, sym: String.raw`\text{out}(t)`, def: String.raw`\text{one note's output at time } t \text{ seconds after it starts, before the shared effects}` },
+  { test: /x\(t\)/, sym: String.raw`x(t)`, def: String.raw`\text{the raw sound: every source added together}` },
+  { test: /\\text\{Env\}/, sym: String.raw`\text{Env}(t)`, def: String.raw`\text{the volume curve: } \text{Env}(t) = a(t)\cdot\textstyle\prod_r(b_r + s_r\,\text{src}_r(t))\cdot G` },
+  { test: /\\text\{Filter\}/, sym: String.raw`\text{Filter}_{c}(y)`, def: String.raw`Y(f)\,H_1(f)\ \text{: each frequency } f \text{ of } y \text{ scaled by the filter's response at cutoff } c` },
+  { test: /\\text\{Drive\}/, sym: String.raw`\text{Drive}(y)`, def: String.raw`\text{the curve under Drive applied to every sample: } y \mapsto \text{curve}(y) \text{ (} y \text{ itself when off)}` },
+  { test: /\\text\{Tone\}/, sym: String.raw`\text{Tone}(y)`, def: String.raw`\text{crush, then ring, then the tone low-pass, each only if on (} y \text{ itself when all off)}` },
+  { test: /osc_k|osc\}_k|osc\}_1|osc\d/, sym: String.raw`\text{osc}_k(t)`, def: String.raw`\text{oscillator } k\text{, numbered in list order: } g_k\,w_k(\theta_k(t))\text{, its gain times its wave at its phase}` },
+  { test: /\\text\{noise\}/, sym: String.raw`\text{noise}(t)`, def: String.raw`\text{white noise passed through the noise filter, times its level}` },
+  { test: /\\text\{white\}/, sym: String.raw`\text{white}`, def: String.raw`\text{a new random value in } [-1, 1] \text{ every sample (all frequencies equally loud)}` },
+  { test: / \* /, sym: String.raw`h * x`, def: String.raw`\text{convolution: } x \text{ filtered by } h,\ (h*x)(t) = \textstyle\int h(\tau)\,x(t-\tau)\,d\tau` },
+  { test: /\\text\{object\}/, sym: String.raw`\text{object}(t)`, def: String.raw`\text{the struck object: a sum of ringing modes, each a decaying sine}` },
+  { test: /\\theta/, sym: String.raw`\theta`, def: String.raw`\text{phase in radians; } 2\pi \text{ is one full cycle, so } \theta = 2\pi f t` },
+  { test: /w_\\text|w\(\\theta\)|w_\{?[a-z]/, sym: String.raw`w(\theta)`, def: String.raw`\text{one cycle of the wave shape, repeating every } 2\pi\text{, between } -1 \text{ and } 1` },
+  { test: /\\sin/, sym: String.raw`\sin`, def: String.raw`\text{sine, the pure tone: one frequency, no overtones}` },
+  { test: /\\sum/, sym: String.raw`\textstyle\sum_{n}`, def: String.raw`\text{add up the term for every } n \text{ in the range shown}` },
+  { test: /\\prod/, sym: String.raw`\textstyle\prod_r`, def: String.raw`\text{multiply the term for every route } r` },
+  { test: /n\\ \\text\{odd\}/, sym: String.raw`n\ \text{odd}`, def: String.raw`n = 1, 3, 5, \dots \text{ (up to the highest that fits under half the sample rate)}` },
+  { test: /a_n/, sym: String.raw`a_n,\ \varphi_n`, def: String.raw`\text{the strength and phase offset of harmonic } n \text{ of your drawn cycle}` },
+  { test: /T_\\text|T\(\\theta\)/, sym: String.raw`T(\theta)`, def: String.raw`\text{the wavetable's wave at the current Position, blended from two neighbouring frames}` },
+  { test: /F_k/, sym: String.raw`F_k,\ N`, def: String.raw`\text{frame } k \text{ of the table (one cycle each), } k = 0 \dots N-1;\ N \text{ frames in all}` },
+  { test: /\\beta/, sym: String.raw`\beta`, def: String.raw`\text{how far Position sits between frame } k \text{ and } k+1 \text{ (0 to 1)}` },
+  { test: /(^|[^_a-z])f(?![_a-z])/, sym: String.raw`f`, def: String.raw`\text{the oscillator's frequency in hertz (cycles per second)}` },
+  { test: /f_m/, sym: String.raw`f_m,\ I`, def: String.raw`\text{FM: the modulator's frequency and the index, how far it swings the phase}` },
+  { test: /f_\\text\{low\}/, sym: String.raw`f_\text{low}`, def: String.raw`\text{the lowest oscillator's frequency}` },
+  { test: /f_s/, sym: String.raw`f_s`, def: String.raw`\text{the sample rate, samples per second (usually } 44100 \text{ or } 48000\text{)}` },
+  { test: /\\int/, sym: String.raw`\textstyle\int \dots dt`, def: String.raw`\text{the running total over time: phase adds up the frequency at every instant}` },
+  { test: /f_i/, sym: String.raw`f_i`, def: String.raw`\text{the frequency of unison copy } i,\ i = 0 \dots \text{copies} - 1` },
+  { test: /p = /, sym: String.raw`p`, def: String.raw`\text{pan: } -1 \text{ fully left, } 0 \text{ centre, } 1 \text{ fully right}` },
+  { test: /a_m e/, sym: String.raw`a_m,\ r_m,\ \tau_m`, def: String.raw`\text{mode } m\text{: its strength, its frequency as a multiple of } f\text{, and its decay time (falls to } 1/e \approx 37\%\text{)}` },
+  { test: /a\(t\)/, sym: String.raw`a(t)`, def: String.raw`\text{ADSR: rises to 1 over A, falls to S over D, holds, then decays to 0 over R after release}` },
+  { test: /\\Delta t/, sym: String.raw`\Delta t`, def: String.raw`\text{time since the key was released}` },
+  { test: /b_r/, sym: String.raw`b_r,\ s_r,\ \text{src}_r(t)`, def: String.raw`\text{route } r\text{: its resting value, its amount, and its source (an LFO or envelope, } -1 \dots 1 \text{ or } 0 \dots 1\text{)}` },
+  { test: /(^|[^a-z\\])G\b/, sym: String.raw`G`, def: String.raw`\text{a fixed gain that brings the level into the filter to about } 0.45` },
+  { test: /c\(t\)/, sym: String.raw`c(t)`, def: String.raw`\text{the cutoff in hertz at time } t\text{, following the note's pitch by half an octave per octave}` },
+  { test: /\\log_2/, sym: String.raw`\log_2`, def: String.raw`\text{how many doublings: } \log_2 x = y \iff 2^y = x` },
+  { test: /H(_\d)?[ =(]|\|H/, sym: String.raw`H(f),\ |H(f)|`, def: String.raw`\text{the filter's response: how much it scales frequency } f \text{ (1 passes, 0 removes)}` },
+  { test: /Q/, sym: String.raw`Q`, def: String.raw`\text{resonance: how sharp the peak at the cutoff is; } Q = 0.707 \text{ is flat}` },
+  { test: /\\text\{BP\}/, sym: String.raw`\text{BP}(F, Q)`, def: String.raw`\text{a band-pass: passes a band around } F\text{, narrower as } Q \text{ rises}` },
+  { test: /\\ell_i|F_i/, sym: String.raw`F_i,\ \ell_i`, def: String.raw`\text{formant } i\text{: the vowel's resonant frequency and its level}` },
+  { test: /D = |x\(t - D\)/, sym: String.raw`D,\ y_d`, def: String.raw`\text{comb: the delay in seconds and the delayed, fed-back signal}` },
+  { test: /\\tanh/, sym: String.raw`\tanh u`, def: String.raw`\frac{e^u - e^{-u}}{e^u + e^{-u}}\text{: follows } u \text{ near 0, flattens smoothly toward } \pm 1` },
+  { test: /clip/, sym: String.raw`\operatorname{clip}_{[-1,1]}(u)`, def: String.raw`\max(-1, \min(1, u))\text{: cut flat at } \pm 1` },
+  { test: /fold/, sym: String.raw`\operatorname{fold}_h(u)`, def: String.raw`\tfrac{u}{h} \text{ if } |u| \le h\text{, else } \tfrac{1}{h}\Big(\big|\,|(u-h) \bmod 4h| - 2h\big| - h\Big)\text{: past } \pm h \text{ the wave reflects back}` },
+  { test: /sign/, sym: String.raw`\operatorname{sign}(u)`, def: String.raw`1 \text{ if } u > 0,\ -1 \text{ if } u < 0,\ 0 \text{ at } 0` },
+  { test: /round/, sym: String.raw`\operatorname{round}(u)`, def: String.raw`\text{the nearest whole number}` },
+  { test: /e\^|e_\{|e\^\{/, sym: String.raw`e`, def: String.raw`\text{Euler's number} \approx 2.718\text{; } e^{-t/\tau} \text{ is a decay that loses 63\% every } \tau` },
+  { test: /(^|[^a-z])A = /, sym: String.raw`A`, def: String.raw`\text{the drive amount turned into the curve's input gain}` },
+];
+
 export function buildFormulaTree(sound, context, t) {
   const { baseFrequency: f0 } = context;
   const enabledOscillators = sound.oscillators.filter((osc) => osc.enabled);
@@ -278,9 +331,20 @@ export function buildFormulaTree(sound, context, t) {
     sound.reverbEnabled && sound.reverbMix > 0.001 ? `reverb ${n(sound.reverbMix)}` : "",
   ].filter(Boolean);
 
+  const top = String.raw`\text{out}(t) = \text{Tone}\Big(\text{Drive}\big(\text{Filter}_{c(t)}\big(\text{Env}(t) \cdot x(t)\big)\big)\Big)`;
+  const nodes = [{ id: "source", stage: "source", title: "Sources", tex: String.raw`x(t) = ${sourceTerms.join(" + ") || "0"}`, children: sourceChildren }, envelopeNode, filterNode, driveNode, toneNode];
+  const allTex = [top];
+  const collect = (node) => {
+    allTex.push(node.tex ?? "", node.title ?? "");
+    node.children?.forEach(collect);
+  };
+  nodes.forEach(collect);
+  const used = allTex.join(" ");
+
   return {
-    top: String.raw`\text{out}(t) = \text{Tone}\Big(\text{Drive}\big(\text{Filter}_{c(t)}\big(\text{Env}(t) \cdot x(t)\big)\big)\Big)`,
-    nodes: [{ id: "source", stage: "source", title: "Sources", tex: String.raw`x(t) = ${sourceTerms.join(" + ") || "0"}`, children: sourceChildren }, envelopeNode, filterNode, driveNode, toneNode],
+    glossary: glossary.filter((entry) => entry.test.test(used)).map(({ sym, def }) => ({ sym, def })),
+    top,
+    nodes,
     shared,
     modulators: sound.modulation.modulators.map((item) => getModulatorLabel(item.id)),
   };

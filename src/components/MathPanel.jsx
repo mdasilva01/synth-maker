@@ -30,6 +30,41 @@ function TeX({ tex, className = "" }) {
   return <span className={`tex ${className}`} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
+// TeX whose top-level \text{...} runs become plain text, so a long
+// definition wraps like a sentence; the math between them stays TeX.
+function splitText(tex) {
+  const parts = [];
+  let math = "";
+  let i = 0;
+  let depth = 0;
+  while (i < tex.length) {
+    if (depth === 0 && tex.startsWith("\\text{", i)) {
+      let j = i + 6;
+      let inner = 1;
+      while (j < tex.length && inner > 0) {
+        if (tex[j] === "{") inner++;
+        else if (tex[j] === "}") inner--;
+        j++;
+      }
+      if (math.trim()) parts.push({ math });
+      math = "";
+      parts.push({ text: tex.slice(i + 6, j - 1).replace(/\\%/g, "%") });
+      i = j;
+      continue;
+    }
+    if (tex[i] === "{") depth++;
+    else if (tex[i] === "}") depth--;
+    math += tex[i];
+    i++;
+  }
+  if (math.trim()) parts.push({ math });
+  return parts;
+}
+
+function ProseTeX({ tex }) {
+  return splitText(tex).map((part, index) => (part.text !== undefined ? <span key={index}>{part.text}</span> : <TeX key={index} tex={part.math} />));
+}
+
 function Formula({ node, selected, onSelect, depth = 0 }) {
   const [open, setOpen] = useState(depth === 0 && (node.stage === "source" || node.stage === "filter"));
   const hasChildren = Boolean(node.children?.length);
@@ -437,6 +472,21 @@ export default function MathPanel({ sound, name, onClose }) {
             Then, shared by all notes (not graphed): {tree.shared.length ? tree.shared.join(" → ") : "no chorus, delay or reverb"} → master.
             {tree.modulators.length > 0 && ` Modulators: ${tree.modulators.join(", ")} (LFOs shown starting at phase 0).`}
           </p>
+          <details className="fx-glossary">
+            <summary>What every symbol means</summary>
+            <dl>
+              {tree.glossary.map((entry) => (
+                <div key={entry.sym}>
+                  <dt>
+                    <TeX tex={entry.sym} />
+                  </dt>
+                  <dd>
+                    <ProseTeX tex={entry.def} />
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </details>
         </section>
       </div>
     </section>
