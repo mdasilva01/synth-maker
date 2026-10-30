@@ -1177,6 +1177,7 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
       );
       node.parameters.get("position").setValueAtTime(clamp(oscSpec.tablePosition ?? 0, 0, 1), now);
       node.parameters.get("sync").setValueAtTime(oscSpec.mod === "sync" ? clamp(oscSpec.modAmount ?? 2, 1, 16) : 1, now);
+      node.parameters.get("skew")?.setValueAtTime(clamp(oscSpec.skew ?? 0, -0.9, 0.9), now);
       schedulePitch(node.parameters.get("frequency"), frequency);
       positionTargets.push(node.parameters.get("position"));
       return { node, frequency: node.parameters.get("frequency"), detune: node.parameters.get("detune") };
@@ -1192,6 +1193,7 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
         })
       );
       node.parameters.get("ratio").setValueAtTime(clamp(oscSpec.modAmount ?? 2, 1, 16), now);
+      node.parameters.get("skew")?.setValueAtTime(clamp(oscSpec.skew ?? 0, -0.9, 0.9), now);
       schedulePitch(node.parameters.get("frequency"), frequency);
       return { node, frequency: node.parameters.get("frequency"), detune: node.parameters.get("detune") };
     }

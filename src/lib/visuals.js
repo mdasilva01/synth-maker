@@ -191,7 +191,7 @@ export function oscillatorCycle(osc) {
     const a = frames[Math.max(0, f0)];
     const b = frames[Math.min(frames.length - 1, Math.max(0, f0) + 1)];
     return (t) => {
-      const i = Math.floor((((t % 1) + 1) % 1) * a.length) % a.length;
+      const i = Math.floor(skewPhase(((t % 1) + 1) % 1, osc.skew ?? 0) * a.length) % a.length;
       return a[i] + (b[i] - a[i]) * between;
     };
   }

@@ -193,7 +193,7 @@ export const explanations = {
   },
   skew: {
     title: "Shape",
-    short: "Moves the middle of the wave's cycle earlier or later. On a square it is pulse width (thin, nasal pulses at the ends); a triangle leans into a saw; a sine bends and gains overtones. 0 is the plain wave. Not used with Hard sync.",
+    short: "Moves the middle of the wave's cycle earlier or later. On a square it is pulse width (thin, nasal pulses at the ends); a triangle leans into a saw; a sine bends and gains overtones. On a wavetable it does the same to the frame being read. 0 is the plain wave.",
     math: (v) => String.raw`\text{half-cycle at } ${n((1 + v) / 2, 2)} \text{ of the cycle}`,
   },
   unisonSpread: {

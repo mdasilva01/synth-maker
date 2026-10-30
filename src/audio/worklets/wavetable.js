@@ -35,6 +35,8 @@ class FourierWavetable extends AudioWorkletProcessor {
       { name: "detune", defaultValue: 0, minValue: -9600, maxValue: 9600, automationRate: "a-rate" },
       { name: "position", defaultValue: 0, automationRate: "a-rate" },
       { name: "sync", defaultValue: 1, minValue: 1, maxValue: 16, automationRate: "k-rate" },
+      // The oscillator's Shape: moves the middle of the cycle (see shapes.js).
+      { name: "skew", defaultValue: 0, minValue: -0.9, maxValue: 0.9, automationRate: "k-rate" },
     ];
   }
 
@@ -58,6 +60,10 @@ class FourierWavetable extends AudioWorkletProcessor {
     const table = this.table;
     const { frequency, detune, position } = parameters;
     const sync = parameters.sync[0];
+    const middle = (1 + Math.max(-0.9, Math.min(0.9, parameters.skew[0]))) / 2;
+    // Shape squeezes half the cycle into less time, raising its harmonics
+    // by up to this much; the band limit allows for it.
+    const squeeze = 0.5 / Math.min(middle, 1 - middle);
     const blockStart = currentFrame;
 
     if (!table) {
@@ -76,7 +82,7 @@ class FourierWavetable extends AudioWorkletProcessor {
       let l1 = 0;
       let blend = 0;
       const setLevels = (hz) => {
-        const allowed = (0.5 * sampleRate) / Math.max(Math.abs(hz) * Math.max(1, sync), 1);
+        const allowed = (0.5 * sampleRate) / Math.max(Math.abs(hz) * Math.max(1, sync) * squeeze, 1);
         const a = Math.max(-1, 2 * Math.log2(limits[0] / Math.max(allowed, 1e-6)));
         const floor = Math.floor(a);
         l0 = Math.min(lastLevel, Math.max(0, floor + 1));
@@ -100,7 +106,8 @@ class FourierWavetable extends AudioWorkletProcessor {
         const scan = Math.min(1, Math.max(0, position.length > 1 ? position[i] : position[0])) * (frames - 1);
         const f0 = Math.max(0, Math.min(frames - 2, Math.floor(scan)));
         const between = frames > 1 ? scan - f0 : 0;
-        const x = this.phase * size;
+        const warped = middle === 0.5 ? this.phase : this.phase < middle ? (0.5 * this.phase) / middle : 0.5 + (0.5 * (this.phase - middle)) / (1 - middle);
+        const x = warped * size;
         const atLevel = (level) => {
           const a = (level * frames + f0) * size;
           const sampleA = readFrame(data, a, size, x);

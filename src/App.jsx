@@ -2823,19 +2823,17 @@ function App() {
               <NumberControl info="gain" label="Gain" value={osc.gain} min={0} max={0.8} step={0.01} decimals={2} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "gain", value)} />
               <NumberControl info="pan" label="Pan" value={osc.pan ?? 0} min={-1} max={1} step={0.01} decimals={2} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "pan", value)} />
             </div>
-            {osc.type !== "table" && (
-              <SliderControl
-                info="skew"
-                label="Shape"
-                value={osc.skew ?? 0}
-                min={-0.9}
-                max={0.9}
-                step={0.01}
-                decimals={2}
-                disabled={oscLocked || osc.mod === "sync"}
-                onChange={(value) => updateOscillator(osc.id, "skew", value)}
-              />
-            )}
+            <SliderControl
+              info="skew"
+              label="Shape"
+              value={osc.skew ?? 0}
+              min={-0.9}
+              max={0.9}
+              step={0.01}
+              decimals={2}
+              disabled={oscLocked}
+              onChange={(value) => updateOscillator(osc.id, "skew", value)}
+            />
 
             <div className="osc-subhead">Unison</div>
             <div className="param-grid">

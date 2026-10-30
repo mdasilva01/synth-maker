@@ -199,8 +199,8 @@ export function buildFormulaTree(sound, context, t) {
     const frequency = f0 * 2 ** osc.octave * 2 ** (osc.detune / 1200);
     const unison = Math.max(1, Math.round(osc.unison || 1));
     const isTable = osc.type === "table";
-    const skewed = !isTable && osc.mod !== "sync" && Math.abs(osc.skew ?? 0) > 0.001;
-    const wave = isTable ? String.raw`T_\text{${tableName(osc)}}` : String.raw`w_\text{${osc.type}}${skewed ? String.raw`\circ\phi` : ""}`;
+    const skewed = Math.abs(osc.skew ?? 0) > 0.001;
+    const wave = String.raw`${isTable ? String.raw`T_\text{${tableName(osc)}}` : String.raw`w_\text{${osc.type}}`}${skewed ? String.raw`\circ\phi` : ""}`;
     const phase = osc.mod === "fm" && osc.modAmount > 0 ? String.raw`2\pi \!\int\! \big(f + ${n(osc.modAmount)} f_m \sin 2\pi f_m t\big)dt` : String.raw`2\pi\,${n(frequency, 2)}\,t`;
     const children = [
       { id: `osc${osc.id}-f`, title: "f", tex: String.raw`${n(f0, 2)} \cdot 2^{${osc.octave}} \cdot 2^{${osc.detune}/1200} = ${n(frequency, 2)}\ \text{Hz}` },
