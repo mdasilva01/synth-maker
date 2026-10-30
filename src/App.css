@@ -1990,3 +1990,19 @@ and motion.
   padding: 4px 7px;
   font-size: 0.68rem;
 }
+
+/* Marks middle C on the keyboard (C4 here; C3 in Logic and Ableton). */
+.key {
+  position: relative;
+}
+
+.key .middle-c {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pink);
+  box-shadow: 0 0 6px var(--pink);
+}

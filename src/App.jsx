@@ -1036,14 +1036,31 @@ function App() {
 
     // Wide and Scattered spaces spread the oscillators across the stereo field.
     const enabledCount = layerOn.filter(Boolean).length;
+    // Register: the first oscillator that sounds is the main one and sits on
+    // the played note, so what you hear matches the key you press. Layers
+    // above it are quieter the higher they go, and only bass, kick and tom
+    // reach below the note. Hats, cymbals and claps are mostly noise, so
+    // their tonal layer may sit high.
+    const mainIndex = layerOn.findIndex(Boolean);
+    const canGoLow = ["bass", "kick", "tom"].includes(type);
+    const pinMain = !["hat", "cymbal", "clap"].includes(type);
+    const layerPlans = oscillators.map((osc, index) => {
+      const baseOctave = densityProfile.unison && !isPercussiveType ? typeProfile.octave(index > 1 ? 1 : index) : typeProfile.octave(index);
+      let octave = index === mainIndex && pinMain && !canGoLow ? 0 : applyRegisterOctave(baseOctave, index);
+      if (!canGoLow) octave = Math.max(0, octave);
+      return { octave, gain: clamp(typeProfile.gain(index) * densityProfile.gainScale, 0, 0.8) };
+    });
+    const mainGain = layerPlans[mainIndex]?.gain ?? 0.3;
+    const mainOctave = layerPlans[mainIndex]?.octave ?? 0;
     if (!isLocked("group-oscillators")) {
       setOscillators((current) =>
         current.map((osc, index) => {
           if (isLocked(`osc-${osc.id}`)) return osc;
           const drawn = chance(drawWaveChance);
           const detuneRange = type === "kick" ? 8 : Math.round(14 * densityProfile.detuneScale * (register === "spread" ? 1.15 : 1));
-          const nextGain = clamp(typeProfile.gain(index) * densityProfile.gainScale, 0, 0.8);
-          const baseOctave = densityProfile.unison && !isPercussiveType ? typeProfile.octave(index > 1 ? 1 : index) : typeProfile.octave(index);
+          const { octave, gain: plannedGain } = layerPlans[index];
+          const above = octave - mainOctave;
+          const nextGain = index === mainIndex || above <= 0 ? plannedGain : Math.min(plannedGain, mainGain * (above >= 2 ? 0.4 : 0.7));
 
           return {
             ...osc,
@@ -1051,7 +1068,7 @@ function App() {
             added: layerOn[index],
             type: drawn ? "draw" : pick(wavePool),
             wave: drawn ? randomWaveShape({ jagged: jaggedWaves }) : osc.wave,
-            octave: applyRegisterOctave(baseOctave, index),
+            octave,
             detune: randInt(-detuneRange, detuneRange),
             gain: Number(nextGain.toFixed(2)),
             phase: 0,
@@ -3155,6 +3172,7 @@ function App() {
             >
               <span>{note.name}</span>
               <small>{index + 1}</small>
+              {note.name === "C4" && <i className="middle-c" title="Middle C (called C3 in Logic and Ableton)" />}
             </button>
           ))}
         </div>
