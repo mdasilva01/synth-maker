@@ -697,6 +697,24 @@ export const explanations = {
     short: "Randomizes the sound on bar lines while auto-play runs.",
     interacts: "Respects every freeze and category lock.",
   },
+  band: {
+    title: "Band",
+    short: "A fixed 4-bar loop of drums, bass and lead in your key and scale, at the synth's BPM.",
+    math: () => String.raw`t_\text{step} = \frac{60}{\text{BPM} \cdot 4}`,
+    interacts: "Bass and lead are leveled by how loud they sound, drums by measured hit level; Volume sets the balance on top.",
+  },
+  bandStyle: {
+    title: "Style",
+    short: "Which loop plays: its drum pattern, bass line, lead melody and chord progression.",
+    math: () => String.raw`\text{note} = \text{scale}\big(\text{chord root} + \text{tone}\big)`,
+    interacts: "Bass and lead are written against each bar's chord, so every style works in any key and scale.",
+    choices: {
+      house: "House: four-on-the-floor kick, offbeat bass, open hats (I vi IV V).",
+      synthpop: "Synthpop: driving eighth-note bass under a singable lead (I V vi IV).",
+      hiphop: "Hip-hop: laid-back kick and snare, long bass notes (I IV vi V).",
+      techno: "Techno: relentless kick, rolling sixteenth bass, short stabs (i i VI VII).",
+    },
+  },
   randomize: {
     title: "Randomize",
     short: "Rolls a new sound guided by the four categories (Type, Character, Motion, Space).",

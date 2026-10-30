@@ -1,11 +1,7 @@
-// Sound candidates for song tracks. Every candidate has a vibe: a point in a
-// small trait space (bright, grit, space, width, motion). The song has a
-// palette in the same space; a candidate's fit to the song is built from
-//   - palette distance (does it share the song's character?)
-//   - envelope fit (does its shape suit the part, e.g. short tails on stabs?)
-//   - register fit (does it sit in its own range or crowd a neighbor's?)
-// Each track gets three candidates made on purpose as one best fit, one
-// middling, and one clash, shuffled, with honest descriptive names.
+// Generated sounds for band parts. Every sound has a vibe: a point in a small
+// trait space (bright, grit, space, width, motion) taken from a palette, which
+// recipes turn into a patch for the part (bass, lead...). Sounds come out in
+// the older sound format; the engine upgrades them (lib/upgrade.js).
 import { buildPreset, createDefaultShapers, randomWaveShape } from "../lib/shapes.js";
 import { createDrumSpec } from "./drums.js";
 
@@ -30,19 +26,6 @@ function rand(min, max) {
 
 function pick(items) {
   return items[Math.floor(Math.random() * items.length)];
-}
-
-function shuffle(items) {
-  const copy = [...items];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
-
-export function traitDistance(a, b) {
-  return Math.sqrt(traitKeys.reduce((sum, key) => sum + (a[key] - b[key]) ** 2, 0) / traitKeys.length);
 }
 
 // ---------------------------------------------------------------------------
@@ -333,105 +316,24 @@ const recipes = {
 };
 
 // ---------------------------------------------------------------------------
-// Names: two honest descriptors from the strongest traits plus what the
-// sound is, and an envelope word when the envelope is the notable thing.
+// Band parts.
 
-const descriptors = {
-  bright: ["Dark", "Bright"],
-  grit: ["Clean", "Gritty"],
-  space: ["Dry", "Spacious"],
-  width: ["Narrow", "Wide"],
-  motion: ["Steady", "Moving"],
-};
-
-function describe(traits, role, sound, takenWords, noun) {
-  const ranked = traitKeys
-    .map((key) => ({ key, strength: Math.abs(traits[key] - 0.5), word: descriptors[key][traits[key] > 0.5 ? 1 : 0] }))
-    .sort((a, b) => b.strength - a.strength);
-  // Lead with a descriptor no other candidate on this track has used.
-  const fresh = ranked.filter((item) => !takenWords.has(item.word));
-  const words = [...fresh, ...ranked.filter((item) => takenWords.has(item.word))].slice(0, 2).map((item) => item.word);
-  words.forEach((word) => takenWords.add(word));
-  const longTail = sound.drum ? sound.drum.longTail : sound.release > 0.6 && !["pad"].includes(role);
-  const slowSwell = sound.attack > 0.15 && role !== "pad";
-  const envelopeWord = longTail ? "long-tail" : slowSwell ? "swelling" : null;
-  return {
-    name: `${[...words, ...(envelopeWord ? [envelopeWord] : [])].join(", ").toLowerCase()} ${noun}`.replace(/^./, (c) => c.toUpperCase()),
-    chips: [...words, ...(envelopeWord ? [envelopeWord] : [])],
-  };
+// A new sound for a band part ("bass" or "lead") in a palette's character
+// (traits nudged a little each time), and its name.
+export function createPartSound(role, paletteId, bpm) {
+  const palette = palettes.find((item) => item.id === paletteId) ?? pick(palettes);
+  const traits = Object.fromEntries(traitKeys.map((key) => [key, clamp(palette.traits[key] + rand(-0.15, 0.15), 0, 1)]));
+  const sound = createBaseSound();
+  recipes[role]({ sound, traits, envFit: 1, octaveShift: 0, pattern: { sustained: false } });
+  applyTraits(sound, traits, { bpm, role });
+  sound.tempo = bpm;
+  return { sound, name: nameFor(sound, role, null) };
 }
 
-// ---------------------------------------------------------------------------
-// Candidates
-
-const tierRecipes = {
-  best: { traitSpread: 0.07, envFit: 1, octaveShift: 0 },
-  middle: { traitSpread: null, envFit: () => (Math.random() < 0.5 ? 1 : 0.4), octaveShift: () => (Math.random() < 0.3 ? 1 : 0) },
-  clash: { traitSpread: null, envFit: 0, octaveShift: () => (Math.random() < 0.5 ? 1 : -1) },
-};
-
-function tierTraits(palette, tier) {
-  const base = palette.traits;
-  if (tier === "clash") {
-    // Mostly the palette's opposite, so it pulls against the song.
-    return Object.fromEntries(traitKeys.map((key) => [key, clamp(0.85 * (1 - base[key]) + 0.15 * Math.random(), 0, 1)]));
-  }
-  const spread = tierRecipes[tier].traitSpread;
-  if (tier === "middle") {
-    // Two traits move clearly across the middle so this reads as its own
-    // character; the rest stay near the palette.
-    const moved = shuffle(traitKeys).slice(0, 2);
-    return Object.fromEntries(
-      traitKeys.map((key) => {
-        if (!moved.includes(key)) return [key, clamp(base[key] + rand(-0.08, 0.08), 0, 1)];
-        const direction = base[key] > 0.5 ? -1 : 1;
-        return [key, clamp(base[key] + direction * rand(0.35, 0.5), 0, 1)];
-      })
-    );
-  }
-  return Object.fromEntries(traitKeys.map((key) => [key, clamp(base[key] + rand(-spread, spread), 0, 1)]));
-}
-
-function resolve(value) {
-  return typeof value === "function" ? value() : value;
-}
-
-// Raw fit for a candidate: closeness to the palette, envelope fit, register fit.
-function rawFit({ traits, envFit, octaveShift }, palette) {
-  const paletteFit = 1 - Math.min(1, traitDistance(traits, palette.traits) / 0.75);
-  const registerFit = octaveShift === 0 ? 1 : 0;
-  return 0.55 * paletteFit + 0.25 * envFit + 0.2 * registerFit;
-}
-
-const drumRoles = ["kick", "clap", "snare", "hat", "perc"];
-
-export function createCandidates(song, track) {
-  const takenWords = new Set();
-  const drum = drumRoles.includes(track.role);
-  const candidates = ["best", "middle", "clash"].map((tier) => {
-    const recipe = tierRecipes[tier];
-    const traits = tierTraits(song.palette, tier);
-    const envFit = resolve(recipe.envFit);
-    // Unpitched drums have no register to move, so their clash is all character and envelope.
-    const octaveShift = ["clap", "snare", "hat"].includes(track.role) ? 0 : resolve(recipe.octaveShift);
-    const sound = createBaseSound();
-    sound.synthType = track.role;
-    if (!drum) recipes[track.role]({ sound, traits, envFit, octaveShift, pattern: track.pattern });
-    applyTraits(sound, traits, { bpm: song.bpm, role: track.role });
-    sound.tempo = song.bpm;
-    // Drums play from the drum machine.
-    if (drum) sound.drum = createDrumSpec(track.role, { traits, envFit, octaveShift, pattern: track.pattern });
-    const noun = drum ? sound.drum.noun : nameFor(sound, track.role, track.pattern);
-
-    return { tier, traits, envFit, octaveShift, sound, ...describe(traits, track.role, sound, takenWords, noun), raw: rawFit({ traits, envFit, octaveShift }, song.palette) };
-  });
-
-  // Normalize so this track's best candidate is exactly 1 and its clash exactly 0.
-  const best = candidates.find((candidate) => candidate.tier === "best").raw;
-  const worst = candidates.find((candidate) => candidate.tier === "clash").raw;
-  candidates.forEach((candidate) => {
-    candidate.fit = candidate.tier === "best" ? 1 : candidate.tier === "clash" ? 0 : clamp((candidate.raw - worst) / Math.max(best - worst, 1e-6), 0.15, 0.85);
-  });
-
-  return shuffle(candidates);
+// A drum kit (kick, snare, clap, hat) in a palette's character.
+export function createKit(paletteId) {
+  const palette = palettes.find((item) => item.id === paletteId) ?? pick(palettes);
+  const traits = Object.fromEntries(traitKeys.map((key) => [key, clamp(palette.traits[key] + rand(-0.15, 0.15), 0, 1)]));
+  const kit = Object.fromEntries(["kick", "snare", "clap", "hat"].map((role) => [role, createDrumSpec(role, { traits, envFit: 1, octaveShift: 0, pattern: { notes: [{ midi: 36 }] } })]));
+  return { kit, name: `${kit.kick.noun}, ${kit.snare.noun}, ${kit.hat.noun}` };
 }

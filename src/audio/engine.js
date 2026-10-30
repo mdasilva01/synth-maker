@@ -323,7 +323,7 @@ export function createMasterBus(audioContext, destination, { ottEnabled = false,
 export function createOutputLeveler(audioContext, now, destination, outputGain = voiceOutputGain, { compressor: useCompressor = true } = {}) {
   const voiceGain = audioContext.createGain();
   if (!useCompressor) {
-    // Callers that balance levels themselves (song tracks) skip the
+    // Callers that balance levels themselves (the band, offline renders) skip the
     // per-voice compressor, the costliest node in a voice.
     voiceGain.gain.setValueAtTime(outputGain, now);
     voiceGain.connect(destination);
@@ -995,7 +995,7 @@ const maxOscillatorSources = 40;
 // `velocity` (0..1) and `controllers` (shared mod wheel, aftertouch and pitch
 // bend nodes from live MIDI) only matter to the mod matrix and pitch bend.
 export function buildVoice(audioContext, rawSound, { baseFrequency, now, destination, outputGain, glideFrom = null, glideTime = 0, reverbSend = null, perVoiceCompressor = true, light = false, velocity = 1, controllers = null, sharedEffects = false }) {
-  // Older sounds (song mode, old patches) are converted first.
+  // Older sounds (old patches, generated band parts) are converted first.
   const sound = upgradeSound(rawSound);
   const {
     attack,

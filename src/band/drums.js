@@ -1,6 +1,6 @@
-// Song-mode drum machine. Every drum is synthesized here sample by sample
-// instead of through the synth voice. Each candidate rolls its own continuous
-// set of parameters (no fixed presets), steered by its traits, renders a few
+// Band drum machine. Every drum is synthesized here sample by sample instead
+// of through the synth voice. Each kit piece rolls its own continuous set of
+// parameters (no fixed presets), steered by its traits, renders a few
 // round-robin hits once per audio context, and plays them back as buffers.
 
 const roundRobin = 3;
@@ -393,4 +393,24 @@ export function playDrum(audioContext, spec, { time, destination, gain, midi = 6
   source.start(time);
   source.stop(stopTime);
   return { voice: { ampGain, sources: [source], lfos: [], lfoGains: [], nodes }, stopTime };
+}
+
+// How loud one hit of this drum is (gated RMS dB, closed hits), for
+// balancing the kit.
+export function drumLevelDb(audioContext, spec) {
+  const buffer = hitsFor(audioContext, spec, false).buffers[0];
+  let peak = 0;
+  for (let c = 0; c < buffer.numberOfChannels; c++) buffer.getChannelData(c).forEach((value) => (peak = Math.max(peak, Math.abs(value))));
+  if (peak < 1e-5) return null;
+  let sum = 0;
+  let count = 0;
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    buffer.getChannelData(c).forEach((value) => {
+      if (Math.abs(value) >= peak * 0.01) {
+        sum += value * value;
+        count++;
+      }
+    });
+  }
+  return 10 * Math.log10(sum / count);
 }

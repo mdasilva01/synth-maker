@@ -14,9 +14,9 @@
 // between two waves becomes a Table oscillator playing a two-frame table of
 // those waves, with Position where Morph was (and Morph routes move it).
 //
-// upgradeSound converts an older sound (a patch, or a song-mode sound) so it
-// plays the same. Song mode still builds sounds the old way, so the engine
-// upgrades whatever it is given.
+// upgradeSound converts an older sound so it plays the same: an old patch,
+// or a band part (src/band/sounds.js still builds sounds the old way), so the
+// engine upgrades whatever it is given.
 import { buildPreset } from "./shapes.js";
 import { createEnvelope, migrateLegacyModulation, nextModulatorId } from "./modulation.js";
 

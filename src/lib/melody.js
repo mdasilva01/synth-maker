@@ -80,7 +80,7 @@ export function generateMelodyPhrase({ rootMidi, scaleId, progression: fixedProg
   const { bars: rhythms, cadences: cadenceRhythms } = rhythmSets[density] || rhythmSets.normal;
   const scale = scales[scaleId] || scales.major;
   const { steps } = scale;
-  // Callers with their own harmony (the song generator) pass chord roots per bar.
+  // Callers with their own harmony can pass chord roots per bar.
   const progression = fixedProgression || pick(progressions[scale.parent]);
   const degreeToMidi = (degree) => rootMidi + 12 * Math.floor(degree / steps.length) + steps[((degree % steps.length) + steps.length) % steps.length];
   const minDegree = 0;

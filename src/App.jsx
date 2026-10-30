@@ -59,6 +59,7 @@ import { createDefaultModal, modalMaterials, modalShapes, sanitizeModal } from "
 const ObjectViewer = lazy(() => import("./components/ObjectViewer.jsx"));
 const MathPanel = lazy(() => import("./components/MathPanel.jsx"));
 const WavetableView = lazy(() => import("./components/WavetableView.jsx"));
+const BandPanel = lazy(() => import("./components/BandPanel.jsx"));
 import { NumberControl, SliderControl } from "./components/Controls.jsx";
 import { ChoiceLabel, InfoTip } from "./components/Explain.jsx";
 import { ExplainContext } from "./lib/explainContext.js";
@@ -525,6 +526,10 @@ function App() {
   }, [explainInline]);
   // Which Table oscillator the wavetable view shows (the first one by default).
   const [wavetableOscId, setWavetableOscId] = useState(null);
+  // Band takes the categories' place on the left while open. It stays
+  // mounted once opened, so it keeps playing while you edit a sound.
+  const [bandOpen, setBandOpen] = useState(false);
+  const [bandMounted, setBandMounted] = useState(false);
   // The math panel replaces the scope on the right while open.
   const [mathOpen, setMathOpen] = useState(false);
   // How far the 3D object visibly moves (display only; not saved).
@@ -654,6 +659,29 @@ function App() {
     if (isLocked("group-modulators") || isLocked("group-routing")) return;
     setModulation((current) => sanitizeModulation(addFilterEnvelope(current, { attack: 0.005, decay: 0.25, sustain: 0.4, release: 0.3, amount: 2000 }).modulation));
     setOpenSections((current) => (current.includes("modulation") ? current : [...current, "modulation"]));
+  }
+
+  function openBand() {
+    setBandMounted(true);
+    setBandOpen((open) => !open);
+  }
+
+  // Loads a band part's sound into the synth to edit it (an upgraded sound
+  // has the same fields as the patch).
+  function editSoundInSynth(partSound, name) {
+    checkpoint();
+    setPatch({
+      ...Object.fromEntries(Object.keys(initialPatchState).filter((key) => key in partSound).map((key) => [key, partSound[key]])),
+      oscillators: withAddedFlags(initialOscillators.map((fallback, index) => ({ ...fallback, ...(partSound.oscillators?.[index] ?? { enabled: false }) }))),
+      modulation: sanitizeModulation(partSound.modulation),
+      oscillatorsEnabled: true,
+      voiceEnabled: true,
+      filterSectionEnabled: true,
+      modulationEnabled: true,
+      effectsEnabled: true,
+      patchName: name,
+    });
+    setBandOpen(false);
   }
 
   // Adds the first free oscillator slot to the list, switched on.
@@ -3416,10 +3444,16 @@ function App() {
               Math
             </button>
 
-            <a className="patch-button song-link topbar-secondary" href="./song.html" title="Build a song blind from generated parts">
+            <button
+              type="button"
+              className={`patch-button topbar-secondary explain-toggle ${bandOpen ? "active" : ""}`}
+              onClick={openBand}
+              aria-pressed={bandOpen}
+              title="Play your sounds in a drums, bass and lead loop"
+            >
               <Music size={14} />
-              Song mode
-            </a>
+              Band
+            </button>
 
             <span className="topbar-spacer" />
 
@@ -3492,7 +3526,21 @@ function App() {
         </header>
 
         <div className="workspace">
-          <div className="workspace-column">
+          {bandMounted && (
+            <Suspense fallback={<div className="band-panel">Loading the band…</div>}>
+              <BandPanel
+                hidden={!bandOpen}
+                getAudioContext={getAudioContext}
+                getDestination={() => outputAnalyserRef.current}
+                bpm={autoTempo}
+                synthSound={sound}
+                synthName={patchName}
+                onEditInSynth={editSoundInSynth}
+                onClose={() => setBandOpen(false)}
+              />
+            </Suspense>
+          )}
+          <div className="workspace-column" hidden={bandOpen}>
             {oscillatorsSection}
             {wavetableSection}
             {objectSection}
