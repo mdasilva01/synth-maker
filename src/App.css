@@ -3,14 +3,15 @@
 }
 
 :root {
-  --bg: #03101d;
-  --panel: rgba(255, 255, 255, 0.05);
+  --bg: #06140d;
+  /* Deep forest: moss-tinted panels, warm off-white text. */
+  --panel: rgba(214, 240, 200, 0.045);
   --panel-2: rgba(0, 0, 0, 0.22);
-  --border: rgba(255, 255, 255, 0.09);
-  --text: #f4f8ff;
-  --muted: rgba(255, 255, 255, 0.56);
-  --accent: #69e6ff;
-  --green: #7cff6b;
+  --border: rgba(214, 240, 200, 0.1);
+  --text: #eef3e6;
+  --muted: rgba(226, 236, 214, 0.6);
+  --accent: #8fdc8a;
+  --green: #cfe86f;
   --shadow: 0 16px 48px rgba(0, 0, 0, 0.28);
 }
 
@@ -50,9 +51,9 @@ button {
   overflow: hidden;
   padding: 10px;
   background:
-    radial-gradient(circle at 75% 18%, rgba(72, 205, 255, 0.1), transparent 30%),
-    radial-gradient(circle at 22% 80%, rgba(160, 110, 255, 0.11), transparent 32%),
-    #03101d;
+    radial-gradient(circle at 75% 18%, rgba(143, 220, 138, 0.1), transparent 30%),
+    radial-gradient(circle at 22% 80%, rgba(95, 179, 138, 0.11), transparent 32%),
+    #06140d;
 }
 
 .topbar,
@@ -119,7 +120,7 @@ button {
 }
 
 .patch-name-input:focus {
-  border-color: rgba(105, 230, 255, 0.5);
+  border-color: rgba(143, 220, 138, 0.5);
 }
 
 .macro-strip {
@@ -135,13 +136,13 @@ button {
   align-items: center;
   column-gap: 4px;
   padding: 5px 5px 5px 8px;
-  border: 1px solid rgba(105, 230, 255, 0.12);
+  border: 1px solid rgba(143, 220, 138, 0.12);
   border-radius: 12px;
   background: rgba(0, 0, 0, 0.16);
 }
 
 .macro-field.locked {
-  border-color: rgba(124, 255, 107, 0.32);
+  border-color: rgba(207, 232, 111, 0.32);
 }
 
 .macro-field-label {
@@ -178,7 +179,7 @@ button {
 }
 
 .axis-lock.is-locked {
-  color: #05111c;
+  color: #0b1a0e;
   background: var(--green);
 }
 
@@ -209,7 +210,7 @@ button {
   gap: 7px;
   min-height: 36px;
   padding: 3px 5px 3px 9px;
-  border: 1px solid rgba(105, 230, 255, 0.12);
+  border: 1px solid rgba(143, 220, 138, 0.12);
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.16);
   color: rgba(255, 255, 255, 0.72);
@@ -229,7 +230,7 @@ button {
   border: 0;
   border-radius: 999px;
   padding: 8px 12px;
-  color: #05111c;
+  color: #0b1a0e;
   font-weight: 900;
   cursor: pointer;
   display: flex;
@@ -247,8 +248,8 @@ button {
 }
 
 .patch-button {
-  border: 1px solid rgba(105, 230, 255, 0.28);
-  color: #d7fbff;
+  border: 1px solid rgba(143, 220, 138, 0.28);
+  color: #e8f6dc;
   background: rgba(0, 0, 0, 0.28);
 }
 
@@ -291,12 +292,12 @@ button {
   flex-direction: column;
   overflow: hidden;
   border-radius: 16px;
-  border: 1px solid rgba(124, 255, 107, 0.16);
+  border: 1px solid rgba(207, 232, 111, 0.16);
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 12%),
     rgba(0, 0, 0, 0.32);
   box-shadow:
-    inset 0 0 32px rgba(124, 255, 107, 0.08),
+    inset 0 0 32px rgba(207, 232, 111, 0.08),
     0 18px 50px rgba(0, 0, 0, 0.24);
 }
 
@@ -306,7 +307,7 @@ button {
   align-items: center;
   justify-content: space-between;
   padding: 0 12px;
-  border-bottom: 1px solid rgba(124, 255, 107, 0.11);
+  border-bottom: 1px solid rgba(207, 232, 111, 0.11);
   background: rgba(255, 255, 255, 0.04);
 }
 
@@ -320,7 +321,7 @@ button {
   height: 7px;
   border-radius: 999px;
   background: var(--green);
-  box-shadow: 0 0 10px rgba(124, 255, 107, 0.75);
+  box-shadow: 0 0 10px rgba(207, 232, 111, 0.75);
 }
 
 .scope-lights span:nth-child(2) {
@@ -334,14 +335,14 @@ button {
 .scope-readout {
   flex: 1;
   padding: 0 10px;
-  color: rgba(105, 230, 255, 0.85);
+  color: rgba(143, 220, 138, 0.85);
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   font-size: 0.64rem;
   letter-spacing: 0.06em;
 }
 
 .scope-label {
-  color: rgba(124, 255, 107, 0.78);
+  color: rgba(207, 232, 111, 0.78);
   font-size: 0.66rem;
   letter-spacing: 0.16em;
   font-weight: 800;
@@ -353,11 +354,11 @@ button {
   align-items: center;
   padding: 12px;
   background:
-    radial-gradient(circle at 50% 50%, rgba(124, 255, 107, 0.08), transparent 42%),
+    radial-gradient(circle at 50% 50%, rgba(207, 232, 111, 0.08), transparent 42%),
     repeating-linear-gradient(
       0deg,
-      rgba(124, 255, 107, 0.035),
-      rgba(124, 255, 107, 0.035) 1px,
+      rgba(207, 232, 111, 0.035),
+      rgba(207, 232, 111, 0.035) 1px,
       transparent 1px,
       transparent 8px
     );
@@ -369,12 +370,12 @@ button {
 }
 
 .scope-grid {
-  stroke: rgba(124, 255, 107, 0.13);
+  stroke: rgba(207, 232, 111, 0.13);
   stroke-width: 1;
 }
 
 .axis {
-  stroke: rgba(124, 255, 107, 0.24);
+  stroke: rgba(207, 232, 111, 0.24);
   stroke-width: 2;
 }
 
@@ -410,11 +411,11 @@ button {
 
 .group-lock-button:hover {
   color: white;
-  border-color: rgba(105, 230, 255, 0.32);
+  border-color: rgba(143, 220, 138, 0.32);
 }
 
 .group-lock-button.is-locked {
-  color: #05111c;
+  color: #0b1a0e;
   border-color: transparent;
   background: var(--green);
 }
@@ -483,7 +484,7 @@ button {
 }
 
 .segmented button.active {
-  color: #05111c;
+  color: #0b1a0e;
   background: var(--accent);
 }
 
@@ -513,7 +514,7 @@ button {
 }
 
 .shape-fill {
-  fill: rgba(105, 230, 255, 0.12);
+  fill: rgba(143, 220, 138, 0.12);
 }
 
 .shape-line {
@@ -524,7 +525,7 @@ button {
 }
 
 .shape-point {
-  fill: #05111c;
+  fill: #0b1a0e;
   stroke: var(--accent);
   stroke-width: 2;
   cursor: grab;
@@ -542,7 +543,7 @@ button {
 
 .shape-playhead-dot {
   fill: var(--green);
-  filter: drop-shadow(0 0 6px rgba(124, 255, 107, 0.8));
+  filter: drop-shadow(0 0 6px rgba(207, 232, 111, 0.8));
   pointer-events: none;
 }
 
@@ -573,7 +574,7 @@ button {
 }
 
 .shape-toolbar button.active {
-  color: #05111c;
+  color: #0b1a0e;
   background: var(--green);
 }
 
@@ -590,7 +591,7 @@ button {
 }
 
 .toggle.active {
-  color: #05111c;
+  color: #0b1a0e;
   background: var(--accent);
 }
 
@@ -624,7 +625,7 @@ button {
 
 .wave-buttons button.active {
   background: var(--accent);
-  color: #05111c;
+  color: #0b1a0e;
   font-weight: 800;
 }
 
@@ -656,10 +657,10 @@ label {
 
 .number-box input {
   width: 64px;
-  border: 1px solid rgba(105, 230, 255, 0.28);
+  border: 1px solid rgba(143, 220, 138, 0.28);
   border-radius: 9px;
   padding: 4px 7px;
-  color: #cff7ff;
+  color: #dcf1cc;
   background: rgba(0, 0, 0, 0.3);
   outline: none;
   text-align: right;
@@ -674,7 +675,7 @@ label {
 
 .number-box input:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgba(105, 230, 255, 0.14);
+  box-shadow: 0 0 0 2px rgba(143, 220, 138, 0.14);
 }
 
 .number-box span {
@@ -713,10 +714,10 @@ select {
   border: 0;
   border-radius: 10px;
   padding: 6px 26px 6px 10px;
-  color: #05111c;
+  color: #0b1a0e;
   background:
-    linear-gradient(45deg, transparent 50%, #05111c 50%),
-    linear-gradient(135deg, #05111c 50%, transparent 50%),
+    linear-gradient(45deg, transparent 50%, #0b1a0e 50%),
+    linear-gradient(135deg, #0b1a0e 50%, transparent 50%),
     var(--accent);
   background-position:
     calc(100% - 14px) 50%,
@@ -746,18 +747,18 @@ select {
   border: 0;
   border-radius: 0 0 12px 12px;
   background: rgba(255, 255, 255, 0.93);
-  color: #05111c;
+  color: #0b1a0e;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 3px;
-  box-shadow: inset 0 -8px 14px rgba(2, 6, 23, 0.12);
+  box-shadow: inset 0 -8px 14px rgba(3, 12, 7, 0.12);
 }
 
 .key:hover {
-  background: #d7fbff;
+  background: #e8f6dc;
   transform: translateY(1px);
 }
 
@@ -766,8 +767,8 @@ select {
   background: var(--accent);
   transform: translateY(3px);
   box-shadow:
-    inset 0 -4px 10px rgba(2, 6, 23, 0.18),
-    0 0 20px rgba(105, 230, 255, 0.28);
+    inset 0 -4px 10px rgba(3, 12, 7, 0.18),
+    0 0 20px rgba(143, 220, 138, 0.28);
 }
 
 .key span {
@@ -776,7 +777,7 @@ select {
 }
 
 .key small {
-  color: rgba(2, 6, 23, 0.55);
+  color: rgba(3, 12, 7, 0.55);
   font-size: 0.62rem;
 }
 
@@ -825,7 +826,7 @@ select:disabled {
   display: flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid rgba(105, 230, 255, 0.14);
+  border: 1px solid rgba(143, 220, 138, 0.14);
   border-radius: 999px;
   padding: 6px 12px 6px 8px;
   color: var(--muted);
@@ -1002,7 +1003,7 @@ select:disabled {
 }
 
 .section.frozen {
-  border-color: rgba(124, 255, 107, 0.3);
+  border-color: rgba(207, 232, 111, 0.3);
 }
 
 .param-grid {
@@ -1037,7 +1038,7 @@ select:disabled {
 }
 
 .keyboard-dock:focus-within {
-  border-color: rgba(105, 230, 255, 0.3);
+  border-color: rgba(143, 220, 138, 0.3);
 }
 
 .keyboard-dock-controls {
@@ -1081,7 +1082,7 @@ select:disabled {
   border: 0;
   border-radius: 10px;
   padding: 6px 8px;
-  color: #05111c;
+  color: #0b1a0e;
   background: var(--accent);
   font: inherit;
   font-size: 0.8rem;
@@ -1100,7 +1101,7 @@ select:disabled {
 }
 
 .keyboard-dock .key small {
-  color: rgba(2, 6, 23, 0.4);
+  color: rgba(3, 12, 7, 0.4);
 }
 
 @media (max-width: 1100px) {
@@ -1165,8 +1166,8 @@ and motion.
    ------------------------------------------------------------------ */
 
 :root {
-  --pink: #ff5fd2;
-  --violet: #a77bff;
+  --pink: #f0b65a;
+  --violet: #5fb38a;
   --level: 0;
 }
 
@@ -1182,11 +1183,25 @@ and motion.
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(circle at 22% 28%, rgba(255, 95, 210, 0.16), transparent 34%),
-    radial-gradient(circle at 78% 18%, rgba(105, 230, 255, 0.15), transparent 32%),
-    radial-gradient(circle at 62% 82%, rgba(167, 123, 255, 0.16), transparent 36%);
+    /* Canopy light: a little sun through the leaves over deep moss. */
+    radial-gradient(circle at 22% 28%, rgba(240, 182, 90, 0.07), transparent 30%),
+    radial-gradient(circle at 78% 18%, rgba(143, 220, 138, 0.13), transparent 34%),
+    radial-gradient(circle at 62% 82%, rgba(46, 130, 88, 0.2), transparent 40%);
   opacity: calc(0.55 + var(--level) * 0.9);
   animation: ambient-drift 28s ease-in-out infinite alternate;
+}
+
+/* A faint grain over everything, like paper or bark, so the dark greens
+   feel organic rather than flat. */
+.app::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.08;
+  mix-blend-mode: soft-light;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 @keyframes ambient-drift {
@@ -1211,7 +1226,7 @@ and motion.
 /* Oscilloscope */
 .scope {
   box-shadow:
-    inset 0 0 calc(24px + var(--level) * 70px) rgba(124, 255, 107, calc(0.06 + var(--level) * 0.22)),
+    inset 0 0 calc(24px + var(--level) * 70px) rgba(207, 232, 111, calc(0.06 + var(--level) * 0.22)),
     0 18px 50px rgba(0, 0, 0, 0.24);
 }
 
@@ -1251,17 +1266,17 @@ and motion.
 
 .topbar:hover,
 .visual-panel:hover {
-  border-color: rgba(105, 230, 255, 0.18);
+  border-color: rgba(143, 220, 138, 0.18);
 }
 
 .macro-field:hover {
   transform: translateY(-1px);
-  border-color: rgba(105, 230, 255, 0.24);
+  border-color: rgba(143, 220, 138, 0.24);
 }
 
 .shape-line {
   filter: drop-shadow(0 0 5px currentColor);
-  color: rgba(105, 230, 255, 0.45);
+  color: rgba(143, 220, 138, 0.45);
 }
 
 /* Buttons */
@@ -1283,7 +1298,7 @@ and motion.
 
 .randomize-button:hover {
   background-position: 100% 0;
-  box-shadow: 0 0 22px rgba(255, 95, 210, 0.38);
+  box-shadow: 0 0 22px rgba(240, 182, 90, 0.38);
   transform: translateY(-1px);
 }
 
@@ -1296,13 +1311,13 @@ and motion.
 }
 
 .export-button {
-  background: linear-gradient(120deg, var(--green), #b5ff89 50%, var(--accent));
+  background: linear-gradient(120deg, var(--green), #dff09a 50%, var(--accent));
   background-size: 200% 100%;
 }
 
 .export-button:hover:not(:disabled) {
   background-position: 100% 0;
-  box-shadow: 0 0 20px rgba(124, 255, 107, 0.35);
+  box-shadow: 0 0 20px rgba(207, 232, 111, 0.35);
   transform: translateY(-1px);
 }
 
@@ -1321,7 +1336,7 @@ and motion.
 }
 
 .toggle.active {
-  box-shadow: 0 0 14px rgba(105, 230, 255, 0.3);
+  box-shadow: 0 0 14px rgba(143, 220, 138, 0.3);
 }
 
 /* Keyboard */
@@ -1333,8 +1348,8 @@ and motion.
 .key.is-playing {
   background: linear-gradient(180deg, var(--accent), var(--pink));
   box-shadow:
-    inset 0 -4px 10px rgba(2, 6, 23, 0.18),
-    0 0 calc(18px + var(--level) * 34px) rgba(255, 95, 210, 0.5);
+    inset 0 -4px 10px rgba(3, 12, 7, 0.18),
+    0 0 calc(18px + var(--level) * 34px) rgba(240, 182, 90, 0.5);
 }
 
 /* Entrance */
@@ -1362,8 +1377,8 @@ and motion.
 
 @keyframes randomize-flash {
   0% {
-    border-color: rgba(255, 95, 210, 0.7);
-    box-shadow: 0 0 0 1px rgba(255, 95, 210, 0.45), 0 0 28px rgba(255, 95, 210, 0.35);
+    border-color: rgba(240, 182, 90, 0.7);
+    box-shadow: 0 0 0 1px rgba(240, 182, 90, 0.45), 0 0 28px rgba(240, 182, 90, 0.35);
   }
 }
 
@@ -1373,7 +1388,7 @@ and motion.
 }
 
 .section:hover {
-  border-color: rgba(105, 230, 255, 0.2);
+  border-color: rgba(143, 220, 138, 0.2);
 }
 
 .section-level-2:not(.open):hover {
@@ -1381,16 +1396,16 @@ and motion.
 }
 
 .section.open.section-level-2 {
-  border-color: rgba(105, 230, 255, 0.22);
+  border-color: rgba(143, 220, 138, 0.22);
 }
 
 .section:not(.disabled) .section-header .wave-preview .wave-line {
-  filter: drop-shadow(0 0 4px rgba(105, 230, 255, 0.6));
+  filter: drop-shadow(0 0 4px rgba(143, 220, 138, 0.6));
 }
 
 .section.shaper:not(.disabled) {
-  border-color: rgba(255, 95, 210, 0.34);
-  box-shadow: 0 0 calc(var(--level) * 30px) rgba(255, 95, 210, calc(var(--level) * 0.38));
+  border-color: rgba(240, 182, 90, 0.34);
+  box-shadow: 0 0 calc(var(--level) * 30px) rgba(240, 182, 90, calc(var(--level) * 0.38));
 }
 
 .section.shaper:not(.disabled) .section-header .wave-preview path,
@@ -1400,11 +1415,11 @@ and motion.
 }
 
 .section.shaper:not(.disabled) .shape-fill {
-  fill: rgba(255, 95, 210, 0.14);
+  fill: rgba(240, 182, 90, 0.14);
 }
 
 .section.shaper:not(.disabled) .shape-line {
-  color: rgba(255, 95, 210, 0.5);
+  color: rgba(240, 182, 90, 0.5);
 }
 
 .section.shaper .toggle.active,
@@ -1413,7 +1428,7 @@ and motion.
 }
 
 .keyboard-dock {
-  box-shadow: var(--shadow), 0 0 calc(var(--level) * 44px) rgba(105, 230, 255, calc(var(--level) * 0.28));
+  box-shadow: var(--shadow), 0 0 calc(var(--level) * 44px) rgba(143, 220, 138, calc(var(--level) * 0.28));
 }
 
 .workspace-column {
@@ -1449,7 +1464,7 @@ and motion.
 }
 
 .section.shaper.frozen {
-  border-color: rgba(124, 255, 107, 0.4);
+  border-color: rgba(207, 232, 111, 0.4);
 }
 
 /* Auto-play controls in the keyboard dock */
@@ -1470,9 +1485,9 @@ and motion.
 }
 
 .autoplay-controls .segmented button.active {
-  color: #05111c;
+  color: #0b1a0e;
   background: linear-gradient(120deg, var(--accent), var(--pink));
-  box-shadow: 0 0 calc(10px + var(--level) * 20px) rgba(255, 95, 210, 0.45);
+  box-shadow: 0 0 calc(10px + var(--level) * 20px) rgba(240, 182, 90, 0.45);
 }
 
 .autoplay-settings {
@@ -1608,10 +1623,10 @@ and motion.
   gap: 5px;
   max-width: 170px;
   padding: 4px 9px;
-  border: 1px solid rgba(105, 230, 255, 0.28);
+  border: 1px solid rgba(143, 220, 138, 0.28);
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.28);
-  color: #d7fbff;
+  color: #e8f6dc;
   font-size: 0.72rem;
   font-weight: 800;
   cursor: pointer;
@@ -1624,13 +1639,13 @@ and motion.
 }
 
 .midi-button.is-on {
-  border-color: rgba(124, 255, 107, 0.5);
+  border-color: rgba(207, 232, 111, 0.5);
   color: var(--green);
 }
 
 .midi-button.is-denied {
-  border-color: rgba(255, 140, 120, 0.5);
-  color: #ffb4a6;
+  border-color: rgba(226, 140, 96, 0.5);
+  color: #efc29a;
 }
 
 .midi-button:disabled {
@@ -1646,7 +1661,7 @@ and motion.
   border: 1px solid var(--border);
   border-radius: 12px;
   overflow: hidden;
-  background: radial-gradient(circle at 50% 35%, rgba(105, 230, 255, 0.08), rgba(0, 0, 0, 0.3) 70%);
+  background: radial-gradient(circle at 50% 35%, rgba(143, 220, 138, 0.08), rgba(0, 0, 0, 0.3) 70%);
   cursor: crosshair;
 }
 
@@ -2011,40 +2026,6 @@ and motion.
   box-shadow: 0 0 6px var(--pink);
 }
 
-/* Ribbons: waves extruded back into the screen. Faces facing the light
-   (rising segments) are brighter than the ones in shadow. */
-.ribbon-back {
-  fill: none;
-  stroke: var(--accent);
-  stroke-opacity: 0.35;
-  stroke-width: 1;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
-  pointer-events: none;
-}
-
-.ribbon-face {
-  fill: var(--accent);
-  stroke: none;
-  pointer-events: none;
-}
-
-.ribbon-face.shade-0 {
-  fill-opacity: 0.06;
-}
-
-.ribbon-face.shade-1 {
-  fill-opacity: 0.13;
-}
-
-.ribbon-face.shade-2 {
-  fill-opacity: 0.22;
-}
-
-.ribbon-face.shade-3 {
-  fill-opacity: 0.34;
-}
-
 /* Output meter under the scope: peak level and a limiter light. */
 .scope-meter {
   display: flex;
@@ -2086,7 +2067,7 @@ and motion.
 
 .scope-limit.on {
   opacity: 1;
-  color: #05111c;
+  color: #0b1a0e;
   background: var(--pink);
 }
 
@@ -2113,5 +2094,5 @@ and motion.
   flex: 1;
   height: 6px;
   border-radius: 3px;
-  background: linear-gradient(90deg, #0f2f4a, #69e6ff 50%, #7cff6b);
+  background: linear-gradient(90deg, #13301c, #8fdc8a 50%, #cfe86f);
 }

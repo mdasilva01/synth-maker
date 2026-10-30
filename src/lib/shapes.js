@@ -125,30 +125,14 @@ export function samplesToPoints(values, width, height, padding = 0) {
   return Array.from(values, (y, i) => ({ x: (i / (values.length - 1)) * width, y: padding + (1 - y) * usableHeight }));
 }
 
-export function pointsToPath(points, dx = 0, dy = 0) {
-  return points.map((p, i) => `${i === 0 ? "M" : "L"}${(p.x + dx).toFixed(1)} ${(p.y + dy).toFixed(1)}`).join(" ");
+export function pointsToPath(points) {
+  return points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
 }
 
 export function samplesToPath(values, width, height, padding = 0) {
   return pointsToPath(samplesToPoints(values, width, height, padding));
 }
 
-// A curve extruded into a ribbon: one quad per segment joining the curve to
-// a copy pushed back by (dx, dy). Faces are grouped into `shades` paths by
-// how much they face the light (rising segments lit, falling ones in
-// shadow), so a whole ribbon is only a few SVG paths.
-export function ribbonFaces(points, dx, dy, shades = 4) {
-  const groups = Array.from({ length: shades }, () => []);
-  for (let i = 0; i < points.length - 1; i++) {
-    const a = points[i];
-    const b = points[i + 1];
-    const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    const lit = (1 - (b.y - a.y) / length) / 2;
-    const quad = `M${a.x.toFixed(1)} ${a.y.toFixed(1)}L${b.x.toFixed(1)} ${b.y.toFixed(1)}L${(b.x + dx).toFixed(1)} ${(b.y + dy).toFixed(1)}L${(a.x + dx).toFixed(1)} ${(a.y + dy).toFixed(1)}Z`;
-    groups[Math.min(shades - 1, Math.round(lit * (shades - 1)))].push(quad);
-  }
-  return groups.map((quads) => quads.join(""));
-}
 
 // Modulation shapers: what each target means and how a curve value maps to it.
 export const shaperTargets = {

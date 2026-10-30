@@ -8,6 +8,7 @@ import {
   SlidersHorizontal,
   Shuffle,
   Dices,
+  Sigma,
   Download,
   Upload,
   Lock,
@@ -2596,6 +2597,11 @@ function App() {
             <ChevronRight size={14} className="section-chevron" />
             <span>{macroFields.map((field) => field.meta.label).join(" · ")}</span>
           </button>
+
+          <a className="patch-button song-link topbar-secondary" href="./math-demo.html" title="Demo: the math behind the default sound, stage by stage">
+            <Sigma size={14} />
+            Math
+          </a>
 
           <a className="patch-button song-link topbar-secondary" href="./song.html" title="Build a song blind from generated parts">
             <Music size={14} />

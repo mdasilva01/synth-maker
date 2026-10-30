@@ -7,9 +7,9 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { evaluateMode, getModes } from "../lib/modal.js";
 
-const colorLow = new THREE.Color("#0f2f4a");
-const colorMid = new THREE.Color("#69e6ff");
-const colorHigh = new THREE.Color("#7cff6b");
+const colorLow = new THREE.Color("#13301c");
+const colorMid = new THREE.Color("#8fdc8a");
+const colorHigh = new THREE.Color("#cfe86f");
 const strikeColor = new THREE.Color("#8f7bff");
 
 function wrapDistance(a, b) {
@@ -171,7 +171,7 @@ export default function ObjectViewer({ modal, getHit, onStrike, motion = 1 }) {
     const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 50);
     camera.position.set(0, 0.3, 3.3);
     camera.lookAt(0, 0, 0);
-    scene.add(new THREE.HemisphereLight("#bfefff", "#0a1622", 1.1));
+    scene.add(new THREE.HemisphereLight("#e3f2cf", "#0b1810", 1.1));
     const key = new THREE.DirectionalLight("#ffffff", 1.4);
     key.position.set(2, 3, 4);
     scene.add(key);
@@ -347,7 +347,7 @@ export default function ObjectViewer({ modal, getHit, onStrike, motion = 1 }) {
     }
     const object = buildObject(modal.shape);
     const mesh = new THREE.Mesh(object.geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.25, side: THREE.DoubleSide }));
-    const wire = new THREE.Mesh(object.geometry, new THREE.MeshBasicMaterial({ color: "#69e6ff", wireframe: true, transparent: true, opacity: 0.08 }));
+    const wire = new THREE.Mesh(object.geometry, new THREE.MeshBasicMaterial({ color: "#8fdc8a", wireframe: true, transparent: true, opacity: 0.08 }));
     state.group.rotation.set(object.tilt, 0, 0);
     state.group.add(mesh, wire);
     Object.assign(state, { object, mesh, wire });

@@ -3,7 +3,7 @@
   box-sizing: border-box;
   padding: 20px 24px 32px;
   color: var(--text);
-  background: radial-gradient(circle at 20% 0%, rgba(105, 230, 255, 0.08), transparent 45%), var(--bg);
+  background: radial-gradient(circle at 20% 0%, rgba(143, 220, 138, 0.08), transparent 45%), var(--bg);
 }
 
 .md-header {
@@ -77,7 +77,7 @@
 
 .fx-top .hot {
   color: var(--pink);
-  text-shadow: 0 0 10px rgba(255, 95, 210, 0.6);
+  text-shadow: 0 0 10px rgba(240, 182, 90, 0.6);
 }
 
 .fx-node {
@@ -86,7 +86,7 @@
 }
 
 .fx-node.is-selected > .fx-row {
-  background: rgba(105, 230, 255, 0.1);
+  background: rgba(143, 220, 138, 0.1);
   box-shadow: inset 2px 0 0 var(--accent);
 }
 
@@ -154,7 +154,7 @@
   margin-left: auto;
   padding: 1px 7px;
   border-radius: 6px;
-  color: #05111c;
+  color: #0b1a0e;
   background: var(--green);
   font-size: 0.72rem;
   font-weight: 800;

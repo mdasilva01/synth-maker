@@ -1,22 +1,15 @@
 import { useEffect, useRef } from "react";
 import { detectPeriod } from "../lib/dsp.js";
-import { pointsToPath, ribbonFaces } from "../lib/shapes.js";
+import { pointsToPath } from "../lib/shapes.js";
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
 const flatScopePath = "M 0,110 L 720,110";
-const flatScopePoints = [
-  { x: 0, y: 110 },
-  { x: 720, y: 110 },
-];
 const scopePoints = 280;
 const scopeCycles = 1;
 const scopeFreeRunSamples = 2048;
-// The trace is drawn as a ribbon pushed back by this much (see ribbonFaces).
-const depthX = 12;
-const depthY = -9;
 
 // Draws the output waveform and publishes a smoothed output level as the
 // --level CSS variable (0..1) so the rest of the page can react to sound.
@@ -26,8 +19,6 @@ const depthY = -9;
 export function Oscilloscope({ analyserRef, getLimiting }) {
   const glowPathRef = useRef(null);
   const tracePathRef = useRef(null);
-  const backPathRef = useRef(null);
-  const faceRefs = useRef([]);
   const readoutRef = useRef(null);
   const meterFillRef = useRef(null);
   const meterTextRef = useRef(null);
@@ -44,7 +35,6 @@ export function Oscilloscope({ analyserRef, getLimiting }) {
     function draw() {
       const analyser = analyserRef.current;
       let path = flatScopePath;
-      let tracePoints = flatScopePoints;
       let rms = 0;
       let readout = "";
 
@@ -85,7 +75,7 @@ export function Oscilloscope({ analyserRef, getLimiting }) {
           readout = `${Math.round(sampleRate / lockedPeriod)} Hz · 1 cycle`;
         }
 
-        tracePoints = [];
+        const tracePoints = [];
         for (let i = 0; i <= scopePoints; i++) {
           const position = start + (i / scopePoints) * span;
           const index = Math.floor(position);
@@ -104,8 +94,6 @@ export function Oscilloscope({ analyserRef, getLimiting }) {
 
       glowPathRef.current?.setAttribute("d", path);
       tracePathRef.current?.setAttribute("d", path);
-      backPathRef.current?.setAttribute("d", pointsToPath(tracePoints, depthX, depthY));
-      ribbonFaces(tracePoints, depthX, depthY).forEach((d, i) => faceRefs.current[i]?.setAttribute("d", d));
       if (readoutRef.current && readoutRef.current.textContent !== readout) readoutRef.current.textContent = readout;
       const peakDb = peakHold > 1e-5 ? 20 * Math.log10(peakHold) : -Infinity;
       if (meterFillRef.current) meterFillRef.current.style.width = `${clamp((peakDb + 48) / 48, 0, 1) * 100}%`;
@@ -147,9 +135,9 @@ export function Oscilloscope({ analyserRef, getLimiting }) {
         <svg viewBox="0 0 720 220" preserveAspectRatio="none" className="wave-svg">
           <defs>
             <linearGradient id="scope-trace" x1="0" x2="1" y1="0" y2="0">
-              <stop offset="0%" stopColor="#7cff6b" />
-              <stop offset="55%" stopColor="#69e6ff" />
-              <stop offset="100%" stopColor="#ff5fd2" />
+              <stop offset="0%" stopColor="#cfe86f" />
+              <stop offset="55%" stopColor="#8fdc8a" />
+              <stop offset="100%" stopColor="#f0b65a" />
             </linearGradient>
           </defs>
 
@@ -161,12 +149,6 @@ export function Oscilloscope({ analyserRef, getLimiting }) {
           ))}
 
           <line x1="0" x2="720" y1="110" y2="110" className="axis" />
-          <g className="ribbon">
-            <path ref={backPathRef} className="ribbon-back" d="" />
-            {[0, 1, 2, 3].map((shade) => (
-              <path key={shade} ref={(node) => (faceRefs.current[shade] = node)} className={`ribbon-face shade-${shade}`} d="" />
-            ))}
-          </g>
           <path ref={glowPathRef} d={flatScopePath} className="wave-path glow-path" />
           <path ref={tracePathRef} d={flatScopePath} className="wave-path" />
         </svg>
