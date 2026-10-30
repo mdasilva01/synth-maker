@@ -528,7 +528,6 @@ function App() {
     }
   }, [explainInline]);
   // Which Table oscillator the wavetable view shows (the first one by default).
-  const [wavetableOscId, setWavetableOscId] = useState(null);
   // Band takes the categories' place on the left while open. It stays
   // mounted once opened, so it keeps playing while you edit a sound.
   const [bandOpen, setBandOpen] = useState(false);
@@ -2620,50 +2619,6 @@ function App() {
     .filter(([enabled]) => enabled)
     .map(([, name]) => name);
 
-  // The 3D wavetable view, while any Table oscillator is in the list. Its
-  // On/Off switches the oscillator it shows.
-  const tableOscillators = oscillators.filter((osc) => osc.added && osc.type === "table");
-  const shownTableOsc = tableOscillators.find((osc) => osc.id === wavetableOscId) ?? tableOscillators[0];
-  const wavetableSection = shownTableOsc ? (
-    <Section
-      info="tableKind"
-      title="Wavetable"
-      icon={<Layers size={15} />}
-      summary={`${oscLabel(oscillators, shownTableOsc)} · ${tableLabel(shownTableOsc)} · position ${Math.round((shownTableOsc.tablePosition ?? 0) * 100)}%`}
-      open={isSectionOpen("wavetable")}
-      onToggle={() => toggleSection("wavetable")}
-      enabled={shownTableOsc.enabled && oscillatorsEnabled}
-      actions={
-        <PowerToggle
-          offBecause={oscillatorsEnabled ? null : "Oscillators"}
-          on={shownTableOsc.enabled}
-          onToggle={() => updateOscillator(shownTableOsc.id, "enabled", !shownTableOsc.enabled)}
-          disabled={isLocked("group-oscillators") || isLocked(`osc-${shownTableOsc.id}`)}
-          label={oscLabel(oscillators, shownTableOsc)}
-        />
-      }
-    >
-      {tableOscillators.length > 1 && (
-        <div className="segmented">
-          {tableOscillators.map((osc) => (
-            <button key={osc.id} type="button" className={osc.id === shownTableOsc.id ? "active" : ""} onClick={() => setWavetableOscId(osc.id)}>
-              {oscLabel(oscillators, osc)}
-            </button>
-          ))}
-        </div>
-      )}
-      <Suspense fallback={<div className="wavetable-view is-loading">Loading 3D view…</div>}>
-        <WavetableView
-          frames={getTablePreview(getOscillatorTableSpec(shownTableOsc))}
-          position={shownTableOsc.tablePosition ?? 0}
-          disabled={isLocked("group-oscillators") || isLocked(`osc-${shownTableOsc.id}`)}
-          onPosition={(position) => updateOscillator(shownTableOsc.id, "tablePosition", position)}
-        />
-      </Suspense>
-      <p className="section-note">Each line is one frame of the table, front to back. The bright one is the wave at Position: drag up or down to move through the stack.</p>
-    </Section>
-  ) : null;
-
   // The six categories, in signal order down the left column.
   const oscillatorsSection = (
     <Section
@@ -2734,11 +2689,21 @@ function App() {
                 presets={["sine", "triangle", "rampDown", "square", "random"]}
                 onChange={(wave) => updateOscillator(osc.id, "wave", wave)}
               />
+            ) : osc.type === "table" ? (
+              <Suspense fallback={<div className="wavetable-view is-loading">Loading 3D view…</div>}>
+                <WavetableView
+                  frames={getTablePreview(getOscillatorTableSpec(osc))}
+                  position={osc.tablePosition ?? 0}
+                  disabled={oscLocked}
+                  onPosition={(position) => updateOscillator(osc.id, "tablePosition", position)}
+                />
+              </Suspense>
             ) : (
               <WavePreview className="wave-preview large" width={320} height={80} values={oscillatorWaveSamples(osc, 160)} />
             )}
             {osc.type === "table" && (
               <>
+                <p className="section-note">Each line is one frame of the table, front to back. The bright one is the wave at Position: drag up or down on it to move through the stack.</p>
                 <ChoiceLabel id="tableKind" choice={osc.table}>Table</ChoiceLabel>
                 <div className="segmented wrap">
                   {[...builtInTables, ...(osc.tablePair ? [{ id: "pair", label: "Morph pair", note: "the two waves this oscillator morphed between" }] : [])].map((table) => (
@@ -3576,7 +3541,6 @@ function App() {
               </div>
             )}
             {oscillatorsSection}
-            {wavetableSection}
             {objectSection}
             {voiceSection}
             {filterSection}

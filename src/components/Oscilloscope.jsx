@@ -153,8 +153,9 @@ export function Oscilloscope({ analyserRef }) {
         path = pointsToPath(tracePoints);
       }
 
-      // Fast attack, slower release so the glow breathes rather than flickers.
-      const target = clamp(rms * 1.6, 0, 1);
+      // Fast attack, slower release so the glow breathes rather than flickers;
+      // kept gentle so a loud note doesn't flood the page.
+      const target = clamp(rms * 0.8, 0, 1);
       level += (target - level) * (target > level ? 0.35 : 0.06);
       root.style.setProperty("--level", level.toFixed(3));
 

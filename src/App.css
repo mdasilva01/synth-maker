@@ -1131,7 +1131,7 @@ and motion.
     radial-gradient(circle at 22% 28%, rgba(240, 182, 90, 0.07), transparent 30%),
     radial-gradient(circle at 78% 18%, rgba(143, 220, 138, 0.13), transparent 34%),
     radial-gradient(circle at 62% 82%, rgba(46, 130, 88, 0.2), transparent 40%);
-  opacity: calc(0.55 + var(--level) * 0.9);
+  opacity: calc(0.55 + var(--level) * 0.35);
   animation: ambient-drift 28s ease-in-out infinite alternate;
 }
 
@@ -1156,15 +1156,15 @@ and motion.
 
 /* Brand */
 .brand-inline h1 {
-  background: linear-gradient(90deg, #ffffff 10%, var(--accent) 55%, var(--pink));
+  /* The leaf's fall colours, gold at the stem to red at the tip. */
+  background: linear-gradient(90deg, #f2c14e 5%, #f08a24 45%, #d1451b 95%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
 .brand-inline svg {
-  transform: scale(calc(1 + var(--level) * 0.3));
-  filter: drop-shadow(0 0 calc(var(--level) * 10px) var(--accent));
+  filter: drop-shadow(0 0 calc(var(--level) * 4px) rgba(240, 138, 36, 0.6));
 }
 
 /* Oscilloscope */
