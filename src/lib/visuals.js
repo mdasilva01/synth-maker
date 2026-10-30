@@ -2,7 +2,8 @@
 // [0, 1] (0.5 = silence) so they can all be drawn by <WavePreview>.
 import { getStageMagnitude } from "../audio/engine.js";
 import { createDriveCurve } from "./dsp.js";
-import { evaluateShape, waveValueAt } from "./shapes.js";
+import { skewPhase, waveValueAt } from "./shapes.js";
+import { getOscillatorTableSpec, getTablePreview } from "./wavetables.js";
 
 const COUNT = 72;
 
@@ -39,34 +40,14 @@ export function oscillatorMixSamples(oscillators) {
   const active = oscillators.filter((osc) => osc.enabled && osc.gain > 0);
   if (active.length === 0) return flat();
 
+  const cycles = active.map(oscillatorCycle);
   const signed = new Float32Array(COUNT);
   for (let i = 0; i < COUNT; i++) {
     const t = (i / (COUNT - 1)) * 2;
-    signed[i] = active.reduce((sum, osc) => {
-      const position = (t * 2 ** osc.octave + osc.phase / 360) % 1;
-      return sum + osc.gain * (waveValueAt(osc.type, osc.wave, position) * 2 - 1);
-    }, 0);
+    signed[i] = active.reduce((sum, osc, k) => sum + osc.gain * cycles[k]((t * 2 ** osc.octave) % 1), 0);
   }
 
   return toDisplay(signed);
-}
-
-export function shapersSamples(shapers) {
-  const active = shapers.filter((shaper) => shaper.enabled && shaper.depth > 0);
-  if (active.length === 0) return flat();
-
-  const signed = new Float32Array(COUNT);
-  for (let i = 0; i < COUNT; i++) {
-    const x = i / (COUNT - 1);
-    signed[i] = active.reduce((sum, shaper) => sum + (evaluateShape(shaper.shape, x) - 0.5), 0);
-  }
-
-  return toDisplay(signed);
-}
-
-export function lfoSamples(target) {
-  if (target === "off") return flat();
-  return toDisplay(Float32Array.from({ length: COUNT }, (_, i) => Math.sin((i / (COUNT - 1)) * 4 * Math.PI)), false);
 }
 
 // One cycle of a sine through the drive curve, with the noise layer on top.
@@ -186,18 +167,6 @@ export function filterResponseSamples({ stage1, stage2 = null, routing = "serial
   return values.map((value) => Math.min(1, value * scale));
 }
 
-// A pitch line sliding between two notes, for the Voice section.
-export function glideSamples(mode, glideTime) {
-  if (mode === "poly") return Float32Array.from({ length: COUNT }, (_, i) => (i < COUNT / 2 ? 0.3 : 0.7));
-  const slide = Math.max(0.04, Math.min(0.9, glideTime * 1.6));
-  return Float32Array.from({ length: COUNT }, (_, i) => {
-    const x = i / (COUNT - 1);
-    if (x < 0.3) return 0.3;
-    if (x > 0.3 + slide * 0.7) return 0.7;
-    return 0.3 + 0.4 * ((x - 0.3) / (slide * 0.7));
-  });
-}
-
 // A sine squashed the way OTT squashes: quiet parts lifted, peaks flattened.
 export function ottSamples({ ottEnabled, ottDepth }) {
   if (!ottEnabled) return flat();
@@ -211,11 +180,26 @@ export function ottSamples({ ottEnabled, ottDepth }) {
   );
 }
 
-// A wave blended toward its morph partner.
-export function morphedWaveSamples(osc, waveValueAt, count = COUNT) {
-  const m = osc.morph || 0;
-  return Float32Array.from({ length: count }, (_, i) => {
-    const t = (i / (count - 1) + osc.phase / 360) % 1;
-    return (1 - m) * waveValueAt(osc.type, osc.wave, t) + m * waveValueAt(osc.morphType || "square", osc.morphWave, t);
-  });
+// One cycle of an oscillator's wave (-1..1 at cycle position 0..1). Table
+// oscillators show the frame at their Position.
+export function oscillatorCycle(osc) {
+  if (osc.type === "table") {
+    const frames = getTablePreview(getOscillatorTableSpec(osc));
+    const scan = Math.min(1, Math.max(0, osc.tablePosition ?? 0)) * (frames.length - 1);
+    const f0 = Math.min(frames.length - 2, Math.floor(scan));
+    const between = frames.length > 1 ? scan - Math.max(0, f0) : 0;
+    const a = frames[Math.max(0, f0)];
+    const b = frames[Math.min(frames.length - 1, Math.max(0, f0) + 1)];
+    return (t) => {
+      const i = Math.floor(skewPhase(((t % 1) + 1) % 1, osc.skew ?? 0) * a.length) % a.length;
+      return a[i] + (b[i] - a[i]) * between;
+    };
+  }
+  return (t) => waveValueAt(osc.type, osc.wave, skewPhase((((t + (osc.phase ?? 0) / 360) % 1) + 1) % 1, osc.skew ?? 0)) * 2 - 1;
+}
+
+// One cycle of an oscillator's wave for previews (0..1).
+export function oscillatorWaveSamples(osc, count = COUNT) {
+  const cycle = oscillatorCycle(osc);
+  return Float32Array.from({ length: count }, (_, i) => (cycle(i / (count - 1)) + 1) / 2);
 }

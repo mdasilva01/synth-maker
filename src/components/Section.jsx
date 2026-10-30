@@ -1,9 +1,13 @@
 import { ChevronRight } from "lucide-react";
+import { ExplainLine, InfoTip } from "./Explain.jsx";
 
 // A collapsible block: clicking the header toggles it. When closed, the
 // header's summary and preview describe what is inside. Controls passed as
-// `actions` (on/off, freeze) stay usable without toggling the section.
-export function Section({ title, icon, summary, preview, actions, open, onToggle, level = 1, className = "", children }) {
+// `actions` (on/off, lock) stay usable without toggling the section. A
+// section that is switched off (`enabled` false) collapses to its header.
+// `info` names its explanation (src/lib/explanations.js).
+export function Section({ title, icon, summary, preview, actions, open, onToggle, enabled = true, level = 1, className = "", info, children }) {
+  const expanded = open && enabled;
   function handleKeyDown(event) {
     if (event.target !== event.currentTarget) return;
     if (event.key === "Enter" || event.key === " ") {
@@ -13,12 +17,12 @@ export function Section({ title, icon, summary, preview, actions, open, onToggle
   }
 
   return (
-    <section className={`section section-level-${level} ${open ? "open" : ""} ${className}`}>
-      <div className="section-header" role="button" tabIndex={0} aria-expanded={open} onClick={onToggle} onKeyDown={handleKeyDown}>
+    <section className={`section section-level-${level} ${expanded ? "open" : ""} ${enabled ? "" : "disabled"} ${className}`}>
+      <div className="section-header" role="button" tabIndex={0} aria-expanded={expanded} onClick={onToggle} onKeyDown={handleKeyDown}>
         <ChevronRight size={14} className="section-chevron" />
         {icon}
         {preview}
-        <h3>{title}</h3>
+        <h3>{info ? <InfoTip id={info}>{title}</InfoTip> : title}</h3>
         <span className="section-summary">{summary}</span>
         {actions && (
           <div className="section-actions" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
@@ -26,7 +30,12 @@ export function Section({ title, icon, summary, preview, actions, open, onToggle
           </div>
         )}
       </div>
-      {open && <div className="section-body">{children}</div>}
+      {expanded && (
+        <div className="section-body">
+          {info && <ExplainLine id={info} />}
+          {children}
+        </div>
+      )}
     </section>
   );
 }

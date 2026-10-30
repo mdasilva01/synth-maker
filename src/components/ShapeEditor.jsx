@@ -27,7 +27,7 @@ function curvePath(shape) {
 export function WavePreview({ values, className = "wave-preview", width = 48, height = 18 }) {
   return (
     <svg className={className} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
-      <path d={samplesToPath(values, width, height, 2)} />
+      <path className="wave-line" d={samplesToPath(values, width, height, 2)} />
     </svg>
   );
 }

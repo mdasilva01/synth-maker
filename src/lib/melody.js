@@ -42,17 +42,27 @@ function chordTones(rootSemitone, parent) {
 }
 
 // Bar rhythms in eighth notes (each sums to 8).
-const rhythms = [
-  [2, 2, 2, 2],
-  [1, 1, 2, 2, 2],
-  [3, 1, 2, 2],
-  [2, 1, 1, 2, 2],
-  [2, 2, 4],
-  [1, 1, 1, 1, 2, 2],
-  [3, 3, 2],
-  [2, 2, 2, 1, 1],
+// One bar of rhythm in eighth notes (each adds up to 8), by note density.
+// Sparse is half and whole notes, Normal mostly quarters, Busy eighths.
+const rhythmSets = {
+  sparse: {
+    bars: [[8], [4, 4], [6, 2], [4, 2, 2], [2, 6]],
+    cadences: [[8], [4, 4]],
+  },
+  normal: {
+    bars: [[2, 2, 2, 2], [4, 2, 2], [2, 2, 4], [3, 1, 2, 2], [4, 4], [6, 2], [3, 3, 2], [2, 2, 2, 1, 1]],
+    cadences: [[2, 2, 4], [4, 4], [3, 1, 4]],
+  },
+  busy: {
+    bars: [[2, 2, 2, 2], [1, 1, 2, 2, 2], [3, 1, 2, 2], [2, 1, 1, 2, 2], [2, 2, 4], [1, 1, 1, 1, 2, 2], [3, 3, 2], [2, 2, 2, 1, 1]],
+    cadences: [[2, 2, 4], [4, 4], [3, 1, 4], [2, 1, 1, 4]],
+  },
+};
+export const noteDensities = [
+  ["sparse", "Sparse"],
+  ["normal", "Normal"],
+  ["busy", "Busy"],
 ];
-const cadenceRhythms = [[2, 2, 4], [4, 4], [3, 1, 4], [2, 1, 1, 4]];
 
 function pick(items) {
   return items[Math.floor(Math.random() * items.length)];
@@ -66,10 +76,11 @@ function weightedStep() {
 
 // A 4-bar melody: chord tones on strong beats, mostly stepwise motion in
 // between, the first bar's rhythm echoed in bar 3, and a cadence on the root.
-export function generateMelodyPhrase({ rootMidi, scaleId, progression: fixedProgression = null }) {
+export function generateMelodyPhrase({ rootMidi, scaleId, progression: fixedProgression = null, density = "normal" }) {
+  const { bars: rhythms, cadences: cadenceRhythms } = rhythmSets[density] || rhythmSets.normal;
   const scale = scales[scaleId] || scales.major;
   const { steps } = scale;
-  // Callers with their own harmony (the song generator) pass chord roots per bar.
+  // Callers with their own harmony can pass chord roots per bar.
   const progression = fixedProgression || pick(progressions[scale.parent]);
   const degreeToMidi = (degree) => rootMidi + 12 * Math.floor(degree / steps.length) + steps[((degree % steps.length) + steps.length) % steps.length];
   const minDegree = 0;
@@ -122,9 +133,52 @@ export function generateMelodyPhrase({ rootMidi, scaleId, progression: fixedProg
   return notes;
 }
 
-// The root note repeated in a steady pulse (eighth notes, accents on the beat
-// are left to the sound itself).
-export function generateRepeatPhrase({ rootMidi, subdivision = 2 }) {
+// The root note repeated in a steady pulse: half notes (Sparse), quarters
+// (Normal) or eighths (Busy).
+export function generateRepeatPhrase({ rootMidi, density = "normal" }) {
+  const subdivision = { sparse: 0.5, normal: 1, busy: 2 }[density] ?? 1;
   const step = 1 / subdivision;
   return Array.from({ length: 16 * subdivision }, (_, i) => ({ start: i * step, length: step, midi: rootMidi }));
+}
+
+// The seven chords built on each note of a key's major or minor scale
+// (stacking every other scale note), with Roman numerals: upper case major,
+// lower case minor, ° diminished. Pentatonic scales use their parent scale.
+const noteNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const numerals = ["I", "II", "III", "IV", "V", "VI", "VII"];
+
+export function diatonicChords(rootIndex, scaleId) {
+  const steps = parentSteps[scales[scaleId]?.parent ?? scaleId] ?? parentSteps.major;
+  return steps.map((step, degree) => {
+    const third = (steps[(degree + 2) % 7] - step + 12) % 12;
+    const fifth = (steps[(degree + 4) % 7] - step + 12) % 12;
+    const quality = third === 4 ? "major" : fifth === 6 ? "diminished" : "minor";
+    const name = noteNames[(rootIndex + step) % 12] + (quality === "minor" ? "m" : quality === "diminished" ? "°" : "");
+    const numeral = quality === "major" ? numerals[degree] : numerals[degree].toLowerCase() + (quality === "diminished" ? "°" : "");
+    return { numeral, name };
+  });
+}
+
+export function chordsLine(rootIndex, scaleId) {
+  return diatonicChords(rootIndex, scaleId)
+    .map(({ numeral, name }) => `${numeral} ${name}`)
+    .join(" · ");
+}
+
+// Groove. Swing (0..1) delays the off-beat eighths and the in-between
+// sixteenths; at 1 they land on the triplet, a full shuffle. Humanize (0..1)
+// nudges each note up to 15 ms early or late and up to 20% softer or louder,
+// as a player would.
+export function swingBeats(beat, swing = 0) {
+  const position = ((beat % 1) + 1) % 1;
+  const near = (target) => Math.abs(position - target) < 1e-6;
+  if (near(0.5)) return swing / 6;
+  if (near(0.25) || near(0.75)) return swing / 12;
+  return 0;
+}
+
+export function humanizeNote(humanize = 0) {
+  // Two uniforms averaged: small nudges more likely than large ones.
+  const spread = () => Math.random() + Math.random() - 1;
+  return { offsetMs: humanize * 15 * spread(), velocity: 1 + humanize * 0.2 * spread() };
 }

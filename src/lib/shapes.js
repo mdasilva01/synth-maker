@@ -83,9 +83,33 @@ export function sampleShape(shape, count, { inclusive = false } = {}) {
 
 // Fourier series of a drawn single-cycle wave, with the DC offset removed and
 // the oscillator's phase applied, for audioContext.createPeriodicWave.
+// Sine-series amplitude of harmonic n for the standard waves (the
+// oscillators' PeriodicWaves and the wavetable builder use these).
+export function getHarmonicAmplitude(type, n) {
+  if (type === "sine") return n === 1 ? 1 : 0;
+  if (type === "saw") return -(2 / Math.PI) * (1 / n);
+
+  if (type === "square") {
+    if (n % 2 === 0) return 0;
+    return (4 / Math.PI) * (1 / n);
+  }
+
+  if (type === "triangle") {
+    if (n % 2 === 0) return 0;
+    const k = (n - 1) / 2;
+    return (8 / (Math.PI * Math.PI)) * ((-1) ** k) * (1 / (n * n));
+  }
+
+  return 0;
+}
+
 export function shapeToHarmonics(shape, harmonicCount, phaseDegrees) {
-  const sampleCount = 1024;
-  const samples = sampleShape(shape, sampleCount);
+  return samplesToHarmonics(sampleShape(shape, 1024), harmonicCount, phaseDegrees);
+}
+
+// Fourier coefficients of one sampled cycle (values 0..1), for a PeriodicWave.
+export function samplesToHarmonics(samples, harmonicCount, phaseDegrees = 0) {
+  const sampleCount = samples.length;
   const real = new Float32Array(harmonicCount + 1);
   const imag = new Float32Array(harmonicCount + 1);
   const phaseRadians = (phaseDegrees * Math.PI) / 180;
@@ -111,6 +135,15 @@ export function shapeToHarmonics(shape, harmonicCount, phaseDegrees) {
   return { real, imag };
 }
 
+// Shape (skew, -0.9..0.9) moves the half-cycle point to (1 + skew) / 2,
+// stretching the first half of the cycle and squeezing the second: pulse
+// width on a square, a triangle leaning toward a saw, a bent sine.
+export function skewPhase(t, skew = 0) {
+  if (!skew) return t;
+  const middle = (1 + Math.max(-0.9, Math.min(0.9, skew))) / 2;
+  return t < middle ? (0.5 * t) / middle : 0.5 + (0.5 * (t - middle)) / (1 - middle);
+}
+
 // Value (0..1) of a built-in or drawn oscillator wave at cycle position t.
 export function waveValueAt(type, drawnShape, t) {
   if (type === "draw" && drawnShape) return evaluateShape(drawnShape, t);
@@ -120,14 +153,19 @@ export function waveValueAt(type, drawnShape, t) {
   return 0.5 + 0.5 * Math.sin(2 * Math.PI * t);
 }
 
-export function samplesToPath(values, width, height, padding = 0) {
+export function samplesToPoints(values, width, height, padding = 0) {
   const usableHeight = height - padding * 2;
-  return Array.from(values, (y, i) => {
-    const px = (i / (values.length - 1)) * width;
-    const py = padding + (1 - y) * usableHeight;
-    return `${i === 0 ? "M" : "L"}${px.toFixed(1)} ${py.toFixed(1)}`;
-  }).join(" ");
+  return Array.from(values, (y, i) => ({ x: (i / (values.length - 1)) * width, y: padding + (1 - y) * usableHeight }));
 }
+
+export function pointsToPath(points) {
+  return points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
+}
+
+export function samplesToPath(values, width, height, padding = 0) {
+  return pointsToPath(samplesToPoints(values, width, height, padding));
+}
+
 
 // Modulation shapers: what each target means and how a curve value maps to it.
 export const shaperTargets = {

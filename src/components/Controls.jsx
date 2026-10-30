@@ -1,4 +1,5 @@
-import { Lock, Unlock } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ExplainLine, InfoTip } from "./Explain.jsx";
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
@@ -9,86 +10,137 @@ function applyStep(value, min, max, step, decimals) {
   return Number(clamp(stepped, min, max).toFixed(decimals));
 }
 
-export function NumberControl({
-  label,
-  value,
-  min,
-  max,
-  step = 1,
-  unit = "",
-  decimals = 0,
-  locked = false,
-  onToggleLock,
-  onChange,
-}) {
-  function commit(rawValue) {
-    if (locked) return;
-    const parsed = Number(rawValue);
-    if (Number.isNaN(parsed)) return;
-    onChange(applyStep(parsed, min, max, step, decimals));
+// A number you can type into (applied on Enter or when you click away;
+// Escape cancels), turn with the mouse wheel, or drag up and down. Wheel and
+// drag move in steps that fit the scale: a few percent for log values
+// (frequencies, times), one step for linear ones. Shift is coarser, Alt
+// finer.
+export function NumberField({ value, min, max, step = 1, decimals = 0, log = false, disabled = false, onChange, ariaLabel, className = "" }) {
+  const inputRef = useRef(null);
+  const [draft, setDraft] = useState(null);
+  const latest = useRef({ value, onChange });
+  useEffect(() => {
+    latest.current = { value, onChange };
+  });
+
+  const settle = (next) => {
+    const clamped = clamp(next, min, max);
+    return log ? Number(clamped.toFixed(decimals)) : applyStep(clamped, min, max, step, decimals);
+  };
+
+  // One notch (wheel click, or 6 px of drag) in the scale's own pace.
+  const nudge = (notches, event) => {
+    const scale = event?.shiftKey ? 10 : event?.altKey ? 0.2 : 1;
+    const current = latest.current.value;
+    if (log) return settle(Math.max(current, min) * 2 ** ((notches * scale) / 24));
+    const linearStep = Math.max(step, (max - min) / 200);
+    return settle(current + notches * scale * linearStep);
+  };
+
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!input) return undefined;
+    // Not passive, so the page doesn't scroll while turning a number.
+    const onWheel = (event) => {
+      if (disabled) return;
+      event.preventDefault();
+      setDraft(null);
+      latest.current.onChange(nudge(event.deltaY < 0 ? 1 : -1, event));
+    };
+    input.addEventListener("wheel", onWheel, { passive: false });
+    return () => input.removeEventListener("wheel", onWheel);
+  });
+
+  const drag = useRef(null);
+  function onPointerDown(event) {
+    if (disabled || event.button !== 0) return;
+    drag.current = { y: event.clientY, notches: 0, moved: false };
+  }
+  function onPointerMove(event) {
+    const state = drag.current;
+    if (!state) return;
+    const notches = Math.trunc((state.y - event.clientY) / 6);
+    if (!state.moved && Math.abs(state.y - event.clientY) > 3) {
+      state.moved = true;
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    if (state.moved && notches !== state.notches) {
+      setDraft(null);
+      latest.current.onChange(nudge(notches - state.notches, event));
+      state.notches = notches;
+    }
+  }
+  function onPointerUp(event) {
+    // A press without a drag is a click: focus the box to type.
+    if (drag.current?.moved) event.preventDefault();
+    drag.current = null;
+  }
+
+  // Reads what is in the box now (the draft in state can lag a keystroke).
+  function commit(text) {
+    const parsed = Number(text);
+    if (text.trim() !== "" && !Number.isNaN(parsed)) onChange(settle(parsed));
+    setDraft(null);
   }
 
   return (
-    <label className={`number-control ${locked ? "locked" : ""}`}>
-      <div className="control-topline">
-        <span className="control-label">{label}</span>
-
-        <div className="control-actions">
-          <div className="number-box">
-            <input
-              type="number"
-              min={min}
-              max={max}
-              step={step}
-              value={value}
-              disabled={locked}
-              onChange={(e) => commit(e.target.value)}
-            />
-            {unit && <span>{unit}</span>}
-          </div>
-
-          <button
-            type="button"
-            className={`lock-button ${locked ? "is-locked" : ""}`}
-            onClick={onToggleLock}
-            title={locked ? "Unlock parameter" : "Lock parameter"}
-          >
-            {locked ? <Lock size={12} /> : <Unlock size={12} />}
-          </button>
-        </div>
-      </div>
-
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        disabled={locked}
-        onChange={(e) => commit(e.target.value)}
-      />
-    </label>
+    <input
+      ref={inputRef}
+      className={`number-field ${className}`}
+      type="text"
+      inputMode="decimal"
+      aria-label={ariaLabel}
+      disabled={disabled}
+      value={draft ?? String(value)}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={(event) => commit(event.currentTarget.value)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+        if (event.key === "Escape") {
+          setDraft(null);
+          event.currentTarget.blur();
+        }
+        if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+          event.preventDefault();
+          setDraft(null);
+          onChange(nudge(event.key === "ArrowUp" ? 1 : -1, event));
+        }
+      }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      title="Type a value, scroll, or drag up and down (Shift: coarser, Alt: finer)"
+    />
   );
 }
 
-// Slider + number box without lock/help chrome. With `log`, the slider moves
+// Linear slider + number box. `locked` disables it (its section is locked).
+export function NumberControl({ locked = false, ...props }) {
+  return <SliderControl {...props} disabled={locked} />;
+}
+
+// Slider + number box. With `log`, the slider moves
 // on a logarithmic scale so wide ranges (e.g. 0.1–80 Hz) stay controllable.
-export function SliderControl({ label, value, min, max, step = 0.01, unit = "", decimals = 2, log = false, disabled = false, onChange }) {
+// `info` names its explanation (src/lib/explanations.js).
+export function SliderControl({ label, value, min, max, step = 0.01, unit = "", decimals = 2, log = false, disabled = false, onChange, info }) {
   const toPosition = (v) => (log ? Math.log(v / min) / Math.log(max / min) : (v - min) / (max - min));
   const fromPosition = (t) => (log ? min * (max / min) ** t : min + t * (max - min));
   const round = (v) => Number(clamp(v, min, max).toFixed(decimals));
 
-  function commitNumber(rawValue) {
-    const parsed = Number(rawValue);
-    if (!Number.isNaN(parsed)) onChange(log ? round(parsed) : applyStep(parsed, min, max, step, decimals));
-  }
-
   return (
     <label className={`number-control slider-control ${disabled ? "locked" : ""}`}>
       <div className="control-topline">
-        <span className="control-label">{label}</span>
+        <span className="control-label">
+          {info ? (
+            <InfoTip id={info} value={value}>
+              {label}
+            </InfoTip>
+          ) : (
+            label
+          )}
+        </span>
         <div className="number-box">
-          <input type="number" min={min} max={max} step={step} value={value} disabled={disabled} onChange={(e) => commitNumber(e.target.value)} />
+          <NumberField value={value} min={min} max={max} step={step} decimals={decimals} log={log} disabled={disabled} onChange={onChange} ariaLabel={typeof label === "string" && label ? label : undefined} />
           {unit && <span>{unit}</span>}
         </div>
       </div>
@@ -104,6 +156,7 @@ export function SliderControl({ label, value, min, max, step = 0.01, unit = "", 
           onChange(log ? round(next) : applyStep(next, min, max, step, decimals));
         }}
       />
+      {info && <ExplainLine id={info} value={value} />}
     </label>
   );
 }
