@@ -41,6 +41,7 @@ export function Oscilloscope({ analyserRef }) {
   const tracePathRef = useRef(null);
   const stopRefs = useRef([]);
   const svgRef = useRef(null);
+  const gradientRef = useRef(null);
 
   useEffect(() => {
     let frameId;
@@ -64,6 +65,7 @@ export function Oscilloscope({ analyserRef }) {
       size.width = Math.max(1, entry.contentRect.width);
       size.height = Math.max(1, entry.contentRect.height);
       svgRef.current?.setAttribute("viewBox", `0 0 ${size.width} ${size.height}`);
+      gradientRef.current?.setAttribute("x2", String(size.width));
     });
     if (svgRef.current) observer.observe(svgRef.current);
 
@@ -179,7 +181,9 @@ export function Oscilloscope({ analyserRef }) {
       <div className="scope-screen">
         <svg ref={svgRef} viewBox="0 0 720 220" className="wave-svg">
           <defs>
-            <linearGradient id="scope-trace" x1="0" x2="1" y1="0" y2="0">
+            {/* In the scope's own units: a gradient sized to the trace's box
+                would vanish on a flat line, whose box has no height. */}
+            <linearGradient ref={gradientRef} id="scope-trace" gradientUnits="userSpaceOnUse" x1="0" x2="720" y1="0" y2="0">
               {[0, 50, 100].map((offset, i) => (
                 <stop key={offset} ref={(node) => (stopRefs.current[i] = node)} offset={`${offset}%`} stopColor={colorAt(0.1 + i * 0.3)} />
               ))}
