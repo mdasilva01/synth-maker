@@ -1605,11 +1605,13 @@ function App() {
     if (voice) setTimeout(() => releaseVoice(voice), 240);
   }
 
-  function startKeyboardNote(noteIndex) {
+  // Number keys play at full velocity; on-screen keys pass one from where
+  // they were pressed.
+  function startKeyboardNote(noteIndex, velocity = 1) {
     const note = keyboardNotes[noteIndex];
     if (!note || keyboardVoicesRef.current[note.name]) return;
 
-    const handle = noteOn(note.frequency);
+    const handle = noteOn(note.frequency, { velocity });
     if (handle) {
       keyboardVoicesRef.current[note.name] = handle;
       setActiveKeyboardNotes((current) => ({ ...current, [note.name]: true }));
@@ -3183,10 +3185,14 @@ function App() {
             <button
               key={note.name}
               className={`key ${activeKeyboardNotes[note.name] || activeMidiNotes[note.name] || (autoPlayMode && autoNote === note.name) ? "is-playing" : ""}`}
+              title="Press lower on the key to play louder"
               onPointerDown={(event) => {
                 event.preventDefault();
                 keyboardRef.current?.focus();
-                startKeyboardNote(index);
+                // Like a real key: pressed near the bottom plays loud, near the top soft.
+                const rect = event.currentTarget.getBoundingClientRect();
+                const depth = clamp((event.clientY - rect.top) / Math.max(rect.height, 1), 0, 1);
+                startKeyboardNote(index, 0.3 + 0.7 * depth);
               }}
               onPointerUp={() => stopKeyboardNote(index)}
               onPointerLeave={() => stopKeyboardNote(index)}
