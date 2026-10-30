@@ -25,7 +25,7 @@ function newPart(role, paletteId, bpm) {
   return { sound, name, calibration: null };
 }
 
-export default function BandPanel({ hidden, getAudioContext, getDestination, bpm, synthSound, synthName, linkedPart, onEditInSynth, onUnlink, onClose }) {
+export default function BandPanel({ hidden, getAudioContext, getDestination, bpm, swing = 0, humanize = 0, synthSound, synthName, linkedPart, onEditInSynth, onUnlink, onClose }) {
   const [paletteId, setPaletteId] = useState(() => palettes[Math.floor(Math.random() * palettes.length)].id);
   const [styleId, setStyleId] = useState("house");
   const [keyRoot, setKeyRoot] = useState(9);
@@ -48,7 +48,7 @@ export default function BandPanel({ hidden, getAudioContext, getDestination, bpm
   // The player rereads the band every loop.
   const bandRef = useRef(null);
   useEffect(() => {
-    bandRef.current = { parts, styleId, keyRoot, scale, bpm, volumes, mutes, solos, octaves, variation };
+    bandRef.current = { parts, styleId, keyRoot, scale, bpm, swing, humanize, volumes, mutes, solos, octaves, variation };
   });
 
   // A part linked to the synth follows every edit there, so you hear it in

@@ -251,6 +251,15 @@ export const explanations = {
     math: (v) => String.raw`f_c = ${n(v, 0)}\ \text{Hz}`,
     interacts: "Fixed in Hz: it doesn't follow the played note.",
   },
+  swing: {
+    title: "Swing",
+    short: "Delays every off-beat eighth (and the sixteenths between beats) for a shuffled, bouncy feel. 0% is straight; 100% puts them on the triplet. Auto-play and Band both use it.",
+    math: (v) => String.raw`\text{off-beat eighth moves } ${n(v / 6, 3)} \text{ beats late}`,
+  },
+  humanize: {
+    title: "Humanize",
+    short: "Every note lands up to 15 ms early or late and up to 20% softer or louder, so loops stop sounding machine-perfect. Auto-play and Band both use it.",
+  },
   noiseDecay: {
     title: "Decay",
     short: "How long the noise lasts on its own: it fades 40 dB in this many seconds. 0 = as long as the note. Short values give a click or a snare rattle.",

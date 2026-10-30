@@ -81,7 +81,7 @@ import {
   releaseVoiceAt,
   voiceOutputGain,
 } from "./audio/engine.js";
-import { chordsLine, generateMelodyPhrase, generateRepeatPhrase, keyboardPattern, noteDensities, scales } from "./lib/melody.js";
+import { chordsLine, generateMelodyPhrase, generateRepeatPhrase, humanizeNote, keyboardPattern, noteDensities, scales, swingBeats } from "./lib/melody.js";
 import {
   chorusSamples,
   delaySamples,
@@ -583,6 +583,9 @@ function App() {
   const [keyboardScale, setKeyboardScale] = useState("major");
   const [autoPlayMode, setAutoPlayMode] = useState(null);
   const [autoTempo, setAutoTempo] = useState(120);
+  // Groove for auto-play and Band (lib/melody: swingBeats, humanizeNote).
+  const [autoSwing, setAutoSwing] = useState(0);
+  const [autoHumanize, setAutoHumanize] = useState(0);
   const [autoSwapBars, setAutoSwapBars] = useState(0);
   const [autoDensity, setAutoDensity] = useState("normal");
   const [autoNote, setAutoNote] = useState(null);
@@ -2113,7 +2116,7 @@ function App() {
   // Auto-play: timers fire long after the render that scheduled them, so they
   // read the newest note/patch functions and settings from this ref.
   useEffect(() => {
-    autoPlayLatestRef.current = { noteOn, noteOff, randomizeParameters, keyboardRoot, keyboardOctave, keyboardScale, autoTempo, autoSwapBars, autoDensity, voiceMode };
+    autoPlayLatestRef.current = { noteOn, noteOff, randomizeParameters, keyboardRoot, keyboardOctave, keyboardScale, autoTempo, autoSwapBars, autoDensity, voiceMode, autoSwing, autoHumanize };
   });
 
   function scheduleAutoPlay(callback, delayMs) {
@@ -2147,8 +2150,10 @@ function App() {
     const beatMs = 60000 / latest.autoTempo;
 
     notes.forEach((note) => {
+      const feel = humanizeNote(latest.autoHumanize);
+      const startMs = (note.start + swingBeats(note.start, latest.autoSwing)) * beatMs + feel.offsetMs;
       scheduleAutoPlay(() => {
-        const handle = autoPlayLatestRef.current.noteOn(midiToFrequency(note.midi), { velocity: getAccent(note.start) });
+        const handle = autoPlayLatestRef.current.noteOn(midiToFrequency(note.midi), { velocity: Math.min(1, getAccent(note.start) * feel.velocity) });
         if (!handle) return;
         state.voices.add(handle);
         setAutoNote(midiToNoteName(note.midi));
@@ -2158,7 +2163,7 @@ function App() {
           autoPlayLatestRef.current.noteOff(handle);
           state.voices.delete(handle);
         }, note.length * beatMs * gate);
-      }, note.start * beatMs);
+      }, Math.max(0, startMs));
     });
 
     // New sound a moment before each chosen bar line, so it has rendered by
@@ -3610,6 +3615,8 @@ function App() {
                 getAudioContext={getAudioContext}
                 getDestination={() => outputAnalyserRef.current}
                 bpm={autoTempo}
+                swing={autoSwing}
+                humanize={autoHumanize}
                 synthSound={sound}
                 synthName={patchName}
                 linkedPart={bandLink}
@@ -3769,6 +3776,18 @@ function App() {
                     </option>
                   ))}
                 </select>
+              </label>
+              <label className="select-label" title="Delays the off-beats; 100% is a full triplet shuffle. Also used by Band">
+                <span className="new-sound-label">
+                  <InfoTip id="swing">Swing</InfoTip>
+                </span>
+                <NumberField value={Math.round(autoSwing * 100)} min={0} max={100} step={1} decimals={0} onChange={(value) => setAutoSwing(value / 100)} ariaLabel="Swing in percent" />
+              </label>
+              <label className="select-label" title="Small random timing and loudness changes, as a player would make. Also used by Band">
+                <span className="new-sound-label">
+                  <InfoTip id="humanize">Humanize</InfoTip>
+                </span>
+                <NumberField value={Math.round(autoHumanize * 100)} min={0} max={100} step={1} decimals={0} onChange={(value) => setAutoHumanize(value / 100)} ariaLabel="Humanize in percent" />
               </label>
               <span className="autoplay-note">{autoPlayMode && autoNote ? `♪ ${autoNote}` : ""}</span>
             </div>

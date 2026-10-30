@@ -11,6 +11,7 @@ import { buildVoice, createEffectsBus, createMasterBus, getCalibratedGain, getEf
 import { upgradeSound } from "../lib/upgrade.js";
 import { drumLevelDb, playDrum } from "./drums.js";
 import { bandStyles, buildLoop, totalSteps } from "./patterns.js";
+import { humanizeNote, swingBeats } from "../lib/melody.js";
 
 const drumTargetDb = { kick: -14, snare: -18, clap: -18, hat: -27 };
 // Leaves headroom so the master limiter only catches peaks.
@@ -71,14 +72,23 @@ function loopFor(band) {
   return buildLoop(style, { keyRoot: band.keyRoot, scale: band.scale, variation: band.variation ?? 0, octaves: band.octaves ?? {} });
 }
 
+// When an event starts, with the band's swing and humanize applied (steps
+// are sixteenths, four to a beat).
+function eventTime(band, event, loopStart) {
+  const beat = event.step / 4;
+  const feel = humanizeNote(band.humanize ?? 0);
+  return { time: loopStart + (beat + swingBeats(beat, band.swing ?? 0)) * 4 * stepSeconds(band.bpm) + feel.offsetMs / 1000, velocity: feel.velocity };
+}
+
 // Starts one event at `time`; returns a voice to clean up later, if any.
-function playEvent(audioContext, mix, band, event, time) {
+// `feel` scales its loudness (humanize).
+function playEvent(audioContext, mix, band, event, time, feel = 1) {
   const step = stepSeconds(band.bpm);
   if (event.part === "drums") {
     const spec = band.parts.drums.kit[event.drum];
     const gain = partGain(band, "drums");
     if (!spec || gain === 0) return null;
-    return playDrum(audioContext, spec, { time, destination: mix.drumBus, gain: gain * drumGain(audioContext, mix, spec, event.drum) * accent(event.step) * (event.velocity ?? 1), open: event.open, midi: spec.midi ?? 60 });
+    return playDrum(audioContext, spec, { time, destination: mix.drumBus, gain: gain * drumGain(audioContext, mix, spec, event.drum) * accent(event.step) * (event.velocity ?? 1) * feel, open: event.open, midi: spec.midi ?? 60 });
   }
 
   const part = band.parts[event.part];
@@ -92,7 +102,7 @@ function playEvent(audioContext, mix, band, event, time) {
     destination: mix.buses[event.part].input,
     outputGain: voiceOutputGain * getCalibratedGain(part.calibration, frequency) * gain,
     sharedEffects: true,
-    velocity: accent(event.step) * (event.velocity ?? 1),
+    velocity: Math.min(1, accent(event.step) * (event.velocity ?? 1) * feel),
   });
   const stopTime = releaseVoiceAt(voice, time + event.length * step * 0.93, clamp(sound.release ?? 0.2, 0.045, 2.5));
   return { voice, stopTime };
@@ -145,10 +155,12 @@ export class BandPlayer {
         updateMix(this.mix, band);
       }
       const event = this.events[this.nextIndex];
-      const time = this.loopStart + event.step * step;
-      if (time > horizon) break;
+      // Swing and humanize only ever move a note later than this or a few
+      // ms earlier, inside the lookahead.
+      if (this.loopStart + event.step * step > horizon) break;
       this.nextIndex++;
-      const played = playEvent(this.audioContext, this.mix, band, event, Math.max(time, this.audioContext.currentTime));
+      const { time, velocity } = eventTime(band, event, this.loopStart);
+      const played = playEvent(this.audioContext, this.mix, band, event, Math.max(time, this.audioContext.currentTime), velocity);
       if (played) {
         this.active.add(played);
         setTimeout(() => {
@@ -201,7 +213,10 @@ export async function renderBand(band, { loops = 2 } = {}) {
   const events = loopFor(band);
   const step = stepSeconds(band.bpm);
   for (let loop = 0; loop < loops; loop++) {
-    events.forEach((event) => playEvent(audioContext, mix, band, event, loop * totalSteps * step + event.step * step));
+    events.forEach((event) => {
+      const { time, velocity } = eventTime(band, event, loop * totalSteps * step);
+      playEvent(audioContext, mix, band, event, Math.max(0, time), velocity);
+    });
   }
   return audioContext.startRendering();
 }

@@ -164,3 +164,21 @@ export function chordsLine(rootIndex, scaleId) {
     .map(({ numeral, name }) => `${numeral} ${name}`)
     .join(" · ");
 }
+
+// Groove. Swing (0..1) delays the off-beat eighths and the in-between
+// sixteenths; at 1 they land on the triplet, a full shuffle. Humanize (0..1)
+// nudges each note up to 15 ms early or late and up to 20% softer or louder,
+// as a player would.
+export function swingBeats(beat, swing = 0) {
+  const position = ((beat % 1) + 1) % 1;
+  const near = (target) => Math.abs(position - target) < 1e-6;
+  if (near(0.5)) return swing / 6;
+  if (near(0.25) || near(0.75)) return swing / 12;
+  return 0;
+}
+
+export function humanizeNote(humanize = 0) {
+  // Two uniforms averaged: small nudges more likely than large ones.
+  const spread = () => Math.random() + Math.random() - 1;
+  return { offsetMs: humanize * 15 * spread(), velocity: 1 + humanize * 0.2 * spread() };
+}
