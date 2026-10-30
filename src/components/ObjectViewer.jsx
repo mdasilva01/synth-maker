@@ -9,7 +9,7 @@ import { evaluateMode, getModes } from "../lib/modal.js";
 const colorLow = new THREE.Color("#0f2f4a");
 const colorMid = new THREE.Color("#69e6ff");
 const colorHigh = new THREE.Color("#7cff6b");
-const strikeColor = new THREE.Color("#ffd166");
+const strikeColor = new THREE.Color("#8f7bff");
 
 function wrapDistance(a, b) {
   const d = Math.abs(a - b) % 1;
@@ -129,7 +129,7 @@ export default function ObjectViewer({ modal, getHit, onStrike }) {
 
     const group = new THREE.Group();
     scene.add(group);
-    const marker = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), new THREE.MeshBasicMaterial({ color: strikeColor }));
+    const marker = new THREE.Mesh(new THREE.SphereGeometry(0.07, 20, 14), new THREE.MeshBasicMaterial({ color: strikeColor }));
     group.add(marker);
     const vertexColor = new THREE.Color();
 
@@ -278,7 +278,7 @@ export default function ObjectViewer({ modal, getHit, onStrike }) {
       }
     }
     // The marker sits in the object's group, so its position is local.
-    const lift = new THREE.Vector3().fromArray(state.object.direction, nearest * 3).multiplyScalar(0.06);
+    const lift = new THREE.Vector3().fromArray(state.object.direction, nearest * 3).multiplyScalar(0.08);
     state.marker.position.fromArray(base, nearest * 3).add(lift);
 
     Object.assign(state, { modes, modeValues, rest, scale: 0.22 / largest });

@@ -1480,10 +1480,18 @@ function App() {
 
   // Clicking the 3D object moves the strike point there and plays the
   // keyboard's first note with it (turning the object on if it was off).
+  // Only the object sounds: oscillators and noise are left out of this hit,
+  // while the filter, envelope and effects still apply.
   function strikeObject(strikeU, strikeV) {
     const nextModal = isLocked("group-object") ? { ...modal, enabled: true } : { ...modal, enabled: true, strikeU, strikeV };
     setModal(nextModal);
-    const handle = noteOn(keyboardNotes[0].frequency, { sound: { ...sound, modal: nextModal } });
+    const objectOnly = {
+      ...sound,
+      modal: nextModal,
+      oscillators: sound.oscillators.map((osc) => ({ ...osc, enabled: false })),
+      noiseEnabled: false,
+    };
+    const handle = noteOn(keyboardNotes[0].frequency, { sound: objectOnly });
     if (handle) setTimeout(() => noteOff(handle), 240);
   }
 
