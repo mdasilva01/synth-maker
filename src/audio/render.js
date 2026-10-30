@@ -3,8 +3,10 @@
 import {
   buildVoice,
   calibrationMidiNotes,
+  createEffectsBus,
   createMasterBus,
   getCalibrationCorrectionDb,
+  getEffectsSettings,
   loadBitcrusherModule,
   measureGatedRmsDb,
   releaseVoiceAt,
@@ -27,13 +29,19 @@ export async function renderSound(sound, { baseFrequency, durationSeconds = 2.5,
   const audioContext = new OfflineAudioContext(2, Math.ceil(sampleRate * durationSeconds), sampleRate);
   await loadBitcrusherModule(audioContext).catch(() => {});
 
+  // Same signal path as live notes: voice -> shared effects -> master.
+  const output = measure ? audioContext.destination : createMasterBus(audioContext, audioContext.destination, master).input;
+  const effects = createEffectsBus(audioContext, output, getEffectsSettings(sound), { leveler: perVoiceCompressor });
+  // Notes play at their live output gain so the shared leveler sees the same
+  // level it does live; measurements scale back to unity afterwards.
   const voice = buildVoice(audioContext, sound, {
     baseFrequency,
     now: 0,
-    destination: measure ? audioContext.destination : createMasterBus(audioContext, audioContext.destination, master).input,
-    outputGain: measure ? 1 : voiceOutputGain,
+    destination: effects.input,
+    outputGain: voiceOutputGain,
     perVoiceCompressor,
     light,
+    sharedEffects: true,
   });
 
   // Exports release after 0.7 s exactly as a live note does (amp, filter
@@ -60,7 +68,9 @@ export async function measureSoundCalibration(sound, { perVoiceCompressor = true
 
   for (const midi of calibrationMidiNotes) {
     const rendered = await renderSound(sound, { baseFrequency: midiToFrequency(midi), durationSeconds, measure: true, perVoiceCompressor, light });
-    calibration.push({ midi, db: getCalibrationCorrectionDb(measureGatedRmsDb(rendered)) });
+    const measured = measureGatedRmsDb(rendered);
+    // Rendered at the live output gain; read as if at unity, as before.
+    calibration.push({ midi, db: getCalibrationCorrectionDb(measured === null ? null : measured - 20 * Math.log10(voiceOutputGain)) });
   }
 
   return calibration;

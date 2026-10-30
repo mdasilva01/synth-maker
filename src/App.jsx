@@ -54,8 +54,9 @@ import { measureSoundCalibration, renderSound } from "./audio/render.js";
 import { Oscilloscope } from "./components/Oscilloscope.jsx";
 import {
   buildVoice,
+  createEffectsBus,
   createMasterBus,
-  getDelaySeconds,
+  getEffectsSettings,
   getCalibratedGain,
   getDistortionLabel,
   getSyncedPhase,
@@ -487,6 +488,7 @@ function App() {
   const audioContextRef = useRef(null);
   const outputAnalyserRef = useRef(null);
   const masterBusRef = useRef(null);
+  const effectsBusRef = useRef(null);
   const levelCalibrationRef = useRef(null);
   const activeVoicesRef = useRef([]);
   const keyboardVoicesRef = useRef({});
@@ -1187,6 +1189,8 @@ function App() {
       analyser.connect(audioContextRef.current.destination);
       outputAnalyserRef.current = analyser;
       masterBusRef.current = createMasterBus(audioContextRef.current, analyser, { ottEnabled, ottDepth });
+      // Chorus, delay and reverb are shared by every note (see createEffectsBus).
+      effectsBusRef.current = createEffectsBus(audioContextRef.current, masterBusRef.current.input, getEffectsSettings(soundRef.current));
       controllersRef.current = createControllerBus(audioContextRef.current);
       loadBitcrusherModule(audioContextRef.current).catch(() => {});
     }
@@ -1220,12 +1224,9 @@ function App() {
     const releaseTime = clamp(release, 0.045, 2.5);
     releaseVoiceAt(voice, now, releaseTime);
 
-    // Keep the voice until its echoes have fallen about 45 dB (capped at 15 s),
-    // then fade it out just before disconnecting so the tail doesn't click.
-    const delaySeconds = getDelaySeconds({ delaySync, delayDivision, delayTime, tempo: autoTempo });
-    const delayTail = delayEnabled && delayMix > 0.001 ? (delayFeedback > 0.01 ? Math.min(15, (delaySeconds * Math.log(0.0056)) / Math.log(delayFeedback)) : delaySeconds) : 0;
-    const lifetime = releaseTime + delayTail + (reverbEnabled ? reverbDecay : 0) + 1.3;
-    voice.outputNode.gain.setTargetAtTime(0, now + lifetime - 0.3, 0.05);
+    // Echo and reverb tails ring on in the shared effects bus, so the voice
+    // itself is done once its release has finished.
+    const lifetime = releaseTime + 0.5;
 
     setTimeout(() => {
       try {
@@ -1311,6 +1312,17 @@ function App() {
     chorusDivision,
   };
 
+  // The shared effects bus follows the patch's chorus, delay and reverb
+  // settings (and the tempo, for synced times) as they change.
+  const soundRef = useRef(sound);
+  useEffect(() => {
+    soundRef.current = sound;
+  });
+  const effectsKey = JSON.stringify(getEffectsSettings(sound));
+  useEffect(() => {
+    effectsBusRef.current?.update(JSON.parse(effectsKey));
+  }, [effectsKey]);
+
   // Held notes share the loudness budget: each voice is scaled by 1/sqrt(N),
   // so a chord lands near the level of a single note instead of stacking up.
   function getPolyphonyScale(heldCount) {
@@ -1343,7 +1355,8 @@ function App() {
       ...buildVoice(audioContext, voiceSound, {
         baseFrequency,
         now: audioContext.currentTime,
-        destination: masterBusRef.current.input,
+        destination: effectsBusRef.current.input,
+        sharedEffects: true,
         outputGain: baseGain * getPolyphonyScale(heldAfterThisNote),
         glideFrom,
         glideTime: glideFrom ? glideTime : 0,

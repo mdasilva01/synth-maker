@@ -229,6 +229,9 @@ export function getSharedReverbImpulse(audioContext, decaySeconds = 1.6) {
   }
 
   if (!impulses.has(key)) {
+    // Keep the few most recent impulses; sweeping the decay would otherwise
+    // keep one multi-second stereo buffer per 0.1 s step.
+    if (impulses.size >= 6) impulses.delete(impulses.keys().next().value);
     impulses.set(key, createReverbImpulse(audioContext, Number(key)));
   }
 
@@ -859,6 +862,135 @@ function buildModulation(audioContext, { modulators, routes }, { now, tempo, tem
   return { sources, nodes, controllerLinks, ampNodes, driveNodes, release };
 }
 
+// The chorus, delay and reverb settings a sound uses, with tempo sync and
+// on/off switches already applied (for createEffectsBus).
+export function getEffectsSettings(sound) {
+  const tempo = sound.tempo || 120;
+  return {
+    chorusMix: sound.chorusEnabled ? sound.chorusMix : 0,
+    chorusRate: sound.chorusSync ? 1 / divisionSeconds(sound.chorusDivision, tempo) : sound.chorusRate,
+    chorusDepthMs: sound.chorusDepthMs,
+    delayMix: sound.delayEnabled ? sound.delayMix : 0,
+    delayTime: getDelaySeconds({ ...sound, tempo }),
+    delayFeedback: sound.delayFeedback,
+    reverbMix: sound.reverbEnabled ? sound.reverbMix : 0,
+    reverbDecay: sound.reverbDecay,
+  };
+}
+
+// One chorus -> delay -> reverb chain shared by every note, in the same order
+// and with the same dry/wet mixing as the per-note effects. Notes feed
+// `input`; tails keep ringing here after a note is cleaned up. `update`
+// moves the settings smoothly while notes and tails are playing.
+//
+// `leveler` replaces the per-note leveling compressor, which used to sit
+// after each note's effects (and, with its automatic makeup gain, lifted the
+// tails). It has the same settings, a threshold 6 dB lower because notes now
+// arrive after their 0.5 output gain, and makeup trimmed to match: single
+// notes measure within about 0.5 dB of the per-note version, tails included.
+export const effectsLevelerTrim = 0.73;
+export function createEffectsBus(audioContext, destination, settings, { leveler = true } = {}) {
+  const gain = (value) => {
+    const node = audioContext.createGain();
+    node.gain.value = value;
+    return node;
+  };
+  const input = gain(1);
+
+  function wetDry(from) {
+    const dry = gain(1);
+    const wet = gain(0);
+    const out = gain(1);
+    from.connect(dry);
+    dry.connect(out);
+    wet.connect(out);
+    return { dry, wet, out };
+  }
+
+  const chorus = wetDry(input);
+  const chorusDelay = audioContext.createDelay(0.05);
+  const chorusLfo = audioContext.createOscillator();
+  const chorusDepth = gain(0);
+  chorusDelay.delayTime.value = 0.018;
+  chorusLfo.connect(chorusDepth);
+  chorusDepth.connect(chorusDelay.delayTime);
+  chorusLfo.start();
+  input.connect(chorusDelay);
+  chorusDelay.connect(chorus.wet);
+
+  const delay = wetDry(chorus.out);
+  const delayNode = audioContext.createDelay(4);
+  const feedback = gain(0);
+  chorus.out.connect(delayNode);
+  delayNode.connect(feedback);
+  feedback.connect(delayNode);
+  delayNode.connect(delay.wet);
+
+  // The convolver is the costly part, so it is only fed while the reverb is
+  // on. A decay change swaps in a new convolver and lets the old tail finish.
+  const reverb = wetDry(delay.out);
+  let convolver = null;
+  let impulseKey = null;
+  if (leveler) {
+    const compressor = audioContext.createDynamicsCompressor();
+    compressor.threshold.value = -30;
+    compressor.knee.value = 10;
+    compressor.ratio.value = 4;
+    compressor.attack.value = 0.003;
+    compressor.release.value = 0.15;
+    const trim = gain(effectsLevelerTrim);
+    reverb.out.connect(compressor);
+    compressor.connect(trim);
+    trim.connect(destination);
+  } else {
+    reverb.out.connect(destination);
+  }
+
+  function setReverb(mix, decay) {
+    const key = (Math.round(clamp(decay, 0.2, 6) * 10) / 10).toFixed(1);
+    if (mix <= 0.001) {
+      if (convolver) {
+        const old = convolver;
+        delay.out.disconnect(old);
+        setTimeout(() => old.disconnect(), (Number(impulseKey) + 0.5) * 1000);
+        convolver = null;
+      }
+      return;
+    }
+    if (convolver && key === impulseKey) return;
+    if (convolver) {
+      const old = convolver;
+      const oldDecay = Number(impulseKey);
+      delay.out.disconnect(old);
+      setTimeout(() => old.disconnect(), (oldDecay + 0.5) * 1000);
+    }
+    convolver = audioContext.createConvolver();
+    convolver.buffer = getSharedReverbImpulse(audioContext, Number(key));
+    delay.out.connect(convolver);
+    convolver.connect(reverb.wet);
+    impulseKey = key;
+  }
+
+  function update(next, smoothing = 0.03) {
+    const time = audioContext.currentTime;
+    const set = (param, value) => (smoothing > 0 ? param.setTargetAtTime(value, time, smoothing) : param.setValueAtTime(value, time));
+    set(chorus.dry.gain, 1 - next.chorusMix);
+    set(chorus.wet.gain, next.chorusMix);
+    set(chorusLfo.frequency, next.chorusRate);
+    set(chorusDepth.gain, next.chorusDepthMs / 1000);
+    set(delay.dry.gain, 1 - next.delayMix);
+    set(delay.wet.gain, next.delayMix);
+    set(delayNode.delayTime, clamp(next.delayTime, 0.001, 4));
+    set(feedback.gain, next.delayMix > 0.001 ? next.delayFeedback : 0);
+    set(reverb.dry.gain, 1 - next.reverbMix);
+    set(reverb.wet.gain, next.reverbMix);
+    setReverb(next.reverbMix, next.reverbDecay);
+  }
+
+  update(settings, 0);
+  return { input, update };
+}
+
 // Delay time in seconds, from the Time setting or the tempo when synced.
 export function getDelaySeconds({ delaySync, delayDivision, delayTime, tempo }) {
   return delaySync ? Math.min(4, divisionSeconds(delayDivision, tempo)) : delayTime;
@@ -881,7 +1013,7 @@ function getMorphClampCurve() {
 // starts every oscillator at another note's pitch and slides into this one.
 // `velocity` (0..1) and `controllers` (shared mod wheel, aftertouch and pitch
 // bend nodes from live MIDI) only matter to the mod matrix and pitch bend.
-export function buildVoice(audioContext, sound, { baseFrequency, now, destination, outputGain, glideFrom = null, glideTime = 0, reverbSend = null, perVoiceCompressor = true, light = false, velocity = 1, controllers = null }) {
+export function buildVoice(audioContext, sound, { baseFrequency, now, destination, outputGain, glideFrom = null, glideTime = 0, reverbSend = null, perVoiceCompressor = true, light = false, velocity = 1, controllers = null, sharedEffects = false }) {
   const {
     attack,
     bitcrushAmount,
@@ -982,7 +1114,8 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
   const filterOut = audioContext.createGain();
   const lowestOctave = enabledOscillators.length > 0 ? Math.min(...enabledOscillators.map((osc) => osc.octave)) : 0;
   const keytrackHz = baseFrequency * 2 ** lowestOctave;
-  const outputLeveler = createOutputLeveler(audioContext, now, destination, outputGain, { compressor: perVoiceCompressor });
+  // With shared effects, leveling happens once on the effects bus instead.
+  const outputLeveler = createOutputLeveler(audioContext, now, destination, outputGain, { compressor: perVoiceCompressor && !sharedEffects });
 
   nodes.push(ampGain, patchGain, ...filterStage1.nodes, ...(filterStage2?.nodes ?? []), filterOut, ...outputLeveler.nodes);
 
@@ -1336,7 +1469,9 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
     postTone.Q.setValueAtTime(toneResonance, now);
   }
 
-  if (effectiveChorusMix > 0.001) {
+  // With `sharedEffects`, chorus, delay and reverb live on one shared bus
+  // (createEffectsBus) instead of in every note.
+  if (!sharedEffects && effectiveChorusMix > 0.001) {
     mixInto((input) => {
       const chorusDelay = audioContext.createDelay(0.05);
       const chorusLfo = audioContext.createOscillator();
@@ -1355,7 +1490,7 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
     }, effectiveChorusMix);
   }
 
-  if (effectiveDelayMix > 0.001) {
+  if (!sharedEffects && effectiveDelayMix > 0.001) {
     mixInto((input) => {
       const delayNode = audioContext.createDelay(4);
       const feedbackGain = gainNode(delayFeedback);
@@ -1368,7 +1503,7 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
     }, effectiveDelayMix);
   }
 
-  if (effectiveReverbMix > 0.001) {
+  if (!sharedEffects && effectiveReverbMix > 0.001) {
     if (reverbSend) {
       // Shared reverb: the dry path stays here at (1 - mix); the wet level is
       // sent out and the reverb's return is mixed in by whoever owns it.
