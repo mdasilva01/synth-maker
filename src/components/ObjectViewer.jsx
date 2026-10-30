@@ -197,13 +197,15 @@ export default function ObjectViewer({ modal, getHit, onStrike, motion = 1 }) {
     resize();
 
     const raycaster = new THREE.Raycaster();
-    const pointer = new THREE.Vector2();
-    // The surface point under the pointer, in surface coordinates, or null.
-    function surfaceAt(event) {
-      if (!state.mesh) return null;
+    function toNdc(event) {
       const rect = renderer.domElement.getBoundingClientRect();
-      pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
-      raycaster.setFromCamera(pointer, camera);
+      return new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+    }
+
+    // The surface point under the pointer, in surface coordinates, or null.
+    function surfaceAt(ndc) {
+      if (!state.mesh) return null;
+      raycaster.setFromCamera(ndc, camera);
       const hit = raycaster.intersectObject(state.mesh)[0];
       if (!hit?.face) return null;
       // Nearest corner of the hit triangle.
@@ -214,21 +216,54 @@ export default function ObjectViewer({ modal, getHit, onStrike, motion = 1 }) {
       return [state.object.uv[corner * 2], state.object.uv[corner * 2 + 1]];
     }
 
-    // Aiming: the marker and colors follow the pointer while it is down;
-    // the strike happens on release.
+    // While dragging: the surface point whose marker position lands nearest
+    // to `ndc` on screen. Unlike a raycast this keeps tracking when the
+    // pointer slips past a thin bar or string, or rides on the raised ball.
+    const projected = new THREE.Vector3();
+    function nearestOnScreen(ndc) {
+      const { base, direction, uv } = state.object;
+      const matrix = state.mesh.matrixWorld;
+      let best = Infinity;
+      let index = 0;
+      for (let i = 0; i < uv.length / 2; i++) {
+        projected
+          .set(base[i * 3] + direction[i * 3] * 0.08, base[i * 3 + 1] + direction[i * 3 + 1] * 0.08, base[i * 3 + 2] + direction[i * 3 + 2] * 0.08)
+          .applyMatrix4(matrix)
+          .project(camera);
+        const distance = (projected.x - ndc.x) ** 2 + (projected.y - ndc.y) ** 2;
+        if (distance < best) {
+          best = distance;
+          index = i;
+        }
+      }
+      return [uv[index * 2], uv[index * 2 + 1]];
+    }
+
+    // Aiming: grab the ball (or press anywhere on the object) and drag; the
+    // marker and colors follow, and the strike happens on release.
     let aim = null;
+    let grabOffset = new THREE.Vector2();
     function handlePointerDown(event) {
-      aim = surfaceAt(event);
-      if (!aim) return;
+      if (!state.mesh) return;
+      const ndc = toNdc(event);
+      raycaster.setFromCamera(ndc, camera);
+      if (raycaster.intersectObject(state.marker).length > 0) {
+        // Grabbed the ball: keep it under the same spot of the pointer.
+        const ball = state.marker.getWorldPosition(new THREE.Vector3()).project(camera);
+        grabOffset = new THREE.Vector2(ndc.x - ball.x, ndc.y - ball.y);
+        aim = [modalRef.current.strikeU, modalRef.current.strikeV];
+      } else {
+        aim = surfaceAt(ndc);
+        grabOffset = new THREE.Vector2();
+        if (!aim) return;
+        applyStrike(state, { ...modalRef.current, strikeU: aim[0], strikeV: aim[1] });
+      }
       renderer.domElement.setPointerCapture(event.pointerId);
       renderer.domElement.classList.add("is-aiming");
-      applyStrike(state, { ...modalRef.current, strikeU: aim[0], strikeV: aim[1] });
     }
     function handlePointerMove(event) {
       if (!aim) return;
-      const next = surfaceAt(event);
-      if (!next) return;
-      aim = next;
+      aim = nearestOnScreen(toNdc(event).sub(grabOffset));
       applyStrike(state, { ...modalRef.current, strikeU: aim[0], strikeV: aim[1] });
     }
     function handlePointerUp() {
