@@ -64,16 +64,27 @@ class FourierWavetable extends AudioWorkletProcessor {
       channel.fill(0);
     } else {
       const { frames, size, limits, data } = table;
-      // The most detailed band limit whose top harmonic stays below Nyquist.
-      // Chosen per sample when the pitch moves within the block (FM, glides),
-      // otherwise once.
-      const levelFor = (hz) => {
+      // Band limit: levels are half an octave apart (limit = 1024 / 2^(l/2)),
+      // so the level that just stays below Nyquist is a = 2 log2(1024 /
+      // allowed harmonics). Blending levels floor(a)+1 and floor(a)+2 by
+      // a's fraction keeps every harmonic below Nyquist and changes
+      // smoothly as the pitch moves; switching levels outright made the
+      // wave jump (clicks) during glides, vibrato and FM. Worked out per
+      // sample when the pitch moves within the block, otherwise once.
+      const lastLevel = limits.length - 1;
+      let l0 = 0;
+      let l1 = 0;
+      let blend = 0;
+      const setLevels = (hz) => {
         const allowed = (0.5 * sampleRate) / Math.max(Math.abs(hz) * Math.max(1, sync), 1);
-        for (let l = 0; l < limits.length; l++) if (limits[l] <= allowed) return l;
-        return limits.length - 1;
+        const a = Math.max(-1, 2 * Math.log2(limits[0] / Math.max(allowed, 1e-6)));
+        const floor = Math.floor(a);
+        l0 = Math.min(lastLevel, Math.max(0, floor + 1));
+        l1 = Math.min(lastLevel, l0 + 1);
+        blend = l0 === l1 || floor + 1 < 0 ? 0 : a - floor;
       };
       const pitchMoves = frequency.length > 1 || detune.length > 1;
-      let levelOffset = levelFor(frequency[0] * Math.pow(2, detune[0] / 1200)) * frames * size;
+      setLevels(frequency[0] * Math.pow(2, detune[0] / 1200));
 
       for (let i = 0; i < channel.length; i++) {
         const time = (blockStart + i) / sampleRate;
@@ -82,7 +93,7 @@ class FourierWavetable extends AudioWorkletProcessor {
           continue;
         }
         const hz = (frequency.length > 1 ? frequency[i] : frequency[0]) * Math.pow(2, (detune.length > 1 ? detune[i] : detune[0]) / 1200);
-        if (pitchMoves) levelOffset = levelFor(hz) * frames * size;
+        if (pitchMoves) setLevels(hz);
 
         // Read at the current phase, then advance (like OscillatorNode,
         // whose first sample is at phase 0).
@@ -90,9 +101,13 @@ class FourierWavetable extends AudioWorkletProcessor {
         const f0 = Math.max(0, Math.min(frames - 2, Math.floor(scan)));
         const between = frames > 1 ? scan - f0 : 0;
         const x = this.phase * size;
-        const a = levelOffset + f0 * size;
-        const sampleA = readFrame(data, a, size, x);
-        channel[i] = frames > 1 ? sampleA + (readFrame(data, a + size, size, x) - sampleA) * between : sampleA;
+        const atLevel = (level) => {
+          const a = (level * frames + f0) * size;
+          const sampleA = readFrame(data, a, size, x);
+          return frames > 1 ? sampleA + (readFrame(data, a + size, size, x) - sampleA) * between : sampleA;
+        };
+        const rich = atLevel(l0);
+        channel[i] = blend > 0 ? rich + (atLevel(l1) - rich) * blend : rich;
 
         const step = hz / sampleRate;
         if (sync > 1) {
