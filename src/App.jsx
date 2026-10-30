@@ -322,6 +322,17 @@ const initialPatchState = {
   },
 };
 
+// Keys typed into these go to the field, not to note or undo shortcuts.
+// Sliders, checkboxes and buttons don't take text, so shortcuts still work
+// after clicking one.
+const nonTextInputTypes = ["range", "checkbox", "radio", "button", "submit", "reset", "color", "file"];
+function isTextEntry(target) {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  if (target.tagName === "INPUT") return !nonTextInputTypes.includes(target.type);
+  return ["TEXTAREA", "SELECT", "OPTION"].includes(target.tagName);
+}
+
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
@@ -542,8 +553,7 @@ function App() {
   useEffect(() => {
     function handleUndoKeys(event) {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
-      const target = event.target;
-      if (target instanceof HTMLElement && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable)) return;
+      if (isTextEntry(event.target)) return;
       const key = event.key.toLowerCase();
       if (key === "z") {
         event.preventDefault();
@@ -629,7 +639,14 @@ function App() {
       app.classList.add("is-randomizing");
     }
 
-    const shouldRollAxis = (axis) => !isLocked(`macro-${axis}`);
+    // With every section frozen, the categories stay too: Type and Space
+    // shape the sound directly (drum pitch drops, panning), so re-rolling
+    // them would still change a fully frozen patch.
+    const sectionFrozen = (key) => isLocked(key) || (key === "group-noise" && isLocked("group-oscillators"));
+    const everythingFrozen =
+      (isLocked("group-oscillators") || oscillators.every((osc) => isLocked(`osc-${osc.id}`))) &&
+      ["group-noise", "group-object", "group-modulators", "group-routing", "group-voice", "group-envelope", "group-filter", ...effectLockKeys].every(sectionFrozen);
+    const shouldRollAxis = (axis) => !everythingFrozen && !isLocked(`macro-${axis}`);
     const mode = shouldRollAxis("quality") ? pick(randomizeModes).id : randomizeMode;
     const type = shouldRollAxis("type") ? pick(synthTypeOptions).id : synthType;
     const character = shouldRollAxis("character") ? pick(characterOptions).id : synthCharacter;
@@ -640,14 +657,14 @@ function App() {
     const register = shouldRollAxis("register") ? pick(registerOptions).id : synthRegister;
     const chance = (p) => Math.random() < p;
 
-    if (!isLocked("macro-quality")) setRandomizeMode(mode);
-    if (!isLocked("macro-type")) setSynthType(type);
-    if (!isLocked("macro-character")) setSynthCharacter(character);
-    if (!isLocked("macro-motion")) setSynthMotion(motion);
-    if (!isLocked("macro-space")) setSynthSpace(space);
-    if (!isLocked("macro-transient")) setSynthTransient(transient);
-    if (!isLocked("macro-density")) setSynthDensity(density);
-    if (!isLocked("macro-register")) setSynthRegister(register);
+    if (shouldRollAxis("quality")) setRandomizeMode(mode);
+    if (shouldRollAxis("type")) setSynthType(type);
+    if (shouldRollAxis("character")) setSynthCharacter(character);
+    if (shouldRollAxis("motion")) setSynthMotion(motion);
+    if (shouldRollAxis("space")) setSynthSpace(space);
+    if (shouldRollAxis("transient")) setSynthTransient(transient);
+    if (shouldRollAxis("density")) setSynthDensity(density);
+    if (shouldRollAxis("register")) setSynthRegister(register);
     const motionProfiles = {
       still: { targets: ["off"], rate: [0.05, 0.4], pitchDepth: [0, 8], filterDepth: [0, 80] },
       subtle: { targets: ["off", "filter", "pitch"], rate: [0.05, 1.4], pitchDepth: [2, 18], filterDepth: [60, 550] },
@@ -1050,9 +1067,6 @@ function App() {
       setFilterSustain(clamp(type === "pluck" || isPercussiveType ? rand(0, 0.25) : rand(0.15, 0.8), 0, 1));
       setFilterRelease(clamp(rand(...typeProfile.release, 2) * transientProfile.release, 0.02, 3));
 
-      const filterDriveChance = ["gritty", "buzzy"].includes(character) || mode === "industrial" ? 0.5 : 0.15;
-      setIfUnlocked(setFilterDrive, chance(filterDriveChance) ? rand(0.1, 0.4 + 0.3 * (wildness - 1), 2) : 0, "group-texture");
-
       const secondFilter = chance(mode === "industrial" ? 0.45 : 0.25);
       setFilter2Enabled(secondFilter);
       if (secondFilter) {
@@ -1063,6 +1077,10 @@ function App() {
         setFilter2Routing(chance(0.75) ? "serial" : "parallel");
       }
     }
+
+    // Pre-filter drive lives in the Drive section, so only Drive's freeze holds it.
+    const filterDriveChance = ["gritty", "buzzy"].includes(character) || mode === "industrial" ? 0.5 : 0.15;
+    setIfUnlocked(setFilterDrive, chance(filterDriveChance) ? rand(0.1, 0.4 + 0.3 * (wildness - 1), 2) : 0, "group-texture");
 
     setIfUnlocked(setAttack, clamp(rand(...typeProfile.attack) * transientProfile.attack, 0.001, 1), "group-envelope");
     setIfUnlocked(setDecay, clamp(rand(...typeProfile.decay) * transientProfile.decay, 0.001, 1), "group-envelope");
@@ -1202,6 +1220,13 @@ function App() {
     const releaseTime = clamp(release, 0.045, 2.5);
     releaseVoiceAt(voice, now, releaseTime);
 
+    // Keep the voice until its echoes have fallen about 45 dB (capped at 15 s),
+    // then fade it out just before disconnecting so the tail doesn't click.
+    const delaySeconds = getDelaySeconds({ delaySync, delayDivision, delayTime, tempo: autoTempo });
+    const delayTail = delayEnabled && delayMix > 0.001 ? (delayFeedback > 0.01 ? Math.min(15, (delaySeconds * Math.log(0.0056)) / Math.log(delayFeedback)) : delaySeconds) : 0;
+    const lifetime = releaseTime + delayTail + (reverbEnabled ? reverbDecay : 0) + 1.3;
+    voice.outputNode.gain.setTargetAtTime(0, now + lifetime - 0.3, 0.05);
+
     setTimeout(() => {
       try {
         voice.sources.forEach((source) => source.disconnect());
@@ -1215,7 +1240,7 @@ function App() {
         // Disconnect is best-effort cleanup for expired voices.
       }
       removeVoice(voice);
-    }, (releaseTime + getDelaySeconds({ delaySync, delayDivision, delayTime, tempo: autoTempo }) + reverbDecay + 1.3) * 1000);
+    }, lifetime * 1000);
   }
 
   useEffect(() => {
@@ -1428,7 +1453,10 @@ function App() {
     if (state.connection) {
       state.connection.disconnect();
       state.connection = null;
+      // Reset what the device was holding: pedal, bend, wheel, pressure.
+      state.sustain = false;
       releaseAllMidiNotes();
+      ["modwheel", "aftertouch", "pitchBend"].forEach((id) => controllersRef.current?.set(id, 0));
       setMidiDevices([]);
       setMidiStatus("off");
       return;
@@ -1495,16 +1523,22 @@ function App() {
   // Only the object sounds: oscillators and noise are left out of this hit,
   // while the filter, envelope and effects still apply.
   function strikeObject(strikeU, strikeV) {
-    const nextModal = isLocked("group-object") ? { ...modal, enabled: true } : { ...modal, enabled: true, strikeU, strikeV };
-    setModal(nextModal);
+    // A frozen object still sounds when struck, but the patch doesn't change.
+    // Otherwise only real changes are saved, so repeat strikes on the same
+    // spot don't leave empty undo steps.
+    const frozen = isLocked("group-object");
+    const struck = frozen ? { ...modal, enabled: true } : { ...modal, enabled: true, strikeU, strikeV };
+    if (!frozen && (!modal.enabled || modal.strikeU !== strikeU || modal.strikeV !== strikeV)) setModal(struck);
     const objectOnly = {
       ...sound,
-      modal: nextModal,
+      modal: struck,
       oscillators: sound.oscillators.map((osc) => ({ ...osc, enabled: false })),
       noiseEnabled: false,
     };
-    const handle = noteOn(keyboardNotes[0].frequency, { sound: objectOnly });
-    if (handle) setTimeout(() => noteOff(handle), 240);
+    // Its own voice in every voice mode, so it never takes over a held
+    // mono or legato note.
+    const voice = triggerNote(keyboardNotes[0].frequency, { soundOverride: objectOnly });
+    if (voice) setTimeout(() => releaseVoice(voice), 240);
   }
 
   function startKeyboardNote(noteIndex) {
@@ -1558,10 +1592,7 @@ function App() {
   }
 
   function isTypingTarget(target) {
-    return (
-      target instanceof HTMLElement &&
-      (["INPUT", "TEXTAREA", "SELECT", "OPTION"].includes(target.tagName) || target.isContentEditable)
-    );
+    return isTextEntry(target);
   }
 
   function getKeyboardDigit(event) {
@@ -1597,6 +1628,7 @@ function App() {
     keyboardHandlersRef.current = {
       keyDown: handleKeyboardKeyDown,
       keyUp: handleKeyboardKeyUp,
+      blur: stopAllKeyboardNotes,
     };
   });
 
@@ -1729,7 +1761,17 @@ function App() {
     };
     // Keyboard note cleanup is intentionally tied only to keyboard note layout changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [keyboardRoot, keyboardOctave]);
+  }, [keyboardRoot, keyboardOctave, keyboardScale]);
+
+  // Leaving the window (Cmd+Tab, another tab) loses key-up events, so held
+  // number-key notes are released.
+  useEffect(() => {
+    function handleWindowBlur() {
+      keyboardHandlersRef.current.blur?.();
+    }
+    window.addEventListener("blur", handleWindowBlur);
+    return () => window.removeEventListener("blur", handleWindowBlur);
+  }, []);
 
   function renderSampleOffline(baseFrequency, durationSeconds = 2.5, { measure = false } = {}) {
     return renderSound(sound, { baseFrequency, durationSeconds, measure, master: { ottEnabled, ottDepth } });
@@ -2558,7 +2600,13 @@ function App() {
             className={isLocked("group-modulators") ? "frozen" : ""}
             actions={<GroupLockButton locked={isLocked("group-modulators")} label="Modulators" onToggle={() => toggleLock("group-modulators")} />}
           >
-            <ModulatorsPanel modulation={modulation} onChange={setModulation} getPlayhead={getModulatorPlayhead} disabled={isLocked("group-modulators")} />
+            <ModulatorsPanel
+              modulation={modulation}
+              onChange={setModulation}
+              getPlayhead={getModulatorPlayhead}
+              disabled={isLocked("group-modulators")}
+              routingDisabled={isLocked("group-routing")}
+            />
           </Section>
         </div>
 

@@ -102,7 +102,9 @@ function buildPeriodicWave(audioContext, type, phaseDegrees, drawnShape) {
 // Starting every voice's loops from this shared phase keeps a chord's notes
 // wobbling together instead of drifting against each other.
 export function getSyncedPhase(now, rate) {
-  return (now * rate) % 1;
+  // Always 0..1: offline renders start before the live tempo clock's epoch,
+  // and a negative offset would make AudioBufferSourceNode.start() throw.
+  return (((now * rate) % 1) + 1) % 1;
 }
 
 export function createSyncedSineWave(audioContext, phase) {
@@ -823,11 +825,19 @@ function buildModulation(audioContext, { modulators, routes }, { now, tempo, tem
 
     let params = targets[target] || [];
     let perUnit = { pitch: 100, filter: 1200, filter2: 1200, filterHz: 1, pan: 0.01, morph: 0.01 }[target];
-    if (target === "filterHz" && params.length === 0) {
-      // Formant and comb filters have no cutoff in Hz; move them by the
-      // equivalent cents at the cutoff setting instead.
-      params = targets.filter;
-      perUnit = clamp(1200 * Math.log2(1 + Math.abs(amount) / Math.max(filterCutoff, 100)), 0, 2400) / Math.abs(amount);
+    if (params.length === 0 && (target === "filter" || target === "filterHz")) {
+      // Formant and comb filters have no cutoff in Hz. Filter 1 (Hz) moves
+      // them by the equivalent cents at the cutoff setting.
+      const centsPerUnit = target === "filter" ? 1200 : clamp(1200 * Math.log2(1 + Math.abs(amount) / Math.max(filterCutoff, 100)), 0, 2400) / Math.abs(amount);
+      if (targets.filter.length > 0) {
+        params = targets.filter;
+        perUnit = centsPerUnit;
+      } else if (targets.comb) {
+        // A comb is tuned by its delay: higher means shorter. Linear around
+        // the current delay, so large moves are approximate.
+        params = [targets.comb.param];
+        perUnit = ((-targets.comb.delay * Math.LN2) / 1200) * centsPerUnit;
+      }
     }
     if (params.length === 0) return;
     const depth = audioContext.createGain();
@@ -855,6 +865,16 @@ export function getDelaySeconds({ delaySync, delayDivision, delayTime, tempo }) 
 }
 
 const maxOscillatorSources = 40;
+
+// Maps morph / 2 (-1..1) to the morph clamped to 0..1.
+let morphClampCurve = null;
+function getMorphClampCurve() {
+  if (!morphClampCurve) {
+    morphClampCurve = new Float32Array(1025);
+    for (let i = 0; i < morphClampCurve.length; i++) morphClampCurve[i] = clamp(((i / 1024) * 2 - 1) * 2, 0, 1);
+  }
+  return morphClampCurve;
+}
 
 // Builds one voice's full audio graph. Shared by live notes, sample export
 // and loudness calibration so they always sound identical. `glideFrom`
@@ -1047,20 +1067,28 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
     nodes.push(oscGain);
 
     // Morph crossfade: A gets (1 - m), B gets m, where m = base morph plus any morph shaper.
-    let morphBus = null;
     let morphInverter = null;
+    let morphClamp = null;
     if (useMorph) {
       const morphSource = audioContext.createConstantSource();
       morphSource.offset.setValueAtTime(oscSpec.morph || 0, now);
-      morphBus = audioContext.createGain();
+      const morphBus = audioContext.createGain();
       morphInverter = audioContext.createGain();
       morphInverter.gain.setValueAtTime(-1, now);
+      // Morph plus its modulation is clamped to 0..1 before it drives the
+      // crossfade, so routes can't push a layer's gain negative.
+      const morphHalf = audioContext.createGain();
+      morphHalf.gain.setValueAtTime(0.5, now);
+      morphClamp = audioContext.createWaveShaper();
+      morphClamp.curve = getMorphClampCurve();
       morphSource.connect(morphBus);
-      morphBus.connect(morphInverter);
+      morphBus.connect(morphHalf);
+      morphHalf.connect(morphClamp);
+      morphClamp.connect(morphInverter);
       morphSource.start(now);
       sources.push(morphSource);
       morphBuses.push(morphBus);
-      nodes.push(morphBus, morphInverter);
+      nodes.push(morphBus, morphHalf, morphClamp, morphInverter);
     }
 
     for (let copy = 0; copy < copies; copy++) {
@@ -1081,7 +1109,7 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
         if (useMorph) {
           const crossfade = audioContext.createGain();
           crossfade.gain.setValueAtTime(isMorphTarget ? 0 : 1, now);
-          (isMorphTarget ? morphBus : morphInverter).connect(crossfade.gain);
+          (isMorphTarget ? morphClamp : morphInverter).connect(crossfade.gain);
           source.node.connect(crossfade);
           output = crossfade;
           nodes.push(crossfade);
@@ -1186,6 +1214,7 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
       pitch: detuneTargets,
       filter: filterStage1.detuneParams,
       filterHz: filterStage1.frequencyParams,
+      comb: filterStage1.combDelay ? { param: filterStage1.combDelay.delayTime, delay: 1 / getCombFrequency(filterCutoff, baseFrequency) } : null,
       filter2: filterStage2?.detuneParams ?? [],
       pan: [voicePanner.pan],
       morph: morphBuses,

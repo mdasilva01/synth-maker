@@ -15,6 +15,7 @@ import {
   lfoWaves,
   maxEnvelopes,
   maxLfos,
+  maxRoutes,
   modTargets,
   nextModulatorId,
   sampleLfo,
@@ -40,7 +41,9 @@ function previewValues(modulator) {
 
 // The list of LFOs and envelopes. Each card edits its modulator and shows
 // where it is routed; "Route to" adds a route, which the Routing panel owns.
-export function ModulatorsPanel({ modulation, onChange, getPlayhead, disabled = false }) {
+// `routingDisabled` (Routing frozen) blocks anything here that would add or
+// remove routes.
+export function ModulatorsPanel({ modulation, onChange, getPlayhead, disabled = false, routingDisabled = false }) {
   const { modulators, routes } = modulation;
   const [openIds, setOpenIds] = useState(() => new Set(modulators.slice(0, 1).map((item) => item.id)));
   const lfoCount = modulators.filter((item) => item.kind === "lfo").length;
@@ -71,7 +74,7 @@ export function ModulatorsPanel({ modulation, onChange, getPlayhead, disabled = 
   }
 
   function addRoute(id, target) {
-    if (!target) return;
+    if (!target || routingDisabled || routes.length >= maxRoutes) return;
     onChange({ modulators, routes: [...routes, { source: id, target, amount: defaultRouteAmounts[target] ?? 0 }] });
   }
 
@@ -96,7 +99,14 @@ export function ModulatorsPanel({ modulation, onChange, getPlayhead, disabled = 
             onToggle={() => toggleOpen(modulator.id)}
             className={ownRoutes.length ? "" : "disabled"}
             actions={
-              <button type="button" className="mod-slot-remove" onClick={() => remove(modulator.id)} disabled={disabled} title={`Remove ${label}`} aria-label={`Remove ${label}`}>
+              <button
+                type="button"
+                className="mod-slot-remove"
+                onClick={() => remove(modulator.id)}
+                disabled={disabled || (routingDisabled && ownRoutes.length > 0)}
+                title={routingDisabled && ownRoutes.length > 0 ? `Routing is frozen, and removing ${label} would remove its routes` : `Remove ${label}`}
+                aria-label={`Remove ${label}`}
+              >
                 <X size={12} />
               </button>
             }
@@ -190,7 +200,13 @@ export function ModulatorsPanel({ modulation, onChange, getPlayhead, disabled = 
                   </button>
                 ))}
               </div>
-              <select value="" disabled={disabled} onChange={(e) => addRoute(modulator.id, e.target.value)} aria-label={`Route ${label} to`}>
+              <select
+                value=""
+                disabled={disabled || routingDisabled || routes.length >= maxRoutes}
+                onChange={(e) => addRoute(modulator.id, e.target.value)}
+                aria-label={`Route ${label} to`}
+                title={routingDisabled ? "Routing is frozen" : routes.length >= maxRoutes ? `All ${maxRoutes} routes are in use` : undefined}
+              >
                 <option value="">Route to…</option>
                 {modTargets.map((target) => (
                   <option key={target.id} value={target.id}>

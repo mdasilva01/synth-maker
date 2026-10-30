@@ -7,6 +7,7 @@ import {
   getCalibrationCorrectionDb,
   loadBitcrusherModule,
   measureGatedRmsDb,
+  releaseVoiceAt,
   voiceOutputGain,
 } from "./engine.js";
 import { normalizeAudioBuffer } from "./wav.js";
@@ -35,10 +36,9 @@ export async function renderSound(sound, { baseFrequency, durationSeconds = 2.5,
     light,
   });
 
-  // Exports release after 0.7 s.
-  const releaseStart = measure ? durationSeconds : 0.7;
-  voice.ampGain.gain.setValueAtTime(sound.sustain, releaseStart);
-  voice.ampGain.gain.linearRampToValueAtTime(0, releaseStart + sound.release);
+  // Exports release after 0.7 s exactly as a live note does (amp, filter
+  // and modulation envelopes together). Measurements hold the note.
+  if (!measure) releaseVoiceAt(voice, 0.7, clamp(sound.release, 0.045, 2.5));
 
   [...voice.sources, ...voice.lfos].forEach((source) => {
     try {
