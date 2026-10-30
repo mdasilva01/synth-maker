@@ -268,6 +268,19 @@ button {
   cursor: wait;
 }
 
+.history-buttons {
+  display: flex;
+  gap: 4px;
+}
+
+.topbar .patch-button.icon-only {
+  padding: 6px 8px;
+}
+
+.patch-button:disabled {
+  opacity: 0.35;
+}
+
 .visual-panel {
   padding: 10px;
 }

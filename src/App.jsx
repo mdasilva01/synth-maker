@@ -19,8 +19,11 @@ import {
   Square,
   Music,
   RotateCcw,
+  Undo2,
+  Redo2,
 } from "lucide-react";
 import "./App.css";
+import { usePatchHistory } from "./state/usePatchHistory.js";
 import { NumberControl, SliderControl } from "./components/Controls.jsx";
 import { Section } from "./components/Section.jsx";
 import { audioBufferToWav } from "./audio/wav.js";
@@ -231,6 +234,71 @@ const initialOscillators = [
   { id: 8, enabled: false, type: "square", octave: 1, detune: 22, gain: 0.04, phase: 135, ...oscillatorDefaults },
 ];
 
+// Everything the patch store tracks (and undo/redo restores). UI state such as
+// open sections, locks and keyboard settings stays outside it.
+const initialPatchState = {
+  oscillators: initialOscillators,
+  shapers: createDefaultShapers(),
+  attack: 0.015,
+  decay: 0.16,
+  sustain: 0.62,
+  release: 0.42,
+  filterType: "lowpass",
+  filterCutoff: 3400,
+  filterResonance: 2.2,
+  filterEnvelopeAmount: 2800,
+  filterAttack: 0.005,
+  filterDecay: 0.25,
+  filterSustain: 0.4,
+  filterRelease: 0.3,
+  filterDrive: 0,
+  filterVowel: 0,
+  filter2Enabled: false,
+  filter2Type: "highpass",
+  filter2Cutoff: 180,
+  filter2Resonance: 0.7,
+  filter2Routing: "serial",
+  voiceMode: "poly",
+  glideTime: 0.08,
+  ottEnabled: false,
+  ottDepth: 0.5,
+  lfoTarget: "filter",
+  lfoRate: 0.85,
+  lfoDepth: 350,
+  noiseLevel: 0.025,
+  drive: 0.08,
+  chorusMix: 0.18,
+  chorusRate: 0.65,
+  chorusDepthMs: 4,
+  delayTime: 0.22,
+  delayFeedback: 0.18,
+  delayMix: 0.14,
+  distortionType: "softClip",
+  bitcrushBits: 12,
+  bitcrushAmount: 0,
+  ringModRate: 48,
+  ringModMix: 0,
+  toneCutoff: 7200,
+  toneResonance: 0.8,
+  reverbDecay: 1.6,
+  reverbMix: 0.08,
+  noiseEnabled: true,
+  chorusEnabled: true,
+  delayEnabled: true,
+  bitcrushEnabled: false,
+  ringModEnabled: false,
+  reverbEnabled: true,
+  randomizeMode: "balanced",
+  synthType: "lead",
+  synthCharacter: "neutral",
+  synthMotion: "subtle",
+  synthSpace: "room",
+  synthTransient: "punch",
+  synthDensity: "layered",
+  synthRegister: "mid",
+  patchName: "Synthpop Lead",
+};
+
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
@@ -324,76 +392,40 @@ function GroupLockButton({ locked, label, onToggle }) {
 }
 
 function App() {
-  const [oscillators, setOscillators] = useState(initialOscillators);
+  const { patch, setters, checkpoint, undo, redo, canUndo, canRedo } = usePatchHistory(initialPatchState);
+  const {
+    oscillators, shapers, attack, decay, sustain, release, filterType, filterCutoff, filterResonance,
+    filterEnvelopeAmount, filterAttack, filterDecay, filterSustain, filterRelease, filterDrive, filterVowel,
+    filter2Enabled, filter2Type, filter2Cutoff, filter2Resonance, filter2Routing, voiceMode, glideTime,
+    ottEnabled, ottDepth, lfoTarget, lfoRate, lfoDepth, noiseLevel, drive, chorusMix, chorusRate,
+    chorusDepthMs, delayTime, delayFeedback, delayMix, distortionType, bitcrushBits, bitcrushAmount,
+    ringModRate, ringModMix, toneCutoff, toneResonance, reverbDecay, reverbMix, noiseEnabled, chorusEnabled,
+    delayEnabled, bitcrushEnabled, ringModEnabled, reverbEnabled, randomizeMode, synthType, synthCharacter,
+    synthMotion, synthSpace, synthTransient, synthDensity, synthRegister, patchName,
+  } = patch;
+  const {
+    setOscillators, setShapers, setAttack, setDecay, setSustain, setRelease, setFilterType, setFilterCutoff,
+    setFilterResonance, setFilterEnvelopeAmount, setFilterAttack, setFilterDecay, setFilterSustain,
+    setFilterRelease, setFilterDrive, setFilterVowel, setFilter2Enabled, setFilter2Type, setFilter2Cutoff,
+    setFilter2Resonance, setFilter2Routing, setVoiceMode, setGlideTime, setOttEnabled, setOttDepth,
+    setLfoTarget, setLfoRate, setLfoDepth, setNoiseLevel, setDrive, setChorusMix, setChorusRate,
+    setChorusDepthMs, setDelayTime, setDelayFeedback, setDelayMix, setDistortionType, setBitcrushBits,
+    setBitcrushAmount, setRingModRate, setRingModMix, setToneCutoff, setToneResonance, setReverbDecay,
+    setReverbMix, setNoiseEnabled, setChorusEnabled, setDelayEnabled, setBitcrushEnabled, setRingModEnabled,
+    setReverbEnabled, setRandomizeMode, setSynthType, setSynthCharacter, setSynthMotion, setSynthSpace,
+    setSynthTransient, setSynthDensity, setSynthRegister, setPatchName,
+  } = setters;
   const [openSections, setOpenSections] = useState(["oscillators", "shapers", "effects"]);
-  const [shapers, setShapers] = useState(createDefaultShapers);
   const shapersRef = useRef(shapers);
   const noteStartRef = useRef(0);
 
-  const [attack, setAttack] = useState(0.015);
-  const [decay, setDecay] = useState(0.16);
-  const [sustain, setSustain] = useState(0.62);
-  const [release, setRelease] = useState(0.42);
 
-  const [filterType, setFilterType] = useState("lowpass");
-  const [filterCutoff, setFilterCutoff] = useState(3400);
-  const [filterResonance, setFilterResonance] = useState(2.2);
-  const [filterEnvelopeAmount, setFilterEnvelopeAmount] = useState(2800);
-  const [filterAttack, setFilterAttack] = useState(0.005);
-  const [filterDecay, setFilterDecay] = useState(0.25);
-  const [filterSustain, setFilterSustain] = useState(0.4);
-  const [filterRelease, setFilterRelease] = useState(0.3);
-  const [filterDrive, setFilterDrive] = useState(0);
-  const [filterVowel, setFilterVowel] = useState(0);
-  const [filter2Enabled, setFilter2Enabled] = useState(false);
-  const [filter2Type, setFilter2Type] = useState("highpass");
-  const [filter2Cutoff, setFilter2Cutoff] = useState(180);
-  const [filter2Resonance, setFilter2Resonance] = useState(0.7);
-  const [filter2Routing, setFilter2Routing] = useState("serial");
-  const [voiceMode, setVoiceMode] = useState("poly");
-  const [glideTime, setGlideTime] = useState(0.08);
-  const [ottEnabled, setOttEnabled] = useState(false);
-  const [ottDepth, setOttDepth] = useState(0.5);
   const [tempoEpoch, setTempoEpoch] = useState(0);
 
-  const [lfoTarget, setLfoTarget] = useState("filter");
-  const [lfoRate, setLfoRate] = useState(0.85);
-  const [lfoDepth, setLfoDepth] = useState(350);
 
-  const [noiseLevel, setNoiseLevel] = useState(0.025);
-  const [drive, setDrive] = useState(0.08);
-  const [chorusMix, setChorusMix] = useState(0.18);
-  const [chorusRate, setChorusRate] = useState(0.65);
-  const [chorusDepthMs, setChorusDepthMs] = useState(4);
-  const [delayTime, setDelayTime] = useState(0.22);
-  const [delayFeedback, setDelayFeedback] = useState(0.18);
-  const [delayMix, setDelayMix] = useState(0.14);
 
-  const [distortionType, setDistortionType] = useState("softClip");
-  const [bitcrushBits, setBitcrushBits] = useState(12);
-  const [bitcrushAmount, setBitcrushAmount] = useState(0);
-  const [ringModRate, setRingModRate] = useState(48);
-  const [ringModMix, setRingModMix] = useState(0);
-  const [toneCutoff, setToneCutoff] = useState(7200);
-  const [toneResonance, setToneResonance] = useState(0.8);
-  const [reverbDecay, setReverbDecay] = useState(1.6);
-  const [reverbMix, setReverbMix] = useState(0.08);
 
-  const [noiseEnabled, setNoiseEnabled] = useState(true);
-  const [chorusEnabled, setChorusEnabled] = useState(true);
-  const [delayEnabled, setDelayEnabled] = useState(true);
-  const [bitcrushEnabled, setBitcrushEnabled] = useState(false);
-  const [ringModEnabled, setRingModEnabled] = useState(false);
-  const [reverbEnabled, setReverbEnabled] = useState(true);
 
-  const [randomizeMode, setRandomizeMode] = useState("balanced");
-  const [synthType, setSynthType] = useState("lead");
-  const [synthCharacter, setSynthCharacter] = useState("neutral");
-  const [synthMotion, setSynthMotion] = useState("subtle");
-  const [synthSpace, setSynthSpace] = useState("room");
-  const [synthTransient, setSynthTransient] = useState("punch");
-  const [synthDensity, setSynthDensity] = useState("layered");
-  const [synthRegister, setSynthRegister] = useState("mid");
 
   const [keyboardRoot, setKeyboardRoot] = useState("C");
   const [keyboardOctave, setKeyboardOctave] = useState(3);
@@ -407,7 +439,6 @@ function App() {
   const [activeKeyboardNotes, setActiveKeyboardNotes] = useState({});
   const [locks, setLocks] = useState({});
 
-  const [patchName, setPatchName] = useState("Synthpop Lead");
   const [isExporting, setIsExporting] = useState(false);
   const [selectedPresetId, setSelectedPresetId] = useState("");
 
@@ -454,6 +485,47 @@ function App() {
   );
 
   const keyboardNotes = useMemo(() => getScaleKeyboard(keyboardRoot, keyboardOctave, keyboardScale), [keyboardRoot, keyboardOctave, keyboardScale]);
+
+  // Undo/redo move through whole patch states; the preset menu no longer
+  // describes the result, so it resets to None.
+  function undoPatch() {
+    if (!canUndo) return;
+    undo();
+    setSelectedPresetId("");
+  }
+
+  function redoPatch() {
+    if (!canRedo) return;
+    redo();
+    setSelectedPresetId("");
+  }
+
+  const undoShortcutRef = useRef(null);
+  useEffect(() => {
+    undoShortcutRef.current = { undoPatch, redoPatch };
+  });
+
+  // Cmd/Ctrl+Z undoes, Shift+Cmd/Ctrl+Z or Ctrl+Y redoes. Text fields keep
+  // their own undo.
+  useEffect(() => {
+    function handleUndoKeys(event) {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable)) return;
+      const key = event.key.toLowerCase();
+      if (key === "z") {
+        event.preventDefault();
+        if (event.shiftKey) undoShortcutRef.current?.redoPatch();
+        else undoShortcutRef.current?.undoPatch();
+      } else if (key === "y" && event.ctrlKey) {
+        event.preventDefault();
+        undoShortcutRef.current?.redoPatch();
+      }
+    }
+
+    window.addEventListener("keydown", handleUndoKeys);
+    return () => window.removeEventListener("keydown", handleUndoKeys);
+  }, []);
 
   function isLocked(key) {
     return Boolean(locks[key]);
@@ -519,6 +591,7 @@ function App() {
   }
 
   function randomizeParameters() {
+    checkpoint();
     setSelectedPresetId("");
     const app = appRef.current;
     if (app) {
@@ -1585,6 +1658,7 @@ function App() {
 
   function applyImportedPatch(patch) {
     if (!patch || typeof patch !== "object") return;
+    checkpoint();
 
     const randomizer = patch.randomizer || {};
     const envelope = patch.envelope || {};
@@ -1934,6 +2008,15 @@ function App() {
             <RotateCcw size={14} />
             Reset
           </button>
+
+          <div className="history-buttons">
+            <button type="button" className="patch-button icon-only" onClick={undoPatch} disabled={!canUndo} title="Undo (⌘Z)" aria-label="Undo">
+              <Undo2 size={14} />
+            </button>
+            <button type="button" className="patch-button icon-only" onClick={redoPatch} disabled={!canRedo} title="Redo (⇧⌘Z)" aria-label="Redo">
+              <Redo2 size={14} />
+            </button>
+          </div>
 
           {builtInPresets.length > 0 && (
             <label className="preset-label">
