@@ -2,6 +2,7 @@
 // object, plus the shared output stage, worklets, and loudness helpers.
 import { createDriveCurve } from "../lib/dsp.js";
 import { createDefaultWave, getShaperTiming, mapShaperValues, sampleShape, shapeToHarmonics } from "../lib/shapes.js";
+import { isWorkletReady, loadWorklets } from "./worklets.js";
 
 export const noiseRequiredTypes = ["hat", "cymbal", "clap"];
 const drumPitchDrop = {
@@ -149,134 +150,9 @@ export function getDistortionLabel(type) {
   return labels[type] || type;
 }
 
-const bitcrusherProcessorSource = `
-class FourierBitcrusher extends AudioWorkletProcessor {
-  constructor(options) {
-    super();
-    const { bits, holdRate } = options.processorOptions;
-    this.step = Math.pow(0.5, bits);
-    this.holdRate = holdRate;
-    this.phase = 0;
-    this.held = [];
-    this.hasHadInput = false;
-  }
-
-  process(inputs, outputs) {
-    const input = inputs[0];
-    const output = outputs[0];
-    // Upstream nodes can be inactive for the first render quantum. Returning
-    // false then would let the browser stop calling process() and silence the
-    // whole voice, so only go inactive once the voice's input has come and gone.
-    if (!input || input.length === 0) return !this.hasHadInput;
-    this.hasHadInput = true;
-
-    for (let i = 0; i < output[0].length; i++) {
-      this.phase += this.holdRate;
-      const sampleNow = this.phase >= 1;
-      if (sampleNow) this.phase -= 1;
-
-      for (let channel = 0; channel < output.length; channel++) {
-        const source = input[channel] || input[0];
-        if (sampleNow) this.held[channel] = this.step * Math.floor(source[i] / this.step + 0.5);
-        output[channel][i] = this.held[channel] || 0;
-      }
-    }
-
-    return true;
-  }
-}
-
-registerProcessor("fourier-bitcrusher", FourierBitcrusher);
-
-// Hard-sync oscillator: a hidden master cycle at "frequency" resets a slave
-// running "ratio" times faster, which gives the classic tearing sync timbre.
-// Params mirror OscillatorNode so glide, vibrato and pitch shapers apply.
-class FourierSyncOscillator extends AudioWorkletProcessor {
-  static get parameterDescriptors() {
-    return [
-      { name: "frequency", defaultValue: 220, minValue: 0, maxValue: 20000, automationRate: "a-rate" },
-      { name: "detune", defaultValue: 0, minValue: -9600, maxValue: 9600, automationRate: "a-rate" },
-      { name: "ratio", defaultValue: 2, minValue: 1, maxValue: 16, automationRate: "a-rate" },
-    ];
-  }
-
-  // Silent before its start time and after its stop time, like a scheduled
-  // OscillatorNode (notes are built ahead of when they play).
-  constructor(options) {
-    super();
-    this.wave = options.processorOptions.wave || "saw";
-    this.startTime = options.processorOptions.startTime || 0;
-    this.stopTime = Infinity;
-    this.master = 0;
-    this.slave = 0;
-    this.port.onmessage = (event) => {
-      if (typeof event.data?.stop === "number") this.stopTime = event.data.stop;
-    };
-  }
-
-  process(inputs, outputs, parameters) {
-    const output = outputs[0];
-    const frequency = parameters.frequency;
-    const detune = parameters.detune;
-    const ratio = parameters.ratio;
-
-    for (let i = 0; i < output[0].length; i++) {
-      const time = currentTime + i / sampleRate;
-      if (time < this.startTime || time >= this.stopTime) {
-        for (let channel = 0; channel < output.length; channel++) output[channel][i] = 0;
-        continue;
-      }
-      const hz = (frequency.length > 1 ? frequency[i] : frequency[0]) * Math.pow(2, (detune.length > 1 ? detune[i] : detune[0]) / 1200);
-      const r = ratio.length > 1 ? ratio[i] : ratio[0];
-      const step = hz / sampleRate;
-      this.master += step;
-      this.slave += step * r;
-      if (this.master >= 1) {
-        this.master -= 1;
-        this.slave = this.master * r;
-      }
-      this.slave -= Math.floor(this.slave);
-
-      const p = this.slave;
-      let y;
-      if (this.wave === "square") y = p < 0.5 ? 1 : -1;
-      else if (this.wave === "sine") y = Math.sin(2 * Math.PI * p);
-      else if (this.wave === "triangle") y = p < 0.5 ? 4 * p - 1 : 3 - 4 * p;
-      else y = 2 * p - 1;
-
-      for (let channel = 0; channel < output.length; channel++) output[channel][i] = y * 0.8;
-    }
-
-    return currentTime < this.stopTime;
-  }
-}
-
-registerProcessor("fourier-sync-osc", FourierSyncOscillator);
-`;
-const bitcrusherModuleUrl = URL.createObjectURL(
-  new Blob([bitcrusherProcessorSource], { type: "application/javascript" })
-);
-const bitcrusherModuleState = new WeakMap();
-
-export function isWorkletReady(audioContext) {
-  return Boolean(bitcrusherModuleState.get(audioContext)?.ready);
-}
-
-export function loadBitcrusherModule(audioContext) {
-  let state = bitcrusherModuleState.get(audioContext);
-
-  if (!state) {
-    state = { ready: false, promise: null };
-    state.promise = audioContext.audioWorklet
-      .addModule(bitcrusherModuleUrl)
-      .then(() => {
-        state.ready = true;
-      });
-    bitcrusherModuleState.set(audioContext, state);
-  }
-
-  return state.promise;
-}
+// Every processor loads from the bundled worklet module (src/audio/worklets).
+// `loadBitcrusherModule` is the older name, kept for existing callers.
+export { isWorkletReady, loadWorklets, loadWorklets as loadBitcrusherModule };
 
 export const keytrackReferenceHz = 261.63;
 
@@ -304,7 +180,7 @@ export function createBitcrusher(audioContext, bits = 12, reduction = 1, referen
 
   // Until the worklet module has loaded (only the first notes after the audio
   // context starts), crushing is bypassed rather than blocking the note.
-  if (safeReduction <= 0.001 || !bitcrusherModuleState.get(audioContext)?.ready) {
+  if (safeReduction <= 0.001 || !isWorkletReady(audioContext)) {
     return audioContext.createGain();
   }
 

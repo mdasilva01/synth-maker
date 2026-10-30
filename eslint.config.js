@@ -18,4 +18,8 @@ export default defineConfig([
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
   },
+  {
+    files: ['src/audio/worklets/**/*.js'],
+    languageOptions: { globals: globals.audioWorklet },
+  },
 ])
