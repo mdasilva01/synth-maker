@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import JSZip from "jszip";
 import {
   Waves,
@@ -277,6 +277,12 @@ const initialPatchState = {
   decay: 0.16,
   sustain: 0.62,
   release: 0.42,
+  // Master switches for the six categories (the Object's is modal.enabled).
+  oscillatorsEnabled: true,
+  voiceEnabled: true,
+  filterSectionEnabled: true,
+  modulationEnabled: true,
+  effectsEnabled: true,
   filterEnabled: true,
   filterType: "lowpass",
   filterCutoff: 3400,
@@ -442,7 +448,8 @@ function GroupLockButton({ locked, label, onToggle }) {
 function App() {
   const { patch, setters, setPatch, checkpoint, undo, redo, canUndo, canRedo } = usePatchHistory(initialPatchState);
   const {
-    oscillators, attack, decay, sustain, release, filterEnabled, driveEnabled, filterType, filterCutoff, filterResonance, filterDrive, filterVowel,
+    oscillators, attack, decay, sustain, release, filterEnabled, driveEnabled, filterType, oscillatorsEnabled,
+    voiceEnabled, filterSectionEnabled, modulationEnabled, effectsEnabled, filterCutoff, filterResonance, filterDrive, filterVowel,
     filter2Enabled, filter2Type, filter2Cutoff, filter2Resonance, filter2Routing, voiceMode, glideTime,
     ottEnabled, ottDepth, noiseLevel, noiseFilterType, noiseColor, noiseResonance, noiseSnap, drive,
     chorusMix, chorusRate, chorusDepthMs, delayTime, delayFeedback, delayMix, distortionType,
@@ -451,7 +458,8 @@ function App() {
     synthMotion, synthSpace, patchName, modal, modulation, delaySync, delayDivision, chorusSync, chorusDivision,
   } = patch;
   const {
-    setOscillators, setAttack, setDecay, setSustain, setRelease, setFilterEnabled, setDriveEnabled, setFilterType, setFilterCutoff,
+    setOscillators, setAttack, setDecay, setSustain, setRelease, setFilterEnabled, setDriveEnabled, setFilterType,
+    setOscillatorsEnabled, setVoiceEnabled, setFilterSectionEnabled, setModulationEnabled, setEffectsEnabled, setFilterCutoff,
     setFilterResonance, setFilterDrive, setFilterVowel, setFilter2Enabled, setFilter2Type, setFilter2Cutoff,
     setFilter2Resonance, setFilter2Routing, setVoiceMode, setGlideTime, setOttEnabled, setOttDepth,
     setNoiseLevel, setNoiseFilterType, setNoiseColor, setNoiseResonance, setNoiseSnap, setDrive,
@@ -489,9 +497,6 @@ function App() {
   const [midiStatus, setMidiStatus] = useState(() => (isMidiSupported() ? "off" : "unsupported"));
   const [midiDevices, setMidiDevices] = useState([]);
   const [locks, setLocks] = useState({});
-  // Bypasses every effect at once without changing their settings (a
-  // listening switch, not saved with the patch).
-  const [fxBypass, setFxBypass] = useState(false);
   // How far the 3D object visibly moves (display only; not saved).
   const [objectMotion, setObjectMotion] = useState(1);
 
@@ -1481,9 +1486,6 @@ function App() {
     }
   }
 
-  // Gain reduction of the master limiter in dB, for the output meter.
-  const getLimiting = useCallback(() => masterBusRef.current?.limiter.reduction ?? 0, []);
-
   function getAudioContext() {
     if (!audioContextRef.current) {
       const AudioContext = window.AudioContext || window.webkitAudioContext;
@@ -1528,7 +1530,7 @@ function App() {
     rebalanceHeldVoices();
 
     const now = audioContext.currentTime;
-    const releaseTime = clamp(release, 0.045, 2.5);
+    const releaseTime = voiceEnabled ? clamp(release, 0.045, 2.5) : 0.045;
     releaseVoiceAt(voice, now, releaseTime);
 
     // Echo and reverb tails ring on in the shared effects bus, so the voice
@@ -1552,8 +1554,8 @@ function App() {
   }
 
   useEffect(() => {
-    masterBusRef.current?.setOtt(ottEnabled && !fxBypass, ottDepth);
-  }, [ottEnabled, ottDepth, fxBypass]);
+    masterBusRef.current?.setOtt(ottEnabled && effectsEnabled, ottDepth);
+  }, [ottEnabled, ottDepth, effectsEnabled]);
 
   useEffect(() => {
     const mono = monoRef.current;
@@ -1566,54 +1568,58 @@ function App() {
   // Every setting the voice engine reads, gathered for buildVoice.
   const sound = {
     version: soundVersion,
-    oscillators,
-    attack,
-    decay,
-    sustain,
-    release,
-    filterEnabled,
+    // A switched-off category is applied here, so its settings stay as they
+    // were: Oscillators off silences oscillators and noise, Voice off is an
+    // instant gate, Filter off bypasses both filters, Modulation off drops
+    // every route.
+    oscillators: oscillatorsEnabled ? oscillators : oscillators.map((osc) => ({ ...osc, enabled: false })),
+    attack: voiceEnabled ? attack : 0.003,
+    decay: voiceEnabled ? decay : 0.001,
+    sustain: voiceEnabled ? sustain : 1,
+    release: voiceEnabled ? release : 0.02,
+    filterEnabled: filterEnabled && filterSectionEnabled,
     filterType,
     filterCutoff,
     filterResonance,
     filterDrive,
     filterVowel,
-    filter2Enabled,
+    filter2Enabled: filter2Enabled && filterSectionEnabled,
     filter2Type,
     filter2Cutoff,
     filter2Resonance,
     filter2Routing,
     modal,
-    modulation,
-    noiseEnabled,
+    modulation: modulationEnabled ? modulation : { modulators: modulation.modulators, routes: [] },
+    noiseEnabled: noiseEnabled && oscillatorsEnabled,
     noiseLevel,
     noiseFilterType,
     noiseColor,
     noiseResonance,
     noiseSnap,
-    driveEnabled: driveEnabled && !fxBypass,
+    driveEnabled: driveEnabled && effectsEnabled,
     drive,
     distortionType,
     toneCutoff,
     toneResonance,
-    bitcrushEnabled: bitcrushEnabled && !fxBypass,
+    bitcrushEnabled: bitcrushEnabled && effectsEnabled,
     bitcrushBits,
     bitcrushAmount,
-    ringModEnabled: ringModEnabled && !fxBypass,
+    ringModEnabled: ringModEnabled && effectsEnabled,
     ringModRatio,
     ringModMix,
-    chorusEnabled: chorusEnabled && !fxBypass,
+    chorusEnabled: chorusEnabled && effectsEnabled,
     chorusMix,
     chorusRate,
     chorusDepthMs,
     chorusSync,
     chorusDivision,
-    delayEnabled: delayEnabled && !fxBypass,
+    delayEnabled: delayEnabled && effectsEnabled,
     delayTime,
     delayFeedback,
     delayMix,
     delaySync,
     delayDivision,
-    reverbEnabled: reverbEnabled && !fxBypass,
+    reverbEnabled: reverbEnabled && effectsEnabled,
     reverbDecay,
     reverbMix,
     tempo: autoTempo,
@@ -1688,7 +1694,7 @@ function App() {
   // last note; legato also slides an already-sounding voice instead of
   // retriggering it. Held notes stack, so releasing one returns to the last.
   function noteOn(frequency, { velocity = 1, sound: soundOverride = null } = {}) {
-    if (voiceMode === "poly") {
+    if (voiceMode === "poly" || !voiceEnabled) {
       const voice = triggerNote(frequency, { velocity, soundOverride });
       return voice ? { voice } : null;
     }
@@ -2101,7 +2107,7 @@ function App() {
   }, []);
 
   function renderSampleOffline(baseFrequency, durationSeconds = 2.5, { measure = false } = {}) {
-    return renderSound(sound, { baseFrequency, durationSeconds, measure, master: { ottEnabled: ottEnabled && !fxBypass, ottDepth } });
+    return renderSound(sound, { baseFrequency, durationSeconds, measure, master: { ottEnabled: ottEnabled && effectsEnabled, ottDepth } });
   }
 
   function measureLevelCalibration() {
@@ -2120,7 +2126,7 @@ function App() {
 
   // eslint-disable-next-line no-unused-vars
   const { name: _patchName, ...soundSettings } = getPatchJson();
-  const soundKey = JSON.stringify({ ...soundSettings, fxBypass });
+  const soundKey = JSON.stringify(soundSettings);
 
   useEffect(() => {
     let cancelled = false;
@@ -2145,6 +2151,13 @@ function App() {
     return {
       version: soundVersion,
       name: patchName,
+      sections: {
+        oscillators: oscillatorsEnabled,
+        voice: voiceEnabled,
+        filter: filterSectionEnabled,
+        modulation: modulationEnabled,
+        effects: effectsEnabled,
+      },
       createdWith: "Fourier Foundry",
       randomizer: { type: synthType, character: synthCharacter, motion: synthMotion, space: synthSpace },
       oscillators,
@@ -2229,8 +2242,14 @@ function App() {
     // Patches from before the separate filter envelope used the amp envelope's timing.
     const legacyFilterEnvelope = importedFilter.envelope || envelope;
 
+    const sections = json.sections || {};
     const loaded = {
       version: isCurrent ? soundVersion : undefined,
+      oscillatorsEnabled: sections.oscillators !== false,
+      voiceEnabled: sections.voice !== false,
+      filterSectionEnabled: sections.filter !== false,
+      modulationEnabled: sections.modulation !== false,
+      effectsEnabled: sections.effects !== false,
       patchName: typeof json.name === "string" && json.name.trim() ? json.name : "Imported Patch",
       synthType: getValidOption(synthTypeOptions, randomizer.type, "lead"),
       synthCharacter: getValidOption(characterOptions, randomizer.character, "neutral"),
@@ -2534,6 +2553,686 @@ function App() {
     .filter(([enabled]) => enabled)
     .map(([, name]) => name);
 
+  // The six categories, in signal order down the left column.
+  const oscillatorsSection = (
+    <Section
+      title="Oscillators"
+      icon={<Layers size={15} />}
+      preview={<WavePreview values={oscillatorMixSamples(oscillators)} />}
+      summary={`${oscillators.filter((osc) => osc.added && osc.enabled).length} of ${oscillators.filter((osc) => osc.added).length} on${noiseEnabled ? " · noise" : ""}`}
+      open={isSectionOpen("oscillators")}
+      onToggle={() => toggleSection("oscillators")}
+      enabled={oscillatorsEnabled}
+      className={isLocked("group-oscillators") ? "frozen" : ""}
+      actions={
+        <>
+          <GroupLockButton locked={isLocked("group-oscillators")} label="Oscillators" onToggle={() => toggleLock("group-oscillators")} />
+          <PowerToggle on={oscillatorsEnabled} onToggle={() => setOscillatorsEnabled((v) => !v)} disabled={isLocked("group-oscillators")} label="all oscillators and noise" />
+        </>
+      }
+    >
+      {oscillators.filter((osc) => osc.added).map((osc) => {
+        const sectionId = `osc-${osc.id}`;
+        const isOpen = isSectionOpen(sectionId);
+        const oscLocked = isLocked(`osc-${osc.id}`) || isLocked("group-oscillators");
+
+        return (
+          <Section
+            key={osc.id}
+            level={2}
+            title={`Osc ${osc.id}`}
+            preview={<WavePreview values={morphedWaveSamples(osc, waveValueAt)} />}
+            summary={`${osc.type}${(osc.morph ?? 0) > 0 ? `→${osc.morphType}` : ""} · ${osc.octave > 0 ? "+" : ""}${osc.octave} oct · ${osc.detune > 0 ? "+" : ""}${osc.detune}¢ · ${osc.gain.toFixed(2)}${(osc.unison ?? 1) > 1 ? ` · ×${osc.unison}` : ""}${osc.mod === "fm" ? " · FM" : osc.mod === "sync" ? " · sync" : ""}`}
+            open={isOpen}
+            onToggle={() => toggleSection(sectionId)}
+            enabled={osc.enabled}
+            className={isLocked(`osc-${osc.id}`) ? "frozen" : ""}
+            actions={
+              <>
+                <GroupLockButton locked={isLocked(`osc-${osc.id}`)} label={`Osc ${osc.id}`} onToggle={() => toggleLock(`osc-${osc.id}`)} />
+                <PowerToggle on={osc.enabled} onToggle={() => updateOscillator(osc.id, "enabled", !osc.enabled)} disabled={oscLocked} label={`Osc ${osc.id}`} />
+                <button
+                  type="button"
+                  className="mod-slot-remove"
+                  onClick={() => removeOscillator(osc.id)}
+                  disabled={oscLocked}
+                  title={`Remove Osc ${osc.id}`}
+                  aria-label={`Remove Osc ${osc.id}`}
+                >
+                  <X size={12} />
+                </button>
+              </>
+            }
+          >
+            <div className="wave-buttons compact five">
+              {waveTypes.map((type) => (
+                <button key={type} className={osc.type === type ? "active" : ""} onClick={() => selectOscillatorWave(osc.id, type)} disabled={oscLocked}>
+                  {type}
+                </button>
+              ))}
+            </div>
+
+            {osc.type === "draw" ? (
+              <ShapeEditor
+                shape={osc.wave || createDefaultWave()}
+                bipolar
+                disabled={oscLocked}
+                presets={["sine", "triangle", "rampDown", "square", "random"]}
+                onChange={(wave) => updateOscillator(osc.id, "wave", wave)}
+              />
+            ) : (
+              <WavePreview className="wave-preview large" width={320} height={80} values={morphedWaveSamples(osc, waveValueAt, 160)} />
+            )}
+
+            <div className="param-grid">
+              <NumberControl label="Octave" value={osc.octave} min={-2} max={2} step={1} decimals={0} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "octave", value)} />
+              <NumberControl label="Detune" value={osc.detune} min={-50} max={50} step={1} unit="c" decimals={0} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "detune", value)} />
+              <NumberControl label="Gain" value={osc.gain} min={0} max={0.8} step={0.01} decimals={2} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "gain", value)} />
+              <NumberControl label="Pan" value={osc.pan ?? 0} min={-1} max={1} step={0.01} decimals={2} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "pan", value)} />
+            </div>
+
+            <div className="osc-subhead">Morph to</div>
+            <div className="wave-buttons compact five">
+              {waveTypes.map((type) => (
+                <button key={type} className={osc.morphType === type ? "active" : ""} onClick={() => selectMorphWave(osc.id, type)} disabled={oscLocked}>
+                  {type}
+                </button>
+              ))}
+            </div>
+            {osc.morphType === "draw" && (
+              <ShapeEditor
+                shape={osc.morphWave || createDefaultWave()}
+                bipolar
+                disabled={oscLocked}
+                presets={["sine", "triangle", "rampDown", "square", "random"]}
+                onChange={(wave) => updateOscillator(osc.id, "morphWave", wave)}
+              />
+            )}
+            <SliderControl label="Morph" value={osc.morph ?? 0} min={0} max={1} step={0.01} decimals={2} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "morph", value)} />
+
+            <div className="osc-subhead">Unison</div>
+            <div className="param-grid">
+              <SliderControl label="Voices" value={osc.unison ?? 1} min={1} max={7} step={1} decimals={0} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "unison", value)} />
+              <SliderControl label="Spread" value={osc.unisonSpread ?? 20} min={0} max={100} step={1} unit="c" decimals={0} disabled={oscLocked || (osc.unison ?? 1) < 2} onChange={(value) => updateOscillator(osc.id, "unisonSpread", value)} />
+            </div>
+
+            <div className="osc-subhead">Modulation</div>
+            <div className="segmented">
+              {[["none", "None"], ["fm", "FM"], ["sync", "Hard sync"]].map(([mod, label]) => (
+                <button key={mod} type="button" className={(osc.mod ?? "none") === mod ? "active" : ""} onClick={() => updateOscillator(osc.id, "mod", mod)} disabled={oscLocked}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {osc.mod === "fm" && (
+              <div className="param-grid">
+                <SliderControl label="FM index" value={osc.modAmount ?? 2} min={0} max={10} step={0.05} decimals={2} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "modAmount", value)} />
+                <label className="select-label stacked">
+                  Ratio
+                  <select value={osc.modRatio ?? 1} disabled={oscLocked} onChange={(e) => updateOscillator(osc.id, "modRatio", Number(e.target.value))}>
+                    {fmRatios.map((ratio) => (
+                      <option key={ratio} value={ratio}>
+                        {ratio}:1
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
+            {osc.mod === "sync" && (
+              <SliderControl label="Sync ratio" value={Math.max(1, osc.modAmount ?? 2)} min={1} max={8} step={0.01} decimals={2} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "modAmount", value)} />
+            )}
+          </Section>
+        );
+      })}
+
+      <button
+        type="button"
+        className="patch-button mod-add"
+        onClick={addOscillator}
+        disabled={isLocked("group-oscillators") || oscillators.every((osc) => osc.added || isLocked(`osc-${osc.id}`))}
+      >
+        <Plus size={13} />
+        Oscillator <span className="modulator-count">{oscillators.filter((osc) => osc.added).length}/{oscillators.length}</span>
+      </button>
+      <Section
+        level={2}
+        title="Noise"
+        enabled={noiseEnabled}
+        summary={noiseEnabled ? `${noiseFilterTypes.find(([id]) => id === noiseFilterType)?.[1].toLowerCase()} ${Math.round(noiseColor)} Hz · level ${noiseLevel.toFixed(3)}${noiseSnap !== "off" ? ` · ${noiseSnap} snap` : ""}` : noiseSnap !== "off" ? `${noiseSnap} snap` : "off"}
+        open={isSectionOpen("noise")}
+        onToggle={() => toggleSection("noise")}
+        className={`${isLocked("group-noise") ? "frozen" : ""} ${noiseEnabled ? "" : "disabled"}`}
+        actions={
+          <>
+            <GroupLockButton locked={isLocked("group-noise")} label="Noise" onToggle={() => toggleLock("group-noise")} />
+            <button className={noiseEnabled ? "toggle active" : "toggle"} onClick={() => setNoiseEnabled((v) => !v)} disabled={isLocked("group-noise") || isLocked("group-oscillators")}>
+              {noiseEnabled ? "On" : "Off"}
+            </button>
+          </>
+        }
+      >
+        <NumberControl label="Level" value={noiseLevel} min={0} max={0.3} step={0.001} decimals={3} locked={isLocked("group-noise") || isLocked("group-oscillators")} onChange={setNoiseLevel} />
+        <div className="segmented">
+          {noiseFilterTypes.map(([id, label]) => (
+            <button key={id} type="button" className={noiseFilterType === id ? "active" : ""} onClick={() => setNoiseFilterType(id)} disabled={isLocked("group-noise") || isLocked("group-oscillators")}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="param-grid">
+          <SliderControl label="Color" value={noiseColor} min={100} max={12000} unit="Hz" decimals={0} log disabled={isLocked("group-noise") || isLocked("group-oscillators")} onChange={setNoiseColor} />
+          <SliderControl label="Res" value={noiseResonance} min={0.1} max={10} step={0.1} decimals={1} disabled={isLocked("group-noise") || isLocked("group-oscillators")} onChange={setNoiseResonance} />
+        </div>
+        <div className="osc-subhead">Snap</div>
+        <div className="segmented" title="A short burst at the start of each note, even with the noise off">
+          {noiseSnaps.map(([id, label]) => (
+            <button key={id} type="button" className={noiseSnap === id ? "active" : ""} onClick={() => setNoiseSnap(id)} disabled={isLocked("group-noise") || isLocked("group-oscillators")}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </Section>
+    </Section>
+  );
+
+  const objectSection = (
+    <Section
+      title="Object"
+      enabled={modal.enabled}
+      icon={<Box size={15} />}
+      summary={
+        modal.enabled
+          ? `${modalMaterials.find((item) => item.id === modal.material)?.label} ${modalShapes.find((item) => item.id === modal.shape)?.label.toLowerCase()} · ${modal.hardness > 0.66 ? "hard" : modal.hardness < 0.33 ? "soft" : "medium"} mallet`
+          : "off · click the object to strike it"
+      }
+      open={isSectionOpen("object")}
+      onToggle={() => toggleSection("object")}
+      className={`${isLocked("group-object") ? "frozen" : ""} ${modal.enabled ? "" : "disabled"}`}
+      actions={
+        <>
+          <GroupLockButton locked={isLocked("group-object")} label="Object" onToggle={() => toggleLock("group-object")} />
+          <button className={modal.enabled ? "toggle active" : "toggle"} onClick={() => updateModal({ enabled: !modal.enabled })} disabled={isLocked("group-object")}>
+            {modal.enabled ? "On" : "Off"}
+          </button>
+        </>
+      }
+    >
+      <Suspense fallback={<div className="object-viewer is-loading">Loading 3D view…</div>}>
+        <ObjectViewer modal={modal} getHit={() => modalHitRef.current} onStrike={strikeObject} motion={objectMotion} />
+      </Suspense>
+      <div className="object-legend" aria-hidden="true">
+        <span>still</span>
+        <i className="object-legend-bar" />
+        <span>swings most</span>
+      </div>
+      <p className="section-note">
+        Drag the ball to aim, then let go to strike there. Colors show how far each point swings when struck at the ball. Dark lines stay still: a
+        strike on one leaves the modes that bend there silent.
+      </p>
+      <SliderControl label="Motion (view only)" value={objectMotion} min={0} max={3} step={0.05} decimals={2} onChange={setObjectMotion} />
+      <div className="segmented">
+        {modalShapes.map((shape) => (
+          <button
+            key={shape.id}
+            type="button"
+            title={shape.note}
+            className={modal.shape === shape.id ? "active" : ""}
+            onClick={() => updateModal({ shape: shape.id, strikeU: shape.strike[0], strikeV: shape.strike[1] })}
+            disabled={isLocked("group-object")}
+          >
+            {shape.label}
+          </button>
+        ))}
+      </div>
+      <div className="segmented">
+        {modalMaterials.map((material) => (
+          <button
+            key={material.id}
+            type="button"
+            title={material.note}
+            className={modal.material === material.id ? "active" : ""}
+            onClick={() => updateModal({ material: material.id })}
+            disabled={isLocked("group-object")}
+          >
+            {material.label}
+          </button>
+        ))}
+      </div>
+      <div className="param-grid">
+        <SliderControl label="Hardness" value={modal.hardness} min={0} max={1} step={0.01} decimals={2} disabled={isLocked("group-object")} onChange={(hardness) => updateModal({ hardness })} />
+        <SliderControl label="Decay" value={modal.decay} min={0.1} max={4} unit="×" decimals={2} log disabled={isLocked("group-object")} onChange={(decay) => updateModal({ decay })} />
+        <SliderControl label="Stretch" value={modal.stretch} min={-0.5} max={0.5} step={0.01} decimals={2} disabled={isLocked("group-object")} onChange={(stretch) => updateModal({ stretch })} />
+        <SliderControl label="Level" value={modal.level} min={0} max={1} step={0.01} decimals={2} disabled={isLocked("group-object")} onChange={(level) => updateModal({ level })} />
+        <SliderControl
+          label={{ membrane: "Strike radius", bell: "Strike angle" }[modal.shape] ?? "Strike X"}
+          value={modal.strikeU}
+          min={0}
+          max={1}
+          step={0.01}
+          decimals={2}
+          disabled={isLocked("group-object")}
+          onChange={(strikeU) => updateModal({ strikeU })}
+        />
+        {modal.shape !== "bar" && modal.shape !== "string" && (
+          <SliderControl
+            label={{ membrane: "Strike angle", bell: "Strike height" }[modal.shape] ?? "Strike Y"}
+            value={modal.strikeV}
+            min={0}
+            max={1}
+            step={0.01}
+            decimals={2}
+            disabled={isLocked("group-object")}
+            onChange={(strikeV) => updateModal({ strikeV })}
+          />
+        )}
+      </div>
+    </Section>
+  );
+
+  const modulationSection = (
+    <Section
+      title="Modulation"
+      icon={<Activity size={15} />}
+      summary={
+        modulation.routes.length === 0
+          ? "No routes"
+          : modulation.routes.map((route) => `${getSourceInfo(route.source, modulation.modulators)?.label} → ${getModTarget(route.target)?.label}`).join(" · ")
+      }
+      open={isSectionOpen("modulation")}
+      onToggle={() => toggleSection("modulation")}
+      enabled={modulationEnabled}
+      className={modulationFrozen ? "frozen" : ""}
+      actions={
+        <>
+          <GroupLockButton locked={modulationFrozen} label="Modulation" onToggle={() => setLockGroup(modulationLockKeys, !modulationFrozen)} />
+          <PowerToggle on={modulationEnabled} onToggle={() => setModulationEnabled((v) => !v)} disabled={modulationFrozen} label="all modulation" />
+        </>
+      }
+    >
+      <ModulatorsPanel
+        modulation={modulation}
+        onChange={setModulation}
+        getPlayhead={getModulatorPlayhead}
+        disabled={isLocked("group-modulators")}
+        routingDisabled={isLocked("group-routing")}
+      />
+      <div className="osc-subhead">Routes</div>
+      <RoutingPanel modulation={modulation} onChange={setModulation} disabled={isLocked("group-routing")} />
+    </Section>
+  );
+
+  const voiceSection = (
+    <Section
+      title="Voice"
+      icon={<Music size={15} />}
+      preview={<WavePreview values={envelopeDisplaySamples(Math.max(attack, 0.006), decay, sustain, release)} />}
+      summary={`A ${formatSeconds(attack)} · D ${formatSeconds(decay)} · S ${sustain.toFixed(2)} · R ${formatSeconds(release)} · ${voiceMode === "poly" ? "poly" : `${voiceMode}, glide ${formatSeconds(glideTime)}`}`}
+      open={isSectionOpen("voice")}
+      onToggle={() => toggleSection("voice")}
+      enabled={voiceEnabled}
+      className={voiceFrozen ? "frozen" : ""}
+      actions={
+        <>
+          <GroupLockButton locked={voiceFrozen} label="Voice" onToggle={() => setLockGroup(voiceLockKeys, !voiceFrozen)} />
+          <PowerToggle on={voiceEnabled} onToggle={() => setVoiceEnabled((v) => !v)} disabled={voiceFrozen} label="the voice envelope (off is an instant gate)" />
+        </>
+      }
+    >
+      <WavePreview className="wave-preview large" width={320} height={70} values={envelopeDisplaySamples(Math.max(attack, 0.006), decay, sustain, release, 160)} />
+      <div className="param-grid">
+        <NumberControl label="Attack" value={attack} min={0.001} max={1} step={0.001} unit="s" decimals={3} locked={isLocked("group-envelope")} onChange={setAttack} />
+        <NumberControl label="Decay" value={decay} min={0.001} max={1} step={0.001} unit="s" decimals={3} locked={isLocked("group-envelope")} onChange={setDecay} />
+        <NumberControl label="Sustain" value={sustain} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-envelope")} onChange={setSustain} />
+        <NumberControl label="Release" value={release} min={0.01} max={2} step={0.01} unit="s" decimals={2} locked={isLocked("group-envelope")} onChange={setRelease} />
+      </div>
+      <div className="segmented">
+        {[["poly", "Poly"], ["mono", "Mono"], ["legato", "Legato"]].map(([mode, label]) => (
+          <button key={mode} type="button" className={voiceMode === mode ? "active" : ""} onClick={() => setVoiceMode(mode)} disabled={isLocked("group-voice")}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="section-note">
+        {voiceMode === "poly" && "Every note gets its own voice. Glide applies in mono and legato."}
+        {voiceMode === "mono" && "One note at a time; each new note restarts and glides from the last."}
+        {voiceMode === "legato" && "One note at a time; overlapping notes slide without restarting (808 slides)."}
+      </p>
+      <SliderControl label="Glide" value={glideTime} min={0} max={1} step={0.005} unit="s" decimals={3} disabled={isLocked("group-voice") || voiceMode === "poly"} onChange={setGlideTime} />
+    </Section>
+  );
+
+  const filterSection = (
+    <Section
+      title="Filter"
+      icon={<Filter size={15} />}
+      preview={<WavePreview values={filterResponseSamples(filterVisualSettings)} />}
+      summary={`${filterEnabled ? `${filterType}${filterType === "formant" ? ` ${vowelLabels[Math.round(filterVowel)]}` : ` · ${Math.round(filterCutoff)} Hz`} · Q ${filterResonance.toFixed(1)}` : "off"}${filter2Enabled ? ` · + ${filter2Type}` : ""}`}
+      open={isSectionOpen("filter")}
+      onToggle={() => toggleSection("filter")}
+      enabled={filterSectionEnabled}
+      className={isLocked("group-filter") ? "frozen" : ""}
+      actions={
+        <>
+          <GroupLockButton locked={isLocked("group-filter")} label="Filter" onToggle={() => toggleLock("group-filter")} />
+          <PowerToggle on={filterSectionEnabled} onToggle={() => setFilterSectionEnabled((v) => !v)} disabled={isLocked("group-filter")} label="both filters" />
+        </>
+      }
+    >
+      <div className="osc-subhead filter-1-head">
+        Filter 1
+        <PowerToggle on={filterEnabled} onToggle={() => setFilterEnabled((v) => !v)} disabled={isLocked("group-filter")} label="Filter 1" />
+      </div>
+      <div className="segmented">
+        {filterTypes.map((type) => (
+          <button key={type} type="button" className={filterType === type ? "active" : ""} onClick={() => setFilterType(type)} disabled={isLocked("group-filter")}>
+            {type}
+          </button>
+        ))}
+      </div>
+      <WavePreview className="wave-preview large" width={320} height={70} values={filterResponseSamples(filterVisualSettings, 160)} />
+      <div className="param-grid">
+        {filterType === "formant" ? (
+          <SliderControl
+            label={`Vowel ${vowelLabels[Math.round(filterVowel)]}`}
+            value={filterVowel}
+            min={0}
+            max={4}
+            step={0.01}
+            decimals={2}
+            disabled={isLocked("group-filter")}
+            onChange={setFilterVowel}
+          />
+        ) : (
+          <NumberControl label={filterType === "comb" ? "Tune" : "Cutoff"} value={filterCutoff} min={80} max={12000} step={1} unit="Hz" decimals={0} locked={isLocked("group-filter")} onChange={setFilterCutoff} />
+        )}
+        <NumberControl label={filterType === "comb" ? "Feedback" : "Res"} value={filterResonance} min={0.1} max={18} step={0.1} decimals={1} locked={isLocked("group-filter")} onChange={setFilterResonance} />
+      </div>
+
+      {filterEnvelopeRoute ? (
+        <p className="section-note">
+          Filter envelope: {getModulatorLabel(filterEnvelopeRoute.source)} moves the cutoff by {Math.round(filterEnvelopeRoute.amount)} Hz (edit it in Modulation).
+        </p>
+      ) : (
+        <button
+          type="button"
+          className="patch-button mod-add"
+          onClick={addFilterEnvelopeModulator}
+          disabled={modulationFrozen || filterType === "formant" || filterType === "comb" || modulation.routes.length >= maxRoutes || modulation.modulators.filter((item) => item.kind === "env").length >= maxEnvelopes}
+          title={filterType === "formant" || filterType === "comb" ? `${filterType} filters have no cutoff to sweep` : "Adds an envelope in Modulation, routed to the cutoff"}
+        >
+          <Plus size={13} />
+          Filter envelope
+        </button>
+      )}
+
+      <Section
+        level={2}
+        title="Filter 2"
+        enabled={filter2Enabled}
+        preview={<WavePreview values={filter2Enabled ? filterResponseSamples({ stage1: { type: filter2Type, cutoff: filter2Cutoff, resonance: filter2Resonance, vowel: 0 } }) : filterResponseSamples({ stage1: { type: "lowpass", cutoff: 20000, resonance: 0, vowel: 0 } })} />}
+        summary={filter2Enabled ? `${filter2Type} · ${Math.round(filter2Cutoff)} Hz · ${filter2Routing}` : "off"}
+        open={isSectionOpen("filter-2")}
+        onToggle={() => toggleSection("filter-2")}
+        className={filter2Enabled ? "" : "disabled"}
+        actions={
+          <button className={filter2Enabled ? "toggle active" : "toggle"} onClick={() => setFilter2Enabled((v) => !v)} disabled={isLocked("group-filter")}>
+            {filter2Enabled ? "On" : "Off"}
+          </button>
+        }
+      >
+        <div className="segmented">
+          {filter2Types.map((type) => (
+            <button key={type} type="button" className={filter2Type === type ? "active" : ""} onClick={() => setFilter2Type(type)} disabled={isLocked("group-filter")}>
+              {type}
+            </button>
+          ))}
+        </div>
+        <div className="segmented">
+          {[["serial", "Series"], ["parallel", "Parallel"]].map(([routing, label]) => (
+            <button key={routing} type="button" className={filter2Routing === routing ? "active" : ""} onClick={() => setFilter2Routing(routing)} disabled={isLocked("group-filter")}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="param-grid">
+          <SliderControl label="Cutoff" value={filter2Cutoff} min={20} max={16000} unit="Hz" decimals={0} log disabled={isLocked("group-filter")} onChange={setFilter2Cutoff} />
+          <SliderControl label="Res" value={filter2Resonance} min={0.1} max={18} step={0.1} decimals={1} disabled={isLocked("group-filter")} onChange={setFilter2Resonance} />
+        </div>
+      </Section>
+    </Section>
+  );
+
+  const effectsSection = (
+    <Section
+      title="Effects"
+      icon={<SlidersHorizontal size={15} />}
+      preview={<WavePreview values={effectsChainSamples(fxSettings)} />}
+      summary={activeEffectNames.length > 0 ? activeEffectNames.join(" · ") : "All off"}
+      open={isSectionOpen("effects")}
+      onToggle={() => toggleSection("effects")}
+      enabled={effectsEnabled}
+      className={allEffectsFrozen ? "frozen" : ""}
+      actions={
+        <>
+          <GroupLockButton locked={allEffectsFrozen} label="Effects" onToggle={() => setLockGroup(effectLockKeys, !allEffectsFrozen)} />
+          <PowerToggle on={effectsEnabled} onToggle={() => setEffectsEnabled((v) => !v)} disabled={allEffectsFrozen} label="all effects" />
+        </>
+      }
+    >
+      <Section
+        level={2}
+        title="Dynamics"
+        enabled={ottEnabled}
+        preview={<WavePreview values={ottSamples({ ottEnabled, ottDepth })} />}
+        summary={ottEnabled ? `OTT · depth ${Math.round(ottDepth * 100)}%` : "off"}
+        open={isSectionOpen("fx-dynamics")}
+        onToggle={() => toggleSection("fx-dynamics")}
+        className={isLocked("group-ott") ? "frozen" : ""}
+        actions={
+          <>
+            <GroupLockButton locked={isLocked("group-ott")} label="Dynamics" onToggle={() => toggleLock("group-ott")} />
+            <PowerToggle on={ottEnabled} onToggle={() => setOttEnabled((v) => !v)} disabled={isLocked("group-ott")} label="OTT" />
+          </>
+        }
+      >
+        <p className="section-note">Multiband squash on the whole mix: lifts quiet detail and flattens peaks for that loud, bright sound.</p>
+        <SliderControl label="Depth" value={ottDepth} min={0} max={1} step={0.01} decimals={2} disabled={isLocked("group-ott")} onChange={setOttDepth} />
+      </Section>
+
+      <Section
+        level={2}
+        title="Drive"
+        preview={<WavePreview values={textureSamples(fxSettings)} />}
+        summary={driveEnabled ? `${getDistortionLabel(distortionType)} ${drive.toFixed(2)}${filterDrive > 0 ? ` · pre ${filterDrive.toFixed(2)}` : ""} · tone ${Math.round(toneCutoff)} Hz` : "off"}
+        open={isSectionOpen("fx-texture")}
+        onToggle={() => toggleSection("fx-texture")}
+        enabled={driveEnabled}
+        className={isLocked("group-texture") ? "frozen" : ""}
+        actions={
+          <>
+            <GroupLockButton locked={isLocked("group-texture")} label="Drive" onToggle={() => toggleLock("group-texture")} />
+            <PowerToggle on={driveEnabled} onToggle={() => setDriveEnabled((v) => !v)} disabled={isLocked("group-texture")} label="Drive" />
+          </>
+        }
+      >
+        <div className="segmented">
+          {distortionTypes.map((type) => (
+            <button key={type} type="button" className={distortionType === type ? "active" : ""} onClick={() => setDistortionType(type)} disabled={isLocked("group-texture")}>
+              {getDistortionLabel(type)}
+            </button>
+          ))}
+        </div>
+        <div className="param-grid">
+          <NumberControl label="Drive" value={drive} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-texture")} onChange={setDrive} />
+          <NumberControl label="Pre-filter" value={filterDrive} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-texture")} onChange={setFilterDrive} />
+          <NumberControl label="Tone" value={toneCutoff} min={400} max={16000} step={1} unit="Hz" decimals={0} locked={isLocked("group-texture")} onChange={setToneCutoff} />
+          <NumberControl label="Tone res" value={toneResonance} min={0.1} max={8} step={0.1} decimals={1} locked={isLocked("group-texture")} onChange={setToneResonance} />
+        </div>
+        <p className="section-note">Pre-filter saturates before the filter; Drive distorts after it. Tone is a lowpass after the distortion that tames fizz.</p>
+      </Section>
+
+      <Section
+        level={2}
+        title="Crush"
+        enabled={bitcrushEnabled}
+        preview={<WavePreview values={industrialSamples({ ...fxSettings, ringModEnabled: false })} />}
+        summary={bitcrushEnabled ? `${bitcrushBits}-bit · ${bitcrushAmount.toFixed(2)}` : "off"}
+        open={isSectionOpen("fx-crush")}
+        onToggle={() => toggleSection("fx-crush")}
+        className={isLocked("group-crush") ? "frozen" : ""}
+        actions={
+          <>
+            <GroupLockButton locked={isLocked("group-crush")} label="Crush" onToggle={() => toggleLock("group-crush")} />
+            <button className={bitcrushEnabled ? "toggle active" : "toggle"} onClick={() => setBitcrushEnabled((v) => !v)} disabled={isLocked("group-crush")}>
+              {bitcrushEnabled ? "On" : "Off"}
+            </button>
+          </>
+        }
+      >
+        <div className="param-grid">
+          <NumberControl label="Bit depth" value={bitcrushBits} min={2} max={16} step={1} decimals={0} locked={isLocked("group-crush")} onChange={setBitcrushBits} />
+          <NumberControl label="Rate drop" value={bitcrushAmount} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-crush")} onChange={setBitcrushAmount} />
+        </div>
+      </Section>
+
+      <Section
+        level={2}
+        title="Ring mod"
+        enabled={ringModEnabled}
+        preview={<WavePreview values={industrialSamples({ ...fxSettings, bitcrushEnabled: false })} />}
+        summary={ringModEnabled ? `×${ringModRatio} · mix ${ringModMix.toFixed(2)}` : "off"}
+        open={isSectionOpen("fx-ring")}
+        onToggle={() => toggleSection("fx-ring")}
+        className={isLocked("group-ring") ? "frozen" : ""}
+        actions={
+          <>
+            <GroupLockButton locked={isLocked("group-ring")} label="Ring mod" onToggle={() => toggleLock("group-ring")} />
+            <button className={ringModEnabled ? "toggle active" : "toggle"} onClick={() => setRingModEnabled((v) => !v)} disabled={isLocked("group-ring")}>
+              {ringModEnabled ? "On" : "Off"}
+            </button>
+          </>
+        }
+      >
+        <div className="param-grid">
+          <label className="select-label stacked">
+            Ratio
+            <select value={ringModRatio} disabled={isLocked("group-ring")} onChange={(e) => setRingModRatio(Number(e.target.value))}>
+              {ringRatios.map((ratio) => (
+                <option key={ratio} value={ratio}>
+                  ×{ratio}
+                </option>
+              ))}
+            </select>
+          </label>
+          <NumberControl label="Mix" value={ringModMix} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-ring")} onChange={setRingModMix} />
+        </div>
+        <p className="section-note">Multiplies the sound by a sine at a multiple of the note, adding metallic sidebands. For tremolo, route an LFO to Volume.</p>
+      </Section>
+
+      <Section
+        level={2}
+        title="Chorus"
+        enabled={chorusEnabled}
+        preview={<WavePreview values={chorusSamples(fxSettings)} />}
+        summary={chorusEnabled ? `mix ${chorusMix.toFixed(2)} · ${chorusRate.toFixed(2)} Hz · ${chorusDepthMs.toFixed(1)} ms` : "off"}
+        open={isSectionOpen("fx-chorus")}
+        onToggle={() => toggleSection("fx-chorus")}
+        className={isLocked("group-chorus") ? "frozen" : ""}
+        actions={
+          <>
+            <GroupLockButton locked={isLocked("group-chorus")} label="Chorus" onToggle={() => toggleLock("group-chorus")} />
+            <button className={chorusEnabled ? "toggle active" : "toggle"} onClick={() => setChorusEnabled((v) => !v)} disabled={isLocked("group-chorus")}>
+              {chorusEnabled ? "On" : "Off"}
+            </button>
+          </>
+        }
+      >
+        <div className="param-grid">
+          <NumberControl label="Mix" value={chorusMix} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-chorus")} onChange={setChorusMix} />
+          <RateControl
+            label="Rate"
+            sync={chorusSync}
+            division={chorusDivision}
+            value={chorusRate}
+            min={0.05}
+            max={8}
+            disabled={isLocked("group-chorus")}
+            onChange={({ sync, division, value }) => {
+              if (sync !== undefined) setChorusSync(sync);
+              if (division !== undefined) setChorusDivision(division);
+              if (value !== undefined) setChorusRate(value);
+            }}
+          />
+          <NumberControl label="Depth" value={chorusDepthMs} min={0} max={18} step={0.1} unit="ms" decimals={1} locked={isLocked("group-chorus")} onChange={setChorusDepthMs} />
+        </div>
+      </Section>
+
+      <Section
+        level={2}
+        title="Delay"
+        enabled={delayEnabled}
+        preview={<WavePreview values={delaySamples(fxSettings)} />}
+        summary={delayEnabled ? `${delayTime.toFixed(2)} s · fb ${delayFeedback.toFixed(2)} · mix ${delayMix.toFixed(2)}` : "off"}
+        open={isSectionOpen("fx-delay")}
+        onToggle={() => toggleSection("fx-delay")}
+        className={isLocked("group-delay") ? "frozen" : ""}
+        actions={
+          <>
+            <GroupLockButton locked={isLocked("group-delay")} label="Delay" onToggle={() => toggleLock("group-delay")} />
+            <button className={delayEnabled ? "toggle active" : "toggle"} onClick={() => setDelayEnabled((v) => !v)} disabled={isLocked("group-delay")}>
+              {delayEnabled ? "On" : "Off"}
+            </button>
+          </>
+        }
+      >
+        <div className="param-grid">
+          <RateControl
+            kind="time"
+            label="Time"
+            sync={delaySync}
+            division={delayDivision}
+            value={delayTime}
+            min={0.04}
+            max={1.2}
+            disabled={isLocked("group-delay")}
+            onChange={({ sync, division, value }) => {
+              if (sync !== undefined) setDelaySync(sync);
+              if (division !== undefined) setDelayDivision(division);
+              if (value !== undefined) setDelayTime(value);
+            }}
+          />
+          <NumberControl label="Feedback" value={delayFeedback} min={0} max={0.85} step={0.01} decimals={2} locked={isLocked("group-delay")} onChange={setDelayFeedback} />
+          <NumberControl label="Mix" value={delayMix} min={0} max={0.75} step={0.01} decimals={2} locked={isLocked("group-delay")} onChange={setDelayMix} />
+        </div>
+      </Section>
+
+      <Section
+        level={2}
+        title="Reverb"
+        enabled={reverbEnabled}
+        preview={<WavePreview values={reverbSamples(fxSettings)} />}
+        summary={reverbEnabled ? `${reverbDecay.toFixed(2)} s · mix ${reverbMix.toFixed(2)}` : "off"}
+        open={isSectionOpen("fx-reverb")}
+        onToggle={() => toggleSection("fx-reverb")}
+        className={isLocked("group-reverb") ? "frozen" : ""}
+        actions={
+          <>
+            <GroupLockButton locked={isLocked("group-reverb")} label="Reverb" onToggle={() => toggleLock("group-reverb")} />
+            <button className={reverbEnabled ? "toggle active" : "toggle"} onClick={() => setReverbEnabled((v) => !v)} disabled={isLocked("group-reverb")}>
+              {reverbEnabled ? "On" : "Off"}
+            </button>
+          </>
+        }
+      >
+        <div className="param-grid">
+          <NumberControl label="Decay" value={reverbDecay} min={0.2} max={6} step={0.01} unit="s" decimals={2} locked={isLocked("group-reverb")} onChange={setReverbDecay} />
+          <NumberControl label="Mix" value={reverbMix} min={0} max={0.75} step={0.01} decimals={2} locked={isLocked("group-reverb")} onChange={setReverbMix} />
+        </div>
+      </Section>
+    </Section>
+  );
+
   return (
     <main className="app" ref={appRef}>
       <header className={`topbar ${topbarMenuOpen ? "menu-open" : ""}`}>
@@ -2680,664 +3379,15 @@ function App() {
 
       <div className="workspace">
         <div className="workspace-column">
-          <Section
-            title="Oscillators"
-            icon={<Layers size={15} />}
-            preview={<WavePreview values={oscillatorMixSamples(oscillators)} />}
-            summary={`${oscillators.filter((osc) => osc.added && osc.enabled).length} of ${oscillators.filter((osc) => osc.added).length} on${noiseEnabled ? " · noise" : ""}`}
-            open={isSectionOpen("oscillators")}
-            onToggle={() => toggleSection("oscillators")}
-            className={isLocked("group-oscillators") ? "frozen" : ""}
-            actions={<GroupLockButton locked={isLocked("group-oscillators")} label="Oscillators" onToggle={() => toggleLock("group-oscillators")} />}
-          >
-            {oscillators.filter((osc) => osc.added).map((osc) => {
-              const sectionId = `osc-${osc.id}`;
-              const isOpen = isSectionOpen(sectionId);
-              const oscLocked = isLocked(`osc-${osc.id}`) || isLocked("group-oscillators");
-
-              return (
-                <Section
-                  key={osc.id}
-                  level={2}
-                  title={`Osc ${osc.id}`}
-                  preview={<WavePreview values={morphedWaveSamples(osc, waveValueAt)} />}
-                  summary={`${osc.type}${(osc.morph ?? 0) > 0 ? `→${osc.morphType}` : ""} · ${osc.octave > 0 ? "+" : ""}${osc.octave} oct · ${osc.detune > 0 ? "+" : ""}${osc.detune}¢ · ${osc.gain.toFixed(2)}${(osc.unison ?? 1) > 1 ? ` · ×${osc.unison}` : ""}${osc.mod === "fm" ? " · FM" : osc.mod === "sync" ? " · sync" : ""}`}
-                  open={isOpen}
-                  onToggle={() => toggleSection(sectionId)}
-                  enabled={osc.enabled}
-                  className={isLocked(`osc-${osc.id}`) ? "frozen" : ""}
-                  actions={
-                    <>
-                      <GroupLockButton locked={isLocked(`osc-${osc.id}`)} label={`Osc ${osc.id}`} onToggle={() => toggleLock(`osc-${osc.id}`)} />
-                      <PowerToggle on={osc.enabled} onToggle={() => updateOscillator(osc.id, "enabled", !osc.enabled)} disabled={oscLocked} label={`Osc ${osc.id}`} />
-                      <button
-                        type="button"
-                        className="mod-slot-remove"
-                        onClick={() => removeOscillator(osc.id)}
-                        disabled={oscLocked}
-                        title={`Remove Osc ${osc.id}`}
-                        aria-label={`Remove Osc ${osc.id}`}
-                      >
-                        <X size={12} />
-                      </button>
-                    </>
-                  }
-                >
-                  <div className="wave-buttons compact five">
-                    {waveTypes.map((type) => (
-                      <button key={type} className={osc.type === type ? "active" : ""} onClick={() => selectOscillatorWave(osc.id, type)} disabled={oscLocked}>
-                        {type}
-                      </button>
-                    ))}
-                  </div>
-
-                  {osc.type === "draw" ? (
-                    <ShapeEditor
-                      shape={osc.wave || createDefaultWave()}
-                      bipolar
-                      disabled={oscLocked}
-                      presets={["sine", "triangle", "rampDown", "square", "random"]}
-                      onChange={(wave) => updateOscillator(osc.id, "wave", wave)}
-                    />
-                  ) : (
-                    <WavePreview className="wave-preview large" width={320} height={80} values={morphedWaveSamples(osc, waveValueAt, 160)} />
-                  )}
-
-                  <div className="param-grid">
-                    <NumberControl label="Octave" value={osc.octave} min={-2} max={2} step={1} decimals={0} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "octave", value)} />
-                    <NumberControl label="Detune" value={osc.detune} min={-50} max={50} step={1} unit="c" decimals={0} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "detune", value)} />
-                    <NumberControl label="Gain" value={osc.gain} min={0} max={0.8} step={0.01} decimals={2} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "gain", value)} />
-                    <NumberControl label="Pan" value={osc.pan ?? 0} min={-1} max={1} step={0.01} decimals={2} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "pan", value)} />
-                  </div>
-
-                  <div className="osc-subhead">Morph to</div>
-                  <div className="wave-buttons compact five">
-                    {waveTypes.map((type) => (
-                      <button key={type} className={osc.morphType === type ? "active" : ""} onClick={() => selectMorphWave(osc.id, type)} disabled={oscLocked}>
-                        {type}
-                      </button>
-                    ))}
-                  </div>
-                  {osc.morphType === "draw" && (
-                    <ShapeEditor
-                      shape={osc.morphWave || createDefaultWave()}
-                      bipolar
-                      disabled={oscLocked}
-                      presets={["sine", "triangle", "rampDown", "square", "random"]}
-                      onChange={(wave) => updateOscillator(osc.id, "morphWave", wave)}
-                    />
-                  )}
-                  <SliderControl label="Morph" value={osc.morph ?? 0} min={0} max={1} step={0.01} decimals={2} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "morph", value)} />
-
-                  <div className="osc-subhead">Unison</div>
-                  <div className="param-grid">
-                    <SliderControl label="Voices" value={osc.unison ?? 1} min={1} max={7} step={1} decimals={0} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "unison", value)} />
-                    <SliderControl label="Spread" value={osc.unisonSpread ?? 20} min={0} max={100} step={1} unit="c" decimals={0} disabled={oscLocked || (osc.unison ?? 1) < 2} onChange={(value) => updateOscillator(osc.id, "unisonSpread", value)} />
-                  </div>
-
-                  <div className="osc-subhead">Modulation</div>
-                  <div className="segmented">
-                    {[["none", "None"], ["fm", "FM"], ["sync", "Hard sync"]].map(([mod, label]) => (
-                      <button key={mod} type="button" className={(osc.mod ?? "none") === mod ? "active" : ""} onClick={() => updateOscillator(osc.id, "mod", mod)} disabled={oscLocked}>
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                  {osc.mod === "fm" && (
-                    <div className="param-grid">
-                      <SliderControl label="FM index" value={osc.modAmount ?? 2} min={0} max={10} step={0.05} decimals={2} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "modAmount", value)} />
-                      <label className="select-label stacked">
-                        Ratio
-                        <select value={osc.modRatio ?? 1} disabled={oscLocked} onChange={(e) => updateOscillator(osc.id, "modRatio", Number(e.target.value))}>
-                          {fmRatios.map((ratio) => (
-                            <option key={ratio} value={ratio}>
-                              {ratio}:1
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    </div>
-                  )}
-                  {osc.mod === "sync" && (
-                    <SliderControl label="Sync ratio" value={Math.max(1, osc.modAmount ?? 2)} min={1} max={8} step={0.01} decimals={2} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "modAmount", value)} />
-                  )}
-                </Section>
-              );
-            })}
-
-            <button
-              type="button"
-              className="patch-button mod-add"
-              onClick={addOscillator}
-              disabled={isLocked("group-oscillators") || oscillators.every((osc) => osc.added || isLocked(`osc-${osc.id}`))}
-            >
-              <Plus size={13} />
-              Oscillator <span className="modulator-count">{oscillators.filter((osc) => osc.added).length}/{oscillators.length}</span>
-            </button>
-            <Section
-              level={2}
-              title="Noise"
-              enabled={noiseEnabled}
-              summary={noiseEnabled ? `${noiseFilterTypes.find(([id]) => id === noiseFilterType)?.[1].toLowerCase()} ${Math.round(noiseColor)} Hz · level ${noiseLevel.toFixed(3)}${noiseSnap !== "off" ? ` · ${noiseSnap} snap` : ""}` : noiseSnap !== "off" ? `${noiseSnap} snap` : "off"}
-              open={isSectionOpen("noise")}
-              onToggle={() => toggleSection("noise")}
-              className={`${isLocked("group-noise") ? "frozen" : ""} ${noiseEnabled ? "" : "disabled"}`}
-              actions={
-                <>
-                  <GroupLockButton locked={isLocked("group-noise")} label="Noise" onToggle={() => toggleLock("group-noise")} />
-                  <button className={noiseEnabled ? "toggle active" : "toggle"} onClick={() => setNoiseEnabled((v) => !v)} disabled={isLocked("group-noise") || isLocked("group-oscillators")}>
-                    {noiseEnabled ? "On" : "Off"}
-                  </button>
-                </>
-              }
-            >
-              <NumberControl label="Level" value={noiseLevel} min={0} max={0.3} step={0.001} decimals={3} locked={isLocked("group-noise") || isLocked("group-oscillators")} onChange={setNoiseLevel} />
-              <div className="segmented">
-                {noiseFilterTypes.map(([id, label]) => (
-                  <button key={id} type="button" className={noiseFilterType === id ? "active" : ""} onClick={() => setNoiseFilterType(id)} disabled={isLocked("group-noise") || isLocked("group-oscillators")}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <div className="param-grid">
-                <SliderControl label="Color" value={noiseColor} min={100} max={12000} unit="Hz" decimals={0} log disabled={isLocked("group-noise") || isLocked("group-oscillators")} onChange={setNoiseColor} />
-                <SliderControl label="Res" value={noiseResonance} min={0.1} max={10} step={0.1} decimals={1} disabled={isLocked("group-noise") || isLocked("group-oscillators")} onChange={setNoiseResonance} />
-              </div>
-              <div className="osc-subhead">Snap</div>
-              <div className="segmented" title="A short burst at the start of each note, even with the noise off">
-                {noiseSnaps.map(([id, label]) => (
-                  <button key={id} type="button" className={noiseSnap === id ? "active" : ""} onClick={() => setNoiseSnap(id)} disabled={isLocked("group-noise") || isLocked("group-oscillators")}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </Section>
-          </Section>
+          {oscillatorsSection}
+          {objectSection}
+          {voiceSection}
+          {filterSection}
+          {modulationSection}
+          {effectsSection}
         </div>
-
-        <div className="workspace-column">
-          <div className="visual-panel">
-            <Oscilloscope analyserRef={outputAnalyserRef} getLimiting={getLimiting} />
-          </div>
-
-          <Section
-            title="Object"
-            enabled={modal.enabled}
-            icon={<Box size={15} />}
-            summary={
-              modal.enabled
-                ? `${modalMaterials.find((item) => item.id === modal.material)?.label} ${modalShapes.find((item) => item.id === modal.shape)?.label.toLowerCase()} · ${modal.hardness > 0.66 ? "hard" : modal.hardness < 0.33 ? "soft" : "medium"} mallet`
-                : "off · click the object to strike it"
-            }
-            open={isSectionOpen("object")}
-            onToggle={() => toggleSection("object")}
-            className={`${isLocked("group-object") ? "frozen" : ""} ${modal.enabled ? "" : "disabled"}`}
-            actions={
-              <>
-                <GroupLockButton locked={isLocked("group-object")} label="Object" onToggle={() => toggleLock("group-object")} />
-                <button className={modal.enabled ? "toggle active" : "toggle"} onClick={() => updateModal({ enabled: !modal.enabled })} disabled={isLocked("group-object")}>
-                  {modal.enabled ? "On" : "Off"}
-                </button>
-              </>
-            }
-          >
-            <Suspense fallback={<div className="object-viewer is-loading">Loading 3D view…</div>}>
-              <ObjectViewer modal={modal} getHit={() => modalHitRef.current} onStrike={strikeObject} motion={objectMotion} />
-            </Suspense>
-            <div className="object-legend" aria-hidden="true">
-              <span>still</span>
-              <i className="object-legend-bar" />
-              <span>swings most</span>
-            </div>
-            <p className="section-note">
-              Drag the ball to aim, then let go to strike there. Colors show how far each point swings when struck at the ball. Dark lines stay still: a
-              strike on one leaves the modes that bend there silent.
-            </p>
-            <SliderControl label="Motion (view only)" value={objectMotion} min={0} max={3} step={0.05} decimals={2} onChange={setObjectMotion} />
-            <div className="segmented">
-              {modalShapes.map((shape) => (
-                <button
-                  key={shape.id}
-                  type="button"
-                  title={shape.note}
-                  className={modal.shape === shape.id ? "active" : ""}
-                  onClick={() => updateModal({ shape: shape.id, strikeU: shape.strike[0], strikeV: shape.strike[1] })}
-                  disabled={isLocked("group-object")}
-                >
-                  {shape.label}
-                </button>
-              ))}
-            </div>
-            <div className="segmented">
-              {modalMaterials.map((material) => (
-                <button
-                  key={material.id}
-                  type="button"
-                  title={material.note}
-                  className={modal.material === material.id ? "active" : ""}
-                  onClick={() => updateModal({ material: material.id })}
-                  disabled={isLocked("group-object")}
-                >
-                  {material.label}
-                </button>
-              ))}
-            </div>
-            <div className="param-grid">
-              <SliderControl label="Hardness" value={modal.hardness} min={0} max={1} step={0.01} decimals={2} disabled={isLocked("group-object")} onChange={(hardness) => updateModal({ hardness })} />
-              <SliderControl label="Decay" value={modal.decay} min={0.1} max={4} unit="×" decimals={2} log disabled={isLocked("group-object")} onChange={(decay) => updateModal({ decay })} />
-              <SliderControl label="Stretch" value={modal.stretch} min={-0.5} max={0.5} step={0.01} decimals={2} disabled={isLocked("group-object")} onChange={(stretch) => updateModal({ stretch })} />
-              <SliderControl label="Level" value={modal.level} min={0} max={1} step={0.01} decimals={2} disabled={isLocked("group-object")} onChange={(level) => updateModal({ level })} />
-              <SliderControl
-                label={{ membrane: "Strike radius", bell: "Strike angle" }[modal.shape] ?? "Strike X"}
-                value={modal.strikeU}
-                min={0}
-                max={1}
-                step={0.01}
-                decimals={2}
-                disabled={isLocked("group-object")}
-                onChange={(strikeU) => updateModal({ strikeU })}
-              />
-              {modal.shape !== "bar" && modal.shape !== "string" && (
-                <SliderControl
-                  label={{ membrane: "Strike angle", bell: "Strike height" }[modal.shape] ?? "Strike Y"}
-                  value={modal.strikeV}
-                  min={0}
-                  max={1}
-                  step={0.01}
-                  decimals={2}
-                  disabled={isLocked("group-object")}
-                  onChange={(strikeV) => updateModal({ strikeV })}
-                />
-              )}
-            </div>
-          </Section>
-
-          <Section
-            title="Modulation"
-            icon={<Activity size={15} />}
-            summary={
-              modulation.routes.length === 0
-                ? "No routes"
-                : modulation.routes.map((route) => `${getSourceInfo(route.source, modulation.modulators)?.label} → ${getModTarget(route.target)?.label}`).join(" · ")
-            }
-            open={isSectionOpen("modulation")}
-            onToggle={() => toggleSection("modulation")}
-            className={modulationFrozen ? "frozen" : ""}
-            actions={<GroupLockButton locked={modulationFrozen} label="Modulation" onToggle={() => setLockGroup(modulationLockKeys, !modulationFrozen)} />}
-          >
-            <ModulatorsPanel
-              modulation={modulation}
-              onChange={setModulation}
-              getPlayhead={getModulatorPlayhead}
-              disabled={isLocked("group-modulators")}
-              routingDisabled={isLocked("group-routing")}
-            />
-            <div className="osc-subhead">Routes</div>
-            <RoutingPanel modulation={modulation} onChange={setModulation} disabled={isLocked("group-routing")} />
-          </Section>
-        </div>
-
-        <div className="workspace-column">
-          <Section
-            title="Voice"
-            icon={<Music size={15} />}
-            preview={<WavePreview values={envelopeDisplaySamples(Math.max(attack, 0.006), decay, sustain, release)} />}
-            summary={`A ${formatSeconds(attack)} · D ${formatSeconds(decay)} · S ${sustain.toFixed(2)} · R ${formatSeconds(release)} · ${voiceMode === "poly" ? "poly" : `${voiceMode}, glide ${formatSeconds(glideTime)}`}`}
-            open={isSectionOpen("voice")}
-            onToggle={() => toggleSection("voice")}
-            className={voiceFrozen ? "frozen" : ""}
-            actions={<GroupLockButton locked={voiceFrozen} label="Voice" onToggle={() => setLockGroup(voiceLockKeys, !voiceFrozen)} />}
-          >
-            <WavePreview className="wave-preview large" width={320} height={70} values={envelopeDisplaySamples(Math.max(attack, 0.006), decay, sustain, release, 160)} />
-            <div className="param-grid">
-              <NumberControl label="Attack" value={attack} min={0.001} max={1} step={0.001} unit="s" decimals={3} locked={isLocked("group-envelope")} onChange={setAttack} />
-              <NumberControl label="Decay" value={decay} min={0.001} max={1} step={0.001} unit="s" decimals={3} locked={isLocked("group-envelope")} onChange={setDecay} />
-              <NumberControl label="Sustain" value={sustain} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-envelope")} onChange={setSustain} />
-              <NumberControl label="Release" value={release} min={0.01} max={2} step={0.01} unit="s" decimals={2} locked={isLocked("group-envelope")} onChange={setRelease} />
-            </div>
-            <div className="segmented">
-              {[["poly", "Poly"], ["mono", "Mono"], ["legato", "Legato"]].map(([mode, label]) => (
-                <button key={mode} type="button" className={voiceMode === mode ? "active" : ""} onClick={() => setVoiceMode(mode)} disabled={isLocked("group-voice")}>
-                  {label}
-                </button>
-              ))}
-            </div>
-            <p className="section-note">
-              {voiceMode === "poly" && "Every note gets its own voice. Glide applies in mono and legato."}
-              {voiceMode === "mono" && "One note at a time; each new note restarts and glides from the last."}
-              {voiceMode === "legato" && "One note at a time; overlapping notes slide without restarting (808 slides)."}
-            </p>
-            <SliderControl label="Glide" value={glideTime} min={0} max={1} step={0.005} unit="s" decimals={3} disabled={isLocked("group-voice") || voiceMode === "poly"} onChange={setGlideTime} />
-          </Section>
-
-          <Section
-            title="Filter"
-            icon={<Filter size={15} />}
-            preview={<WavePreview values={filterResponseSamples(filterVisualSettings)} />}
-            summary={`${filterEnabled ? `${filterType}${filterType === "formant" ? ` ${vowelLabels[Math.round(filterVowel)]}` : ` · ${Math.round(filterCutoff)} Hz`} · Q ${filterResonance.toFixed(1)}` : "off"}${filter2Enabled ? ` · + ${filter2Type}` : ""}`}
-            open={isSectionOpen("filter")}
-            onToggle={() => toggleSection("filter")}
-            className={isLocked("group-filter") ? "frozen" : ""}
-            actions={
-              <>
-                <GroupLockButton locked={isLocked("group-filter")} label="Filter" onToggle={() => toggleLock("group-filter")} />
-                <PowerToggle on={filterEnabled} onToggle={() => setFilterEnabled((v) => !v)} disabled={isLocked("group-filter")} label="Filter 1" />
-              </>
-            }
-          >
-            <div className="segmented">
-              {filterTypes.map((type) => (
-                <button key={type} type="button" className={filterType === type ? "active" : ""} onClick={() => setFilterType(type)} disabled={isLocked("group-filter")}>
-                  {type}
-                </button>
-              ))}
-            </div>
-            <WavePreview className="wave-preview large" width={320} height={70} values={filterResponseSamples(filterVisualSettings, 160)} />
-            <div className="param-grid">
-              {filterType === "formant" ? (
-                <SliderControl
-                  label={`Vowel ${vowelLabels[Math.round(filterVowel)]}`}
-                  value={filterVowel}
-                  min={0}
-                  max={4}
-                  step={0.01}
-                  decimals={2}
-                  disabled={isLocked("group-filter")}
-                  onChange={setFilterVowel}
-                />
-              ) : (
-                <NumberControl label={filterType === "comb" ? "Tune" : "Cutoff"} value={filterCutoff} min={80} max={12000} step={1} unit="Hz" decimals={0} locked={isLocked("group-filter")} onChange={setFilterCutoff} />
-              )}
-              <NumberControl label={filterType === "comb" ? "Feedback" : "Res"} value={filterResonance} min={0.1} max={18} step={0.1} decimals={1} locked={isLocked("group-filter")} onChange={setFilterResonance} />
-            </div>
-
-            {filterEnvelopeRoute ? (
-              <p className="section-note">
-                Filter envelope: {getModulatorLabel(filterEnvelopeRoute.source)} moves the cutoff by {Math.round(filterEnvelopeRoute.amount)} Hz (edit it in Modulation).
-              </p>
-            ) : (
-              <button
-                type="button"
-                className="patch-button mod-add"
-                onClick={addFilterEnvelopeModulator}
-                disabled={modulationFrozen || filterType === "formant" || filterType === "comb" || modulation.routes.length >= maxRoutes || modulation.modulators.filter((item) => item.kind === "env").length >= maxEnvelopes}
-                title={filterType === "formant" || filterType === "comb" ? `${filterType} filters have no cutoff to sweep` : "Adds an envelope in Modulation, routed to the cutoff"}
-              >
-                <Plus size={13} />
-                Filter envelope
-              </button>
-            )}
-
-            <Section
-              level={2}
-              title="Filter 2"
-              enabled={filter2Enabled}
-              preview={<WavePreview values={filter2Enabled ? filterResponseSamples({ stage1: { type: filter2Type, cutoff: filter2Cutoff, resonance: filter2Resonance, vowel: 0 } }) : filterResponseSamples({ stage1: { type: "lowpass", cutoff: 20000, resonance: 0, vowel: 0 } })} />}
-              summary={filter2Enabled ? `${filter2Type} · ${Math.round(filter2Cutoff)} Hz · ${filter2Routing}` : "off"}
-              open={isSectionOpen("filter-2")}
-              onToggle={() => toggleSection("filter-2")}
-              className={filter2Enabled ? "" : "disabled"}
-              actions={
-                <button className={filter2Enabled ? "toggle active" : "toggle"} onClick={() => setFilter2Enabled((v) => !v)} disabled={isLocked("group-filter")}>
-                  {filter2Enabled ? "On" : "Off"}
-                </button>
-              }
-            >
-              <div className="segmented">
-                {filter2Types.map((type) => (
-                  <button key={type} type="button" className={filter2Type === type ? "active" : ""} onClick={() => setFilter2Type(type)} disabled={isLocked("group-filter")}>
-                    {type}
-                  </button>
-                ))}
-              </div>
-              <div className="segmented">
-                {[["serial", "Series"], ["parallel", "Parallel"]].map(([routing, label]) => (
-                  <button key={routing} type="button" className={filter2Routing === routing ? "active" : ""} onClick={() => setFilter2Routing(routing)} disabled={isLocked("group-filter")}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <div className="param-grid">
-                <SliderControl label="Cutoff" value={filter2Cutoff} min={20} max={16000} unit="Hz" decimals={0} log disabled={isLocked("group-filter")} onChange={setFilter2Cutoff} />
-                <SliderControl label="Res" value={filter2Resonance} min={0.1} max={18} step={0.1} decimals={1} disabled={isLocked("group-filter")} onChange={setFilter2Resonance} />
-              </div>
-            </Section>
-          </Section>
-
-          <Section
-            title="Effects"
-            icon={<SlidersHorizontal size={15} />}
-            preview={<WavePreview values={effectsChainSamples(fxSettings)} />}
-            summary={fxBypass ? "Bypassed" : activeEffectNames.length > 0 ? activeEffectNames.join(" · ") : "All off"}
-            open={isSectionOpen("effects")}
-            onToggle={() => toggleSection("effects")}
-            className={allEffectsFrozen ? "frozen" : ""}
-            actions={
-              <>
-                <GroupLockButton locked={allEffectsFrozen} label="Effects" onToggle={() => setLockGroup(effectLockKeys, !allEffectsFrozen)} />
-                <button
-                  type="button"
-                  className={fxBypass ? "toggle" : "toggle active"}
-                  onClick={() => setFxBypass((v) => !v)}
-                  aria-pressed={!fxBypass}
-                  title={fxBypass ? "Effects are bypassed: click to hear them again" : "Bypass every effect (settings are kept)"}
-                >
-                  {fxBypass ? "Bypassed" : "On"}
-                </button>
-              </>
-            }
-          >
-            <Section
-              level={2}
-              title="Dynamics"
-              enabled={ottEnabled}
-              preview={<WavePreview values={ottSamples({ ottEnabled, ottDepth })} />}
-              summary={ottEnabled ? `OTT · depth ${Math.round(ottDepth * 100)}%` : "off"}
-              open={isSectionOpen("fx-dynamics")}
-              onToggle={() => toggleSection("fx-dynamics")}
-              className={isLocked("group-ott") ? "frozen" : ""}
-              actions={
-                <>
-                  <GroupLockButton locked={isLocked("group-ott")} label="Dynamics" onToggle={() => toggleLock("group-ott")} />
-                  <PowerToggle on={ottEnabled} onToggle={() => setOttEnabled((v) => !v)} disabled={isLocked("group-ott")} label="OTT" />
-                </>
-              }
-            >
-              <p className="section-note">Multiband squash on the whole mix: lifts quiet detail and flattens peaks for that loud, bright sound.</p>
-              <SliderControl label="Depth" value={ottDepth} min={0} max={1} step={0.01} decimals={2} disabled={isLocked("group-ott")} onChange={setOttDepth} />
-            </Section>
-
-            <Section
-              level={2}
-              title="Drive"
-              preview={<WavePreview values={textureSamples(fxSettings)} />}
-              summary={driveEnabled ? `${getDistortionLabel(distortionType)} ${drive.toFixed(2)}${filterDrive > 0 ? ` · pre ${filterDrive.toFixed(2)}` : ""} · tone ${Math.round(toneCutoff)} Hz` : "off"}
-              open={isSectionOpen("fx-texture")}
-              onToggle={() => toggleSection("fx-texture")}
-              enabled={driveEnabled}
-              className={isLocked("group-texture") ? "frozen" : ""}
-              actions={
-                <>
-                  <GroupLockButton locked={isLocked("group-texture")} label="Drive" onToggle={() => toggleLock("group-texture")} />
-                  <PowerToggle on={driveEnabled} onToggle={() => setDriveEnabled((v) => !v)} disabled={isLocked("group-texture")} label="Drive" />
-                </>
-              }
-            >
-              <div className="segmented">
-                {distortionTypes.map((type) => (
-                  <button key={type} type="button" className={distortionType === type ? "active" : ""} onClick={() => setDistortionType(type)} disabled={isLocked("group-texture")}>
-                    {getDistortionLabel(type)}
-                  </button>
-                ))}
-              </div>
-              <div className="param-grid">
-                <NumberControl label="Drive" value={drive} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-texture")} onChange={setDrive} />
-                <NumberControl label="Pre-filter" value={filterDrive} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-texture")} onChange={setFilterDrive} />
-                <NumberControl label="Tone" value={toneCutoff} min={400} max={16000} step={1} unit="Hz" decimals={0} locked={isLocked("group-texture")} onChange={setToneCutoff} />
-                <NumberControl label="Tone res" value={toneResonance} min={0.1} max={8} step={0.1} decimals={1} locked={isLocked("group-texture")} onChange={setToneResonance} />
-              </div>
-              <p className="section-note">Pre-filter saturates before the filter; Drive distorts after it. Tone is a lowpass after the distortion that tames fizz.</p>
-            </Section>
-
-            <Section
-              level={2}
-              title="Crush"
-              enabled={bitcrushEnabled}
-              preview={<WavePreview values={industrialSamples({ ...fxSettings, ringModEnabled: false })} />}
-              summary={bitcrushEnabled ? `${bitcrushBits}-bit · ${bitcrushAmount.toFixed(2)}` : "off"}
-              open={isSectionOpen("fx-crush")}
-              onToggle={() => toggleSection("fx-crush")}
-              className={isLocked("group-crush") ? "frozen" : ""}
-              actions={
-                <>
-                  <GroupLockButton locked={isLocked("group-crush")} label="Crush" onToggle={() => toggleLock("group-crush")} />
-                  <button className={bitcrushEnabled ? "toggle active" : "toggle"} onClick={() => setBitcrushEnabled((v) => !v)} disabled={isLocked("group-crush")}>
-                    {bitcrushEnabled ? "On" : "Off"}
-                  </button>
-                </>
-              }
-            >
-              <div className="param-grid">
-                <NumberControl label="Bit depth" value={bitcrushBits} min={2} max={16} step={1} decimals={0} locked={isLocked("group-crush")} onChange={setBitcrushBits} />
-                <NumberControl label="Rate drop" value={bitcrushAmount} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-crush")} onChange={setBitcrushAmount} />
-              </div>
-            </Section>
-
-            <Section
-              level={2}
-              title="Ring mod"
-              enabled={ringModEnabled}
-              preview={<WavePreview values={industrialSamples({ ...fxSettings, bitcrushEnabled: false })} />}
-              summary={ringModEnabled ? `×${ringModRatio} · mix ${ringModMix.toFixed(2)}` : "off"}
-              open={isSectionOpen("fx-ring")}
-              onToggle={() => toggleSection("fx-ring")}
-              className={isLocked("group-ring") ? "frozen" : ""}
-              actions={
-                <>
-                  <GroupLockButton locked={isLocked("group-ring")} label="Ring mod" onToggle={() => toggleLock("group-ring")} />
-                  <button className={ringModEnabled ? "toggle active" : "toggle"} onClick={() => setRingModEnabled((v) => !v)} disabled={isLocked("group-ring")}>
-                    {ringModEnabled ? "On" : "Off"}
-                  </button>
-                </>
-              }
-            >
-              <div className="param-grid">
-                <label className="select-label stacked">
-                  Ratio
-                  <select value={ringModRatio} disabled={isLocked("group-ring")} onChange={(e) => setRingModRatio(Number(e.target.value))}>
-                    {ringRatios.map((ratio) => (
-                      <option key={ratio} value={ratio}>
-                        ×{ratio}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <NumberControl label="Mix" value={ringModMix} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-ring")} onChange={setRingModMix} />
-              </div>
-              <p className="section-note">Multiplies the sound by a sine at a multiple of the note, adding metallic sidebands. For tremolo, route an LFO to Volume.</p>
-            </Section>
-
-            <Section
-              level={2}
-              title="Chorus"
-              enabled={chorusEnabled}
-              preview={<WavePreview values={chorusSamples(fxSettings)} />}
-              summary={chorusEnabled ? `mix ${chorusMix.toFixed(2)} · ${chorusRate.toFixed(2)} Hz · ${chorusDepthMs.toFixed(1)} ms` : "off"}
-              open={isSectionOpen("fx-chorus")}
-              onToggle={() => toggleSection("fx-chorus")}
-              className={isLocked("group-chorus") ? "frozen" : ""}
-              actions={
-                <>
-                  <GroupLockButton locked={isLocked("group-chorus")} label="Chorus" onToggle={() => toggleLock("group-chorus")} />
-                  <button className={chorusEnabled ? "toggle active" : "toggle"} onClick={() => setChorusEnabled((v) => !v)} disabled={isLocked("group-chorus")}>
-                    {chorusEnabled ? "On" : "Off"}
-                  </button>
-                </>
-              }
-            >
-              <div className="param-grid">
-                <NumberControl label="Mix" value={chorusMix} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-chorus")} onChange={setChorusMix} />
-                <RateControl
-                  label="Rate"
-                  sync={chorusSync}
-                  division={chorusDivision}
-                  value={chorusRate}
-                  min={0.05}
-                  max={8}
-                  disabled={isLocked("group-chorus")}
-                  onChange={({ sync, division, value }) => {
-                    if (sync !== undefined) setChorusSync(sync);
-                    if (division !== undefined) setChorusDivision(division);
-                    if (value !== undefined) setChorusRate(value);
-                  }}
-                />
-                <NumberControl label="Depth" value={chorusDepthMs} min={0} max={18} step={0.1} unit="ms" decimals={1} locked={isLocked("group-chorus")} onChange={setChorusDepthMs} />
-              </div>
-            </Section>
-
-            <Section
-              level={2}
-              title="Delay"
-              enabled={delayEnabled}
-              preview={<WavePreview values={delaySamples(fxSettings)} />}
-              summary={delayEnabled ? `${delayTime.toFixed(2)} s · fb ${delayFeedback.toFixed(2)} · mix ${delayMix.toFixed(2)}` : "off"}
-              open={isSectionOpen("fx-delay")}
-              onToggle={() => toggleSection("fx-delay")}
-              className={isLocked("group-delay") ? "frozen" : ""}
-              actions={
-                <>
-                  <GroupLockButton locked={isLocked("group-delay")} label="Delay" onToggle={() => toggleLock("group-delay")} />
-                  <button className={delayEnabled ? "toggle active" : "toggle"} onClick={() => setDelayEnabled((v) => !v)} disabled={isLocked("group-delay")}>
-                    {delayEnabled ? "On" : "Off"}
-                  </button>
-                </>
-              }
-            >
-              <div className="param-grid">
-                <RateControl
-                  kind="time"
-                  label="Time"
-                  sync={delaySync}
-                  division={delayDivision}
-                  value={delayTime}
-                  min={0.04}
-                  max={1.2}
-                  disabled={isLocked("group-delay")}
-                  onChange={({ sync, division, value }) => {
-                    if (sync !== undefined) setDelaySync(sync);
-                    if (division !== undefined) setDelayDivision(division);
-                    if (value !== undefined) setDelayTime(value);
-                  }}
-                />
-                <NumberControl label="Feedback" value={delayFeedback} min={0} max={0.85} step={0.01} decimals={2} locked={isLocked("group-delay")} onChange={setDelayFeedback} />
-                <NumberControl label="Mix" value={delayMix} min={0} max={0.75} step={0.01} decimals={2} locked={isLocked("group-delay")} onChange={setDelayMix} />
-              </div>
-            </Section>
-
-            <Section
-              level={2}
-              title="Reverb"
-              enabled={reverbEnabled}
-              preview={<WavePreview values={reverbSamples(fxSettings)} />}
-              summary={reverbEnabled ? `${reverbDecay.toFixed(2)} s · mix ${reverbMix.toFixed(2)}` : "off"}
-              open={isSectionOpen("fx-reverb")}
-              onToggle={() => toggleSection("fx-reverb")}
-              className={isLocked("group-reverb") ? "frozen" : ""}
-              actions={
-                <>
-                  <GroupLockButton locked={isLocked("group-reverb")} label="Reverb" onToggle={() => toggleLock("group-reverb")} />
-                  <button className={reverbEnabled ? "toggle active" : "toggle"} onClick={() => setReverbEnabled((v) => !v)} disabled={isLocked("group-reverb")}>
-                    {reverbEnabled ? "On" : "Off"}
-                  </button>
-                </>
-              }
-            >
-              <div className="param-grid">
-                <NumberControl label="Decay" value={reverbDecay} min={0.2} max={6} step={0.01} unit="s" decimals={2} locked={isLocked("group-reverb")} onChange={setReverbDecay} />
-                <NumberControl label="Mix" value={reverbMix} min={0} max={0.75} step={0.01} decimals={2} locked={isLocked("group-reverb")} onChange={setReverbMix} />
-              </div>
-            </Section>
-          </Section>
+        <div className="workspace-scope">
+          <Oscilloscope analyserRef={outputAnalyserRef} />
         </div>
       </div>
 

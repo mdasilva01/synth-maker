@@ -56,8 +56,7 @@ button {
     #06140d;
 }
 
-.topbar,
-.visual-panel {
+.topbar {
   border: 1px solid var(--border);
   background: var(--panel);
   backdrop-filter: blur(16px);
@@ -282,9 +281,6 @@ button {
   opacity: 0.35;
 }
 
-.visual-panel {
-  padding: 10px;
-}
 
 .scope {
   height: 170px;
@@ -301,67 +297,20 @@ button {
     0 18px 50px rgba(0, 0, 0, 0.24);
 }
 
-.scope-topbar {
-  height: 34px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 12px;
-  border-bottom: 1px solid rgba(207, 232, 111, 0.11);
-  background: rgba(255, 255, 255, 0.04);
-}
 
-.scope-lights {
-  display: flex;
-  gap: 6px;
-}
 
-.scope-lights span {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--green);
-  box-shadow: 0 0 10px rgba(207, 232, 111, 0.75);
-}
 
-.scope-lights span:nth-child(2) {
-  opacity: 0.5;
-}
 
-.scope-lights span:nth-child(3) {
-  opacity: 0.25;
-}
 
-.scope-readout {
-  flex: 1;
-  padding: 0 10px;
-  color: rgba(143, 220, 138, 0.85);
-  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-  font-size: 0.64rem;
-  letter-spacing: 0.06em;
-}
 
-.scope-label {
-  color: rgba(207, 232, 111, 0.78);
-  font-size: 0.66rem;
-  letter-spacing: 0.16em;
-  font-weight: 800;
-}
 
 .scope-screen {
   flex: 1;
   display: flex;
   align-items: center;
+  min-height: 0;
   padding: 12px;
-  background:
-    radial-gradient(circle at 50% 50%, rgba(207, 232, 111, 0.08), transparent 42%),
-    repeating-linear-gradient(
-      0deg,
-      rgba(207, 232, 111, 0.035),
-      rgba(207, 232, 111, 0.035) 1px,
-      transparent 1px,
-      transparent 8px
-    );
+  background: radial-gradient(circle at 50% 50%, rgba(207, 232, 111, 0.07), transparent 55%);
 }
 
 .wave-svg {
@@ -369,15 +318,6 @@ button {
   height: auto;
 }
 
-.scope-grid {
-  stroke: rgba(207, 232, 111, 0.13);
-  stroke-width: 1;
-}
-
-.axis {
-  stroke: rgba(207, 232, 111, 0.24);
-  stroke-width: 2;
-}
 
 .wave-path {
   fill: none;
@@ -859,11 +799,22 @@ select:disabled {
   flex: 1;
 }
 
+/* One column of categories on the left; the scope takes the rest. */
 .workspace {
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(360px, 520px) minmax(0, 1fr);
   gap: 10px;
+}
+
+.workspace-scope {
+  min-height: 0;
+  display: flex;
+}
+
+.workspace-scope .scope {
+  flex: 1;
+  height: auto;
 }
 
 .workspace-column {
@@ -877,18 +828,7 @@ select:disabled {
   scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
 }
 
-/* The scope grows into any free space in its column and shrinks back as
-   sections open below it. */
-.visual-panel {
-  flex: 1 0 160px;
-  display: flex;
-  max-height: 340px;
-}
 
-.visual-panel .scope {
-  flex: 1;
-  height: auto;
-}
 
 /* Collapsible sections */
 .section {
@@ -1105,36 +1045,30 @@ select:disabled {
 }
 
 @media (max-width: 1100px) {
+  /* The scope becomes a strip above the categories, and the page scrolls
+     as one. Rows must size to their content here; the columns' min-height: 0
+     (needed for per-column scrolling on wide screens) would otherwise let
+     them collapse and overlap inside the fixed-height workspace. */
   .workspace {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    /* Rows must size to their content here; the columns' min-height: 0
-       (needed for per-column scrolling on wide screens) would otherwise let
-       them collapse and overlap inside the fixed-height workspace. */
+    grid-template-columns: minmax(0, 1fr);
     grid-auto-rows: max-content;
     align-content: start;
     overflow-y: auto;
   }
 
-  .workspace-column {
-    overflow: visible;
+  .workspace-scope {
+    order: -1;
+    height: 150px;
   }
 
-  .workspace-column:last-child {
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
+  .workspace-column {
+    overflow: visible;
   }
 }
 
 @media (max-width: 720px) {
-  .workspace {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .workspace-column:last-child {
-    display: flex;
-    align-items: stretch;
+  .workspace-scope {
+    height: 110px;
   }
 
   .categories-panel {
@@ -1235,7 +1169,10 @@ and motion.
 }
 
 .wave-svg {
+  display: block;
+  width: 100%;
   height: 100%;
+  overflow: visible;
 }
 
 .wave-path {
@@ -1250,22 +1187,14 @@ and motion.
   opacity: calc(0.14 + var(--level) * 0.36);
 }
 
-.scope-lights span:nth-child(2) {
-  opacity: calc(0.3 + var(--level) * 1.4);
-}
 
-.scope-lights span:nth-child(3) {
-  opacity: calc(0.15 + var(--level) * 1.2);
-}
 
 .topbar,
-.visual-panel,
 .macro-field {
   transition: border-color 0.2s ease, box-shadow 0.25s ease, transform 0.2s ease;
 }
 
-.topbar:hover,
-.visual-panel:hover {
+.topbar:hover {
   border-color: rgba(143, 220, 138, 0.18);
 }
 
@@ -1354,11 +1283,11 @@ and motion.
 
 /* Entrance */
 .topbar,
-.visual-panel {
+.workspace-scope {
   animation: rise-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
-.visual-panel { animation-delay: 0.05s; }
+.workspace-scope { animation-delay: 0.05s; }
 
 @keyframes rise-in {
   from {
@@ -1449,7 +1378,6 @@ and motion.
 @media (prefers-reduced-motion: reduce) {
   .app::before,
   .topbar,
-  .visual-panel,
   .workspace-column,
   .app.is-randomizing .workspace-column > .section,
   .app.is-randomizing .section-level-2,
@@ -2026,50 +1954,11 @@ and motion.
   box-shadow: 0 0 6px var(--pink);
 }
 
-/* Output meter under the scope: peak level and a limiter light. */
-.scope-meter {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 10px 8px;
-  font-size: 0.66rem;
-  color: var(--muted);
-}
 
-.scope-meter-bar {
-  flex: 1;
-  height: 5px;
-  overflow: hidden;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.08);
-}
 
-.scope-meter-fill {
-  width: 0;
-  height: 100%;
-  background: linear-gradient(90deg, var(--green) 0%, var(--accent) 70%, var(--pink) 100%);
-  background-size: 100cqw 100%;
-}
 
-.scope-meter-text {
-  min-width: 52px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
 
-.scope-limit {
-  padding: 1px 5px;
-  border-radius: 4px;
-  opacity: 0.35;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-}
 
-.scope-limit.on {
-  opacity: 1;
-  color: #0b1a0e;
-  background: var(--pink);
-}
 
 /* Object view: aim cursor and the color legend (matches ObjectViewer). */
 .object-viewer canvas {
@@ -2095,4 +1984,11 @@ and motion.
   height: 6px;
   border-radius: 3px;
   background: linear-gradient(90deg, #13301c, #8fdc8a 50%, #cfe86f);
+}
+
+/* Filter 1's own switch, inside the Filter category. */
+.filter-1-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
