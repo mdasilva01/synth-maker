@@ -7,6 +7,7 @@ import {
   Filter,
   SlidersHorizontal,
   Shuffle,
+  Dices,
   Download,
   Upload,
   Lock,
@@ -37,9 +38,12 @@ import {
   getModTarget,
   getModulatorLabel,
   getSourceInfo,
+  lfoWaves,
   maxEnvelopes,
   maxRoutes,
   migrateLegacyModulation,
+  modTargets,
+  nextModulatorId,
   readModulation,
   sanitizeModulation,
 } from "./lib/modulation.js";
@@ -83,6 +87,7 @@ import {
 } from "./lib/visuals.js";
 import { ShapeEditor, WavePreview } from "./components/ShapeEditor.jsx";
 import {
+  buildPreset,
   createDefaultShapers,
   createDefaultWave,
   shaperDivisions,
@@ -1204,6 +1209,28 @@ function App() {
       setGlideTime(rand(0.03, mode === "industrial" ? 0.35 : 0.22, 3));
     }
 
+    // The struck object joins about a quarter of patches, most often
+    // percussive and plucked ones.
+    if (!isLocked("group-object")) {
+      const objectChance = isPercussiveType || type === "pluck" ? 0.35 : 0.2;
+      const shape = pick(modalShapes);
+      setModal({
+        ...modal,
+        enabled: chance(objectChance),
+        shape: shape.id,
+        material: pick(modalMaterials).id,
+        strikeU: shape.strike[0],
+        strikeV: shape.strike[1],
+        hardness: rand(0.25, 0.95, 2),
+        decay: rand(0.4, 1.8, 2),
+        stretch: rand(-0.15, 0.15, 2),
+        level: rand(0.3, 0.8, 2),
+      });
+    }
+
+    setIfUnlocked(setChorusSync, chance(0.3), "group-chorus");
+    setIfUnlocked(setChorusDivision, pick(["1/1", "1/2", "1/4"]), "group-chorus");
+
     if (!isLocked("group-ott")) {
       const ottChance = { clean: 0.08, balanced: 0.3, industrial: 0.55 }[mode] ?? 0.3;
       setOttEnabled(chance(ottChance));
@@ -1237,6 +1264,217 @@ function App() {
           routes: [...generated.routes, ...current.routes.filter((route) => builtinSources.some((source) => source.id === route.source))],
         })
       );
+    }
+  }
+
+  // Chaos: every unfrozen setting rolled evenly across its whole range.
+  // Switches are 50/50, choices equally likely, and frequencies, rates and
+  // times spread on a log scale (so each octave or doubling is equally
+  // likely, rather than mostly highs). Two guards stay on: at least one
+  // sound source, and resonance capped at high cutoffs to protect ears.
+  function chaosParameters() {
+    checkpoint();
+    const coin = () => Math.random() < 0.5;
+    const uniform = (min, max) => min + Math.random() * (max - min);
+    const logUniform = (min, max) => min * (max / min) ** Math.random();
+    const round = (value, decimals) => Number(value.toFixed(decimals));
+    const divisions = Object.keys(shaperDivisions);
+    const unlocked = (key) => !isLocked(key);
+
+    randomizeAxisLocks.forEach(({ key }) => {
+      if (!unlocked(key)) return;
+      if (key === "macro-type") setSynthType(pick(synthTypeOptions).id);
+      if (key === "macro-character") setSynthCharacter(pick(characterOptions).id);
+      if (key === "macro-motion") setSynthMotion(pick(motionOptions).id);
+      if (key === "macro-space") setSynthSpace(pick(spaceOptions).id);
+    });
+
+    const oscillatorsFree = unlocked("group-oscillators");
+    let nextOscillators = oscillators;
+    if (oscillatorsFree) {
+      nextOscillators = oscillators.map((osc) => {
+        if (isLocked(`osc-${osc.id}`)) return osc;
+        const on = coin();
+        const mod = pick(["none", "fm", "sync"]);
+        const type = pick(waveTypes);
+        const morphType = pick(waveTypes);
+        return {
+          ...osc,
+          added: on,
+          enabled: on,
+          type,
+          wave: type === "draw" ? randomWaveShape({ jagged: coin() }) : osc.wave,
+          octave: randInt(-2, 2),
+          detune: randInt(-50, 50),
+          gain: round(uniform(0, 0.8), 2),
+          pan: round(uniform(-1, 1), 2),
+          phase: 0,
+          unison: randInt(1, 7),
+          unisonSpread: randInt(0, 100),
+          mod,
+          modAmount: mod === "sync" ? round(uniform(1, 8), 2) : round(uniform(0, 10), 2),
+          modRatio: pick(fmRatios),
+          morph: round(uniform(0, 1), 2),
+          morphType,
+          morphWave: morphType === "draw" ? randomWaveShape({ jagged: coin() }) : osc.morphWave,
+        };
+      });
+    }
+
+    const noiseFree = unlocked("group-noise") && oscillatorsFree;
+    const nextNoise = noiseFree ? coin() : noiseEnabled;
+    if (noiseFree) {
+      setNoiseEnabled(nextNoise);
+      setNoiseLevel(round(uniform(0, 0.3), 3));
+      setNoiseFilterType(pick(noiseFilterTypes)[0]);
+      setNoiseColor(Math.round(logUniform(100, 12000)));
+      setNoiseResonance(round(uniform(0.1, 10), 1));
+      setNoiseSnap(pick(noiseSnaps)[0]);
+    }
+
+    let nextModal = modal;
+    if (unlocked("group-object")) {
+      nextModal = {
+        ...modal,
+        enabled: coin(),
+        shape: pick(modalShapes).id,
+        material: pick(modalMaterials).id,
+        strikeU: round(uniform(0, 1), 2),
+        strikeV: round(uniform(0, 1), 2),
+        hardness: round(uniform(0, 1), 2),
+        decay: round(logUniform(0.1, 4), 2),
+        stretch: round(uniform(-0.5, 0.5), 2),
+        level: round(uniform(0, 1), 2),
+      };
+      setModal(nextModal);
+    }
+
+    // At least one source: turn on an unfrozen oscillator if nothing sounds.
+    if (!nextOscillators.some((osc) => osc.enabled) && !nextNoise && !nextModal.enabled) {
+      const free = nextOscillators.filter((osc) => oscillatorsFree && !isLocked(`osc-${osc.id}`));
+      if (free.length) {
+        const chosen = pick(free).id;
+        nextOscillators = nextOscillators.map((osc) => (osc.id === chosen ? { ...osc, added: true, enabled: true, gain: Math.max(osc.gain, 0.2) } : osc));
+      } else if (noiseFree) setNoiseEnabled(true);
+    }
+    if (oscillatorsFree) setOscillators(nextOscillators);
+
+    if (unlocked("group-voice")) {
+      setVoiceMode(pick(voiceModes));
+      setGlideTime(round(logUniform(0.005, 1), 3));
+    }
+    if (unlocked("group-envelope")) {
+      setAttack(round(logUniform(0.001, 1), 3));
+      setDecay(round(logUniform(0.001, 1), 3));
+      setSustain(round(uniform(0, 1), 2));
+      setRelease(round(logUniform(0.01, 2), 2));
+    }
+
+    if (unlocked("group-filter")) {
+      const cutoff = Math.round(logUniform(80, 12000));
+      const cutoff2 = Math.round(logUniform(20, 16000));
+      setFilterEnabled(coin());
+      setFilterType(pick(filterTypes));
+      setFilterCutoff(cutoff);
+      setFilterResonance(round(uniform(0.1, maxResonanceAt(cutoff)), 1));
+      setFilterVowel(round(uniform(0, 4), 2));
+      setFilter2Enabled(coin());
+      setFilter2Type(pick(filter2Types));
+      setFilter2Cutoff(cutoff2);
+      setFilter2Resonance(round(uniform(0.1, maxResonanceAt(cutoff2)), 1));
+      setFilter2Routing(coin() ? "serial" : "parallel");
+    }
+
+    if (unlocked("group-modulators") && unlocked("group-routing")) {
+      let next = { modulators: [], routes: [] };
+      const addRoutes = (id) => {
+        const target = pick(modTargets);
+        next.routes.push({ source: id, target: target.id, amount: round(uniform(-target.range, target.range), target.decimals) });
+      };
+      for (let i = randInt(0, 3); i > 0; i--) {
+        const id = nextModulatorId(next.modulators, "lfo");
+        const wave = pick(lfoWaves).id;
+        next.modulators.push(
+          createLfo(id, {
+            enabled: coin(),
+            polarity: coin() ? "bipolar" : "unipolar",
+            wave,
+            shape: wave === "custom" ? randomWaveShape({ jagged: coin() }) : buildPreset(wave),
+            sync: coin(),
+            division: pick(divisions),
+            rate: round(logUniform(0.02, 80), 2),
+          })
+        );
+        addRoutes(id);
+      }
+      for (let i = randInt(0, 3); i > 0; i--) {
+        const id = nextModulatorId(next.modulators, "env");
+        next.modulators.push(
+          createEnvelope(id, {
+            enabled: coin(),
+            polarity: coin() ? "bipolar" : "unipolar",
+            style: coin() ? "adsr" : "curve",
+            attack: round(logUniform(0.001, 4), 3),
+            decay: round(logUniform(0.001, 4), 3),
+            sustain: round(uniform(0, 1), 2),
+            release: round(logUniform(0.01, 6), 2),
+            shape: randomWaveShape({ jagged: coin() }),
+            sync: coin(),
+            division: pick(divisions),
+            length: round(logUniform(0.02, 8), 2),
+          })
+        );
+        addRoutes(id);
+      }
+      builtinSources.forEach((source) => {
+        if (coin()) addRoutes(source.id);
+      });
+      setModulation(sanitizeModulation(next));
+    }
+
+    if (unlocked("group-texture")) {
+      const tone = Math.round(logUniform(400, 16000));
+      setDriveEnabled(coin());
+      setDistortionType(pick(distortionTypes));
+      setDrive(round(uniform(0, 1), 2));
+      setFilterDrive(round(uniform(0, 1), 2));
+      setToneCutoff(tone);
+      setToneResonance(round(uniform(0.1, Math.min(8, maxResonanceAt(tone))), 1));
+    }
+    if (unlocked("group-ott")) {
+      setOttEnabled(coin());
+      setOttDepth(round(uniform(0, 1), 2));
+    }
+    if (unlocked("group-crush")) {
+      setBitcrushEnabled(coin());
+      setBitcrushBits(randInt(2, 16));
+      setBitcrushAmount(round(uniform(0, 1), 2));
+    }
+    if (unlocked("group-ring")) {
+      setRingModEnabled(coin());
+      setRingModRatio(pick(ringRatios));
+      setRingModMix(round(uniform(0, 1), 2));
+    }
+    if (unlocked("group-chorus")) {
+      setChorusEnabled(coin());
+      setChorusMix(round(uniform(0, 1), 2));
+      setChorusRate(round(logUniform(0.05, 8), 2));
+      setChorusSync(coin());
+      setChorusDivision(pick(divisions));
+      setChorusDepthMs(round(uniform(0, 18), 1));
+    }
+    if (unlocked("group-delay")) {
+      setDelayEnabled(coin());
+      setDelayTime(round(logUniform(0.04, 1.2), 2));
+      setDelaySync(coin());
+      setDelayDivision(pick(divisions));
+      setDelayFeedback(round(uniform(0, 0.85), 2));
+      setDelayMix(round(uniform(0, 0.75), 2));
+    }
+    if (unlocked("group-reverb")) {
+      setReverbEnabled(coin());
+      setReverbDecay(round(logUniform(0.2, 6), 2));
+      setReverbMix(round(uniform(0, 0.75), 2));
     }
   }
 
@@ -2305,6 +2543,16 @@ function App() {
           <button className="randomize-button" onClick={randomizeParameters}>
             <Shuffle size={15} />
             Randomize
+          </button>
+
+          <button
+            type="button"
+            className="patch-button chaos-button topbar-secondary"
+            onClick={chaosParameters}
+            title="Roll every unfrozen setting evenly across its whole range: switches 50/50, choices equally likely"
+          >
+            <Dices size={14} />
+            Chaos
           </button>
 
           <button
