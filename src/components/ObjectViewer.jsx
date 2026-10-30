@@ -1,7 +1,8 @@
-// 3D view of the struck object. At rest the surface is colored by how much
-// each point moves when struck where the marker is (dark lines are nodes);
-// after a note it plays the modes back in slow motion. Clicking the surface
-// moves the strike point there and strikes it.
+// 3D view of the struck object. At rest the surface is colored by how far
+// each point swings when struck where the marker is (dark lines are nodes:
+// places that stay still); after a note it plays the modes back in slow
+// motion. Drag the marker over the surface to aim (the colors follow live);
+// letting go strikes there. `motion` scales the animation only.
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { evaluateMode, getModes } from "../lib/modal.js";
@@ -101,14 +102,62 @@ function buildObject(shape) {
   return { geometry, base: Float32Array.from(position.array), uv, direction, tilt };
 }
 
-export default function ObjectViewer({ modal, getHit, onStrike }) {
+// The rest map and strike marker for a strike point. Mode amplitudes are
+// already normalized (they sum to 1), so colors use one fixed scale: moving
+// the strike changes where the color is, not the whole palette.
+function applyStrike(state, modal) {
+  const modes = getModes(modal);
+  const { uv, base } = state.object;
+  const count = uv.length / 2;
+  const modeValues = new Float32Array(modes.length * count);
+  const rest = new Float32Array(count);
+  let largest = 1e-6;
+
+  // At rest, show the shape the strike first pushes the object into (every
+  // mode at its peak): its zero lines are where this strike leaves it still.
+  for (let i = 0; i < count; i++) {
+    let deflection = 0;
+    modes.forEach((mode, k) => {
+      const value = evaluateMode(modal, mode, uv[i * 2], uv[i * 2 + 1]);
+      modeValues[k * count + i] = value;
+      deflection += mode.amp * value;
+    });
+    rest[i] = Math.min(1, Math.abs(deflection) * 1.3) ** 0.7;
+    largest = Math.max(largest, Math.abs(deflection));
+  }
+
+  // Strike marker on the vertex nearest the strike point.
+  let nearest = 0;
+  let best = Infinity;
+  const wrapsU = modal.shape === "bell";
+  const wrapsV = modal.shape === "membrane";
+  for (let i = 0; i < count; i++) {
+    const du = wrapsU ? wrapDistance(uv[i * 2], modal.strikeU) : uv[i * 2] - modal.strikeU;
+    const dv = wrapsV ? wrapDistance(uv[i * 2 + 1], modal.strikeV) * modal.strikeU : uv[i * 2 + 1] - modal.strikeV;
+    const distance = du * du + dv * dv;
+    if (distance < best) {
+      best = distance;
+      nearest = i;
+    }
+  }
+  // The marker sits in the object's group, so its position is local.
+  const lift = new THREE.Vector3().fromArray(state.object.direction, nearest * 3).multiplyScalar(0.08);
+  state.marker.position.fromArray(base, nearest * 3).add(lift);
+
+  // Motion is scaled per strike so the slow-motion playback stays visible.
+  Object.assign(state, { modes, modeValues, rest, scale: 0.22 / largest });
+}
+
+export default function ObjectViewer({ modal, getHit, onStrike, motion = 1 }) {
   const containerRef = useRef(null);
   const modalRef = useRef(modal);
+  const motionRef = useRef(motion);
   const callbacksRef = useRef({ getHit, onStrike });
   const sceneRef = useRef(null);
 
   useEffect(() => {
     callbacksRef.current = { getHit, onStrike };
+    motionRef.current = motion;
   });
 
   // Renderer, camera and lights live for the component's lifetime.
@@ -149,21 +198,51 @@ export default function ObjectViewer({ modal, getHit, onStrike }) {
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
-    function handlePointerDown(event) {
-      if (!state.mesh) return;
+    // The surface point under the pointer, in surface coordinates, or null.
+    function surfaceAt(event) {
+      if (!state.mesh) return null;
       const rect = renderer.domElement.getBoundingClientRect();
       pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
       raycaster.setFromCamera(pointer, camera);
       const hit = raycaster.intersectObject(state.mesh)[0];
-      if (!hit?.face) return;
-      // Nearest corner of the hit triangle, in surface coordinates.
+      if (!hit?.face) return null;
+      // Nearest corner of the hit triangle.
       const local = state.mesh.worldToLocal(hit.point.clone());
       const corner = [hit.face.a, hit.face.b, hit.face.c]
         .map((index) => ({ index, distance: new THREE.Vector3().fromArray(state.object.base, index * 3).distanceTo(local) }))
         .sort((a, b) => a.distance - b.distance)[0].index;
-      callbacksRef.current.onStrike?.(state.object.uv[corner * 2], state.object.uv[corner * 2 + 1]);
+      return [state.object.uv[corner * 2], state.object.uv[corner * 2 + 1]];
+    }
+
+    // Aiming: the marker and colors follow the pointer while it is down;
+    // the strike happens on release.
+    let aim = null;
+    function handlePointerDown(event) {
+      aim = surfaceAt(event);
+      if (!aim) return;
+      renderer.domElement.setPointerCapture(event.pointerId);
+      renderer.domElement.classList.add("is-aiming");
+      applyStrike(state, { ...modalRef.current, strikeU: aim[0], strikeV: aim[1] });
+    }
+    function handlePointerMove(event) {
+      if (!aim) return;
+      const next = surfaceAt(event);
+      if (!next) return;
+      aim = next;
+      applyStrike(state, { ...modalRef.current, strikeU: aim[0], strikeV: aim[1] });
+    }
+    function handlePointerUp() {
+      if (!aim) return;
+      renderer.domElement.classList.remove("is-aiming");
+      callbacksRef.current.onStrike?.(aim[0], aim[1]);
+      aim = null;
+      // Back in step with the patch (a frozen object keeps its strike point).
+      requestAnimationFrame(() => state.object && applyStrike(state, modalRef.current));
     }
     renderer.domElement.addEventListener("pointerdown", handlePointerDown);
+    renderer.domElement.addEventListener("pointermove", handlePointerMove);
+    renderer.domElement.addEventListener("pointerup", handlePointerUp);
+    renderer.domElement.addEventListener("pointercancel", handlePointerUp);
 
     let frame = 0;
     const clock = new THREE.Clock();
@@ -192,7 +271,7 @@ export default function ObjectViewer({ modal, getHit, onStrike }) {
       for (let i = 0; i < count; i++) {
         let displacement = 0;
         if (moving) for (let k = 0; k < modes.length; k++) displacement += weights[k] * modeValues[k * count + i];
-        const offset = displacement * state.scale;
+        const offset = displacement * state.scale * motionRef.current;
         for (let axis = 0; axis < 3; axis++) {
           position.array[i * 3 + axis] = object.base[i * 3 + axis] + object.direction[i * 3 + axis] * offset;
         }
@@ -213,6 +292,9 @@ export default function ObjectViewer({ modal, getHit, onStrike }) {
       cancelAnimationFrame(frame);
       observer.disconnect();
       renderer.domElement.removeEventListener("pointerdown", handlePointerDown);
+      renderer.domElement.removeEventListener("pointermove", handlePointerMove);
+      renderer.domElement.removeEventListener("pointerup", handlePointerUp);
+      renderer.domElement.removeEventListener("pointercancel", handlePointerUp);
       state.mesh?.geometry.dispose();
       renderer.dispose();
       renderer.domElement.remove();
@@ -236,52 +318,12 @@ export default function ObjectViewer({ modal, getHit, onStrike }) {
     Object.assign(state, { object, mesh, wire });
   }, [modal.shape]);
 
-  // Recompute mode shapes, the rest heat map and the strike marker when the
+  // Recompute mode shapes, the rest map and the strike marker when the
   // sound's modes or the strike point change.
   useEffect(() => {
     modalRef.current = modal;
     const state = sceneRef.current;
-    if (!state?.object) return;
-    const modes = getModes(modal);
-    const { uv, base } = state.object;
-    const count = uv.length / 2;
-    const modeValues = new Float32Array(modes.length * count);
-    const rest = new Float32Array(count);
-    let largest = 1e-6;
-
-    // At rest, show the shape the strike first pushes the object into (every
-    // mode at its peak): its zero lines are where this strike leaves it still.
-    for (let i = 0; i < count; i++) {
-      let deflection = 0;
-      modes.forEach((mode, k) => {
-        const value = evaluateMode(modal, mode, uv[i * 2], uv[i * 2 + 1]);
-        modeValues[k * count + i] = value;
-        deflection += mode.amp * value;
-      });
-      rest[i] = Math.abs(deflection);
-      largest = Math.max(largest, rest[i]);
-    }
-    for (let i = 0; i < count; i++) rest[i] = (rest[i] / largest) ** 0.7;
-
-    // Strike marker on the vertex nearest the strike point.
-    let nearest = 0;
-    let best = Infinity;
-    const wrapsU = modal.shape === "bell";
-    const wrapsV = modal.shape === "membrane";
-    for (let i = 0; i < count; i++) {
-      const du = wrapsU ? wrapDistance(uv[i * 2], modal.strikeU) : uv[i * 2] - modal.strikeU;
-      const dv = wrapsV ? wrapDistance(uv[i * 2 + 1], modal.strikeV) * modal.strikeU : uv[i * 2 + 1] - modal.strikeV;
-      const distance = du * du + dv * dv;
-      if (distance < best) {
-        best = distance;
-        nearest = i;
-      }
-    }
-    // The marker sits in the object's group, so its position is local.
-    const lift = new THREE.Vector3().fromArray(state.object.direction, nearest * 3).multiplyScalar(0.08);
-    state.marker.position.fromArray(base, nearest * 3).add(lift);
-
-    Object.assign(state, { modes, modeValues, rest, scale: 0.22 / largest });
+    if (state?.object) applyStrike(state, modal);
   }, [modal]);
 
   return <div ref={containerRef} className="object-viewer" />;

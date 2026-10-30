@@ -2089,3 +2089,29 @@ and motion.
   color: #05111c;
   background: var(--pink);
 }
+
+/* Object view: aim cursor and the color legend (matches ObjectViewer). */
+.object-viewer canvas {
+  cursor: grab;
+  touch-action: none;
+}
+
+.object-viewer canvas.is-aiming {
+  cursor: grabbing;
+}
+
+.object-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 4px;
+  color: var(--muted);
+  font-size: 0.68rem;
+}
+
+.object-legend-bar {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #0f2f4a, #69e6ff 50%, #7cff6b);
+}

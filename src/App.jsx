@@ -491,6 +491,8 @@ function App() {
   // Bypasses every effect at once without changing their settings (a
   // listening switch, not saved with the patch).
   const [fxBypass, setFxBypass] = useState(false);
+  // How far the 3D object visibly moves (display only; not saved).
+  const [objectMotion, setObjectMotion] = useState(1);
 
   const [isExporting, setIsExporting] = useState(false);
   // On phones the top bar keeps only the essentials; the rest opens from ⋯.
@@ -2874,9 +2876,18 @@ function App() {
             }
           >
             <Suspense fallback={<div className="object-viewer is-loading">Loading 3D view…</div>}>
-              <ObjectViewer modal={modal} getHit={() => modalHitRef.current} onStrike={strikeObject} />
+              <ObjectViewer modal={modal} getHit={() => modalHitRef.current} onStrike={strikeObject} motion={objectMotion} />
             </Suspense>
-            <p className="section-note">Click the object to strike it there. Dark areas are nodes: modes that don't move at the strike point stay silent.</p>
+            <div className="object-legend" aria-hidden="true">
+              <span>still</span>
+              <i className="object-legend-bar" />
+              <span>swings most</span>
+            </div>
+            <p className="section-note">
+              Drag the ball to aim, then let go to strike there. Colors show how far each point swings when struck at the ball. Dark lines stay still: a
+              strike on one leaves the modes that bend there silent.
+            </p>
+            <SliderControl label="Motion (view only)" value={objectMotion} min={0} max={3} step={0.05} decimals={2} onChange={setObjectMotion} />
             <div className="segmented">
               {modalShapes.map((shape) => (
                 <button
