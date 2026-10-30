@@ -9,6 +9,7 @@ import { audioBufferToWav } from "../audio/wav.js";
 import { upgradeSound } from "../lib/upgrade.js";
 import { BandPlayer, renderBand } from "../band/player.js";
 import { bandScales, bandStyles } from "../band/patterns.js";
+import { chordsLine, diatonicChords } from "../lib/melody.js";
 import { createKit, createPartSound, palettes } from "../band/sounds.js";
 import { SliderControl } from "./Controls.jsx";
 import { InfoTip } from "./Explain.jsx";
@@ -229,6 +230,14 @@ export default function BandPanel({ hidden, getAudioContext, getDestination, bpm
             </select>
           </label>
         </div>
+        <p className="band-chords">
+          Chords in {keyNames[keyRoot]} {scale}: {chordsLine(keyRoot, scale)}. The {bandStyles.find((style) => style.id === styleId)?.label} loop uses{" "}
+          {bandStyles
+            .find((style) => style.id === styleId)
+            ?.progression.map((degree) => diatonicChords(keyRoot, scale)[degree].name)
+            .join(" → ")}
+          .
+        </p>
       </div>
 
       {["drums", "bass", "lead"].map(partCard)}

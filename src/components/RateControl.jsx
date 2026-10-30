@@ -11,8 +11,13 @@ export function RateControl({ kind = "rate", sync, division, value, min, max, la
     <div className="rate-control">
       <div className="rate-control-head">
         <span className="control-label">
-          {label}
-          {info && <InfoTip id={info} value={sync ? division : value} />}
+          {info ? (
+            <InfoTip id={info} value={sync ? division : value}>
+              {label}
+            </InfoTip>
+          ) : (
+            label
+          )}
         </span>
         <div className="segmented compact">
           {[[false, isRate ? "Hz" : "Time"], [true, "Sync"]].map(([syncOption, text]) => (

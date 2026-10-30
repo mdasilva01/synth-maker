@@ -22,12 +22,7 @@ export function Section({ title, icon, summary, preview, actions, open, onToggle
         <ChevronRight size={14} className="section-chevron" />
         {icon}
         {preview}
-        <h3>{title}</h3>
-        {info && (
-          <span className="section-info" onClick={(event) => event.stopPropagation()}>
-            <InfoTip id={info} />
-          </span>
-        )}
+        <h3>{info ? <InfoTip id={info}>{title}</InfoTip> : title}</h3>
         <span className="section-summary">{summary}</span>
         {actions && (
           <div className="section-actions" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>

@@ -61,7 +61,7 @@ const ObjectViewer = lazy(() => import("./components/ObjectViewer.jsx"));
 const MathPanel = lazy(() => import("./components/MathPanel.jsx"));
 const WavetableView = lazy(() => import("./components/WavetableView.jsx"));
 const BandPanel = lazy(() => import("./components/BandPanel.jsx"));
-import { NumberControl, SliderControl } from "./components/Controls.jsx";
+import { NumberControl, NumberField, SliderControl } from "./components/Controls.jsx";
 import { ChoiceLabel, InfoTip } from "./components/Explain.jsx";
 import { ExplainContext } from "./lib/explainContext.js";
 import { Section } from "./components/Section.jsx";
@@ -80,7 +80,7 @@ import {
   releaseVoiceAt,
   voiceOutputGain,
 } from "./audio/engine.js";
-import { generateMelodyPhrase, generateRepeatPhrase, keyboardPattern, noteDensities, scales } from "./lib/melody.js";
+import { chordsLine, generateMelodyPhrase, generateRepeatPhrase, keyboardPattern, noteDensities, scales } from "./lib/melody.js";
 import {
   chorusSamples,
   delaySamples,
@@ -408,10 +408,14 @@ function getScaleKeyboard(rootNote, octave, scaleId) {
 }
 
 // The On/Off pill used by every section, oscillator, modulator and route.
-function PowerToggle({ on, onToggle, disabled = false, label }) {
+// `offBecause` names a switch above it that is off: the pill then reads Off
+// (it is silent) while remembering its own setting.
+function PowerToggle({ on, onToggle, disabled = false, label, offBecause = null }) {
+  const sounding = on && !offBecause;
+  const title = offBecause && on ? `${label} is on, but ${offBecause} is off` : `${on ? "Switch off" : "Switch on"} ${label}`;
   return (
-    <button type="button" className={on ? "toggle active" : "toggle"} onClick={onToggle} disabled={disabled} aria-pressed={on} title={`${on ? "Switch off" : "Switch on"} ${label}`}>
-      {on ? "On" : "Off"}
+    <button type="button" className={`toggle ${sounding ? "active" : ""} ${offBecause && on ? "held-off" : ""}`} onClick={onToggle} disabled={disabled} aria-pressed={on} title={title}>
+      {sounding ? "On" : "Off"}
     </button>
   );
 }
@@ -719,7 +723,9 @@ function App() {
     if (!groupKey || !isLocked(groupKey)) setter(value);
   }
 
-  function randomizeParameters() {
+  // `categories` (Type, Character, Motion, Space) can be given to roll a
+  // sound for exactly those, as when a category is changed by hand.
+  function randomizeParameters({ categories = null } = {}) {
     checkpoint();
     const app = appRef.current;
     if (app) {
@@ -731,12 +737,12 @@ function App() {
     // The four categories steer the roll and can be locked. Quality,
     // transient, density and register vary the result too, but are picked
     // fresh every time.
-    const shouldRollAxis = (axis) => !isLocked(`macro-${axis}`);
+    const shouldRollAxis = (axis) => !categories && !isLocked(`macro-${axis}`);
     const mode = pick(randomizeModes).id;
-    const type = shouldRollAxis("type") ? pick(synthTypeOptions).id : synthType;
-    const character = shouldRollAxis("character") ? pick(characterOptions).id : synthCharacter;
-    const motion = shouldRollAxis("motion") ? pick(motionOptions).id : synthMotion;
-    const space = shouldRollAxis("space") ? pick(spaceOptions).id : synthSpace;
+    const type = categories?.type ?? (shouldRollAxis("type") ? pick(synthTypeOptions).id : synthType);
+    const character = categories?.character ?? (shouldRollAxis("character") ? pick(characterOptions).id : synthCharacter);
+    const motion = categories?.motion ?? (shouldRollAxis("motion") ? pick(motionOptions).id : synthMotion);
+    const space = categories?.space ?? (shouldRollAxis("space") ? pick(spaceOptions).id : synthSpace);
     const transient = pick(transientOptions).id;
     const density = pick(densityOptions).id;
     const register = pick(registerOptions).id;
@@ -1338,13 +1344,7 @@ function App() {
     const divisions = Object.keys(shaperDivisions);
     const unlocked = (key) => !isLocked(key);
 
-    randomizeAxisLocks.forEach(({ key }) => {
-      if (!unlocked(key)) return;
-      if (key === "macro-type") setSynthType(pick(synthTypeOptions).id);
-      if (key === "macro-character") setSynthCharacter(pick(characterOptions).id);
-      if (key === "macro-motion") setSynthMotion(pick(motionOptions).id);
-      if (key === "macro-space") setSynthSpace(pick(spaceOptions).id);
-    });
+    // The categories only steer Randomize, so Chaos leaves them as they are.
 
     const oscillatorsFree = unlocked("group-oscillators");
     let nextOscillators = oscillators;
@@ -2629,9 +2629,10 @@ function App() {
       summary={`${oscLabel(oscillators, shownTableOsc)} · ${tableLabel(shownTableOsc)} · position ${Math.round((shownTableOsc.tablePosition ?? 0) * 100)}%`}
       open={isSectionOpen("wavetable")}
       onToggle={() => toggleSection("wavetable")}
-      enabled={shownTableOsc.enabled}
+      enabled={shownTableOsc.enabled && oscillatorsEnabled}
       actions={
         <PowerToggle
+          offBecause={oscillatorsEnabled ? null : "Oscillators"}
           on={shownTableOsc.enabled}
           onToggle={() => updateOscillator(shownTableOsc.id, "enabled", !shownTableOsc.enabled)}
           disabled={isLocked("group-oscillators") || isLocked(`osc-${shownTableOsc.id}`)}
@@ -2772,7 +2773,7 @@ function App() {
               <div className="param-grid">
                 <SliderControl info="fmIndex" label="FM index" value={osc.modAmount ?? 2} min={0} max={10} step={0.05} decimals={2} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "modAmount", value)} />
                 <label className="select-label stacked">
-                  <span className="control-label">Ratio<InfoTip id="fmRatio" value={osc.modRatio ?? 1} /></span>
+                  <span className="control-label"><InfoTip id="fmRatio" value={osc.modRatio ?? 1}>Ratio</InfoTip></span>
                   <select value={osc.modRatio ?? 1} disabled={oscLocked} onChange={(e) => updateOscillator(osc.id, "modRatio", Number(e.target.value))}>
                     {fmRatios.map((ratio) => (
                       <option key={ratio} value={ratio}>
@@ -3036,8 +3037,7 @@ function App() {
     >
       <div className="osc-subhead filter-1-head">
         <span className="control-label">
-          Filter 1
-          <InfoTip id="filter1" />
+          <InfoTip id="filter1">Filter 1</InfoTip>
         </span>
         <PowerToggle on={filterEnabled} onToggle={() => setFilterEnabled((v) => !v)} disabled={isLocked("group-filter")} label="Filter 1" />
       </div>
@@ -3245,7 +3245,7 @@ function App() {
       >
         <div className="param-grid">
           <label className="select-label stacked">
-            <span className="control-label">Ratio<InfoTip id="ringRatio" value={ringModRatio} /></span>
+            <span className="control-label"><InfoTip id="ringRatio" value={ringModRatio}>Ratio</InfoTip></span>
             <select value={ringModRatio} disabled={isLocked("group-ring")} onChange={(e) => setRingModRatio(Number(e.target.value))}>
               {ringRatios.map((ratio) => (
                 <option key={ratio} value={ratio}>
@@ -3377,7 +3377,7 @@ function App() {
               <h1>Foliage</h1>
             </div>
 
-            <button className="randomize-button" onClick={randomizeParameters}>
+            <button className="randomize-button" onClick={() => randomizeParameters()}>
               <Shuffle size={15} />
               Randomize
             </button>
@@ -3507,7 +3507,15 @@ function App() {
                   return (
                     <div key={axis} className={`macro-field ${locked ? "locked" : ""}`}>
                       <span className="macro-field-label">{label}</span>
-                      <select value={value} onChange={(e) => setValue(e.target.value)} title={meta.note}>
+                      <select
+                        value={value}
+                        onChange={(e) => {
+                          // Choosing a category rolls a new sound for it right away.
+                          setValue(e.target.value);
+                          randomizeParameters({ categories: { type: synthType, character: synthCharacter, motion: synthMotion, space: synthSpace, [axis]: e.target.value } });
+                        }}
+                        title={meta.note}
+                      >
                         {options.map((option) => (
                           <option key={option.id} value={option.id}>
                             {option.label}
@@ -3597,8 +3605,7 @@ function App() {
             <div className="keyboard-dock-selects">
               <label className="select-label">
                 <span className="dock-label-text">
-                  Key
-                  <InfoTip id="key" />
+                  <InfoTip id="key">Key</InfoTip>
                 </span>
                 <select value={keyboardRoot} onChange={(e) => setKeyboardRoot(e.target.value)} aria-label="Key">
                   {rootOptions.map((root) => (
@@ -3610,8 +3617,7 @@ function App() {
               </label>
               <label className="select-label">
                 <span className="dock-label-text">
-                  Oct
-                  <InfoTip id="kbOctave" />
+                  <InfoTip id="kbOctave">Oct</InfoTip>
                 </span>
                 <select value={keyboardOctave} onChange={(e) => setKeyboardOctave(Number(e.target.value))} aria-label="Octave">
                   {[1, 2, 3, 4, 5, 6].map((octave) => (
@@ -3624,8 +3630,7 @@ function App() {
             </div>
             <label className="select-label">
               <span className="dock-label-text">
-                  Scale
-                  <InfoTip id="scale" />
+                  <InfoTip id="scale" value={chordsLine(Math.max(0, chromaticNotes.indexOf(keyboardRoot)), keyboardScale)}>Scale</InfoTip>
                 </span>
               <select value={keyboardScale} onChange={(e) => setKeyboardScale(e.target.value)} aria-label="Scale">
                 {Object.entries(scales).map(([id, scale]) => (
@@ -3637,17 +3642,9 @@ function App() {
             </label>
             <label className="select-label tempo-label" title="Tempo for auto-play and for anything synced to the beat (LFOs, envelopes, delay, chorus)">
               <span className="dock-label-text">
-                  BPM
-                  <InfoTip id="bpm" />
+                  <InfoTip id="bpm">BPM</InfoTip>
                 </span>
-              <input
-                type="number"
-                min={50}
-                max={200}
-                value={autoTempo}
-                aria-label="Tempo in BPM"
-                onChange={(e) => setAutoTempo(clamp(Number(e.target.value) || 112, 50, 200))}
-              />
+              <NumberField value={autoTempo} min={20} max={300} step={1} decimals={0} onChange={setAutoTempo} ariaLabel="Tempo in BPM" />
             </label>
             <button
               type="button"
@@ -3679,8 +3676,7 @@ function App() {
             <div className="autoplay-settings">
               <label className="select-label" title="How many notes auto-play plays: Sparse uses half and whole notes, Normal mostly quarters, Busy eighths">
                 <span className="new-sound-label">
-                  Notes
-                  <InfoTip id="density" />
+                  <InfoTip id="density">Notes</InfoTip>
                 </span>
                 <select value={autoDensity} onChange={(e) => setAutoDensity(e.target.value)} aria-label="Note density">
                   {noteDensities.map(([id, label]) => (
@@ -3692,8 +3688,7 @@ function App() {
               </label>
               <label className="select-label" title="Randomize the sound on bar lines while auto-play runs">
                 <span className="new-sound-label">
-                  New sound
-                  <InfoTip id="newSound" />
+                  <InfoTip id="newSound">New sound</InfoTip>
                 </span>
                 <select value={autoSwapBars} onChange={(e) => setAutoSwapBars(Number(e.target.value))}>
                   <option value={0}>Off</option>

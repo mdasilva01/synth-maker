@@ -678,6 +678,7 @@ export const explanations = {
   scale: {
     title: "Scale",
     short: "Which notes the 8 keys and auto-play use.",
+    extra: (chords) => (chords ? `Chords in this key: ${chords}` : null),
     math: () => String.raw`\text{steps in semitones from the key}`,
     interacts: "Pentatonic scales can't play a wrong note against each other.",
   },

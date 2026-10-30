@@ -595,7 +595,8 @@ label {
   justify-content: flex-end;
 }
 
-.number-box input {
+.number-box input,
+.number-field {
   width: 64px;
   border: 1px solid rgba(143, 220, 138, 0.28);
   border-radius: 9px;
@@ -2263,4 +2264,45 @@ and motion.
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+/* A switch that is on but silent because a switch above it is off. */
+.toggle.held-off {
+  outline: 1px dashed rgba(143, 220, 138, 0.45);
+  outline-offset: -2px;
+}
+
+/* A control's name plus its (i): hovering either opens the explanation. */
+.info-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* Number fields can be dragged up and down. */
+.number-field {
+  cursor: ns-resize;
+}
+
+.number-field:focus {
+  cursor: text;
+}
+
+.tempo-label .number-field {
+  width: 58px;
+  border: 0;
+  border-radius: 10px;
+  padding: 6px 8px;
+  color: #0b1a0e;
+  background: var(--accent);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+.band-chords,
+.info-extra {
+  color: var(--muted);
+  font-size: 0.72rem;
 }

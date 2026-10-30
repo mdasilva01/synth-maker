@@ -101,7 +101,6 @@ export function ModulatorsPanel({ modulation, onChange, getPlayhead, disabled = 
             open={openIds.has(modulator.id)}
             onToggle={() => toggleOpen(modulator.id)}
             enabled={on}
-            className={ownRoutes.length ? "" : "disabled"}
             actions={
               <>
                 <button

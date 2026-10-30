@@ -22,7 +22,8 @@ function TeX({ tex }) {
   return <div className="info-math" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
-export function InfoTip({ id, value, choice }) {
+// With `children` (a control's name), hovering the name opens it too.
+export function InfoTip({ id, value, choice, children }) {
   const entry = explanations[id];
   const buttonRef = useRef(null);
   const timerRef = useRef(null);
@@ -60,22 +61,25 @@ export function InfoTip({ id, value, choice }) {
   const choiceText = choice !== undefined ? getChoiceText(id, choice) : null;
 
   return (
-    <>
+    <span
+      className="info-target"
+      onPointerEnter={(event) => {
+        if (event.pointerType !== "mouse") return;
+        clearTimeout(timerRef.current);
+        timerRef.current = setTimeout(() => show("hover"), hoverDelayMs);
+      }}
+      onPointerLeave={() => {
+        clearTimeout(timerRef.current);
+        setOpen((current) => (current === "hover" ? null : current));
+      }}
+    >
+      {children}
       <button
         ref={buttonRef}
         type="button"
         className="info-tip"
         aria-label={`About ${entry.title}`}
         aria-expanded={Boolean(open)}
-        onPointerEnter={(event) => {
-          if (event.pointerType !== "mouse") return;
-          clearTimeout(timerRef.current);
-          timerRef.current = setTimeout(() => show("hover"), hoverDelayMs);
-        }}
-        onPointerLeave={() => {
-          clearTimeout(timerRef.current);
-          setOpen((current) => (current === "hover" ? null : current));
-        }}
         onClick={(event) => {
           // Inside a <label>, a click would also focus the control.
           event.preventDefault();
@@ -98,6 +102,7 @@ export function InfoTip({ id, value, choice }) {
             <p>{entry.short}</p>
             {choiceText && <p className="info-choice">{choiceText}</p>}
             {entry.math && <TeX tex={entry.math(value)} />}
+            {entry.extra && <p className="info-extra">{entry.extra(value)}</p>}
             {entry.interacts && (
               <p className="info-interacts">
                 <span>How it interacts</span>
@@ -107,7 +112,7 @@ export function InfoTip({ id, value, choice }) {
           </div>,
           document.body
         )}
-    </>
+    </span>
   );
 }
 
@@ -123,8 +128,9 @@ export function ChoiceLabel({ id, choice, children }) {
   return (
     <>
       <div className="choice-label">
-        {children ?? explanations[id]?.title}
-        <InfoTip id={id} choice={choice} />
+        <InfoTip id={id} choice={choice}>
+          {children ?? explanations[id]?.title}
+        </InfoTip>
       </div>
       <ExplainLine id={id} choice={choice} />
     </>

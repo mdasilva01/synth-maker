@@ -140,3 +140,27 @@ export function generateRepeatPhrase({ rootMidi, density = "normal" }) {
   const step = 1 / subdivision;
   return Array.from({ length: 16 * subdivision }, (_, i) => ({ start: i * step, length: step, midi: rootMidi }));
 }
+
+// The seven chords built on each note of a key's major or minor scale
+// (stacking every other scale note), with Roman numerals: upper case major,
+// lower case minor, ° diminished. Pentatonic scales use their parent scale.
+const noteNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const numerals = ["I", "II", "III", "IV", "V", "VI", "VII"];
+
+export function diatonicChords(rootIndex, scaleId) {
+  const steps = parentSteps[scales[scaleId]?.parent ?? scaleId] ?? parentSteps.major;
+  return steps.map((step, degree) => {
+    const third = (steps[(degree + 2) % 7] - step + 12) % 12;
+    const fifth = (steps[(degree + 4) % 7] - step + 12) % 12;
+    const quality = third === 4 ? "major" : fifth === 6 ? "diminished" : "minor";
+    const name = noteNames[(rootIndex + step) % 12] + (quality === "minor" ? "m" : quality === "diminished" ? "°" : "");
+    const numeral = quality === "major" ? numerals[degree] : numerals[degree].toLowerCase() + (quality === "diminished" ? "°" : "");
+    return { numeral, name };
+  });
+}
+
+export function chordsLine(rootIndex, scaleId) {
+  return diatonicChords(rootIndex, scaleId)
+    .map(({ numeral, name }) => `${numeral} ${name}`)
+    .join(" · ");
+}
