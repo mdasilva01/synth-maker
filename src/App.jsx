@@ -63,6 +63,7 @@ const BandPanel = lazy(() => import("./components/BandPanel.jsx"));
 import { NumberControl, NumberField, SliderControl } from "./components/Controls.jsx";
 import { ChoiceLabel, InfoTip } from "./components/Explain.jsx";
 import LeafLogo from "./components/LeafLogo.jsx";
+import { drumRecipe } from "./lib/drumPatches.js";
 import { ExplainContext } from "./lib/explainContext.js";
 import { Section } from "./components/Section.jsx";
 import { audioBufferToWav } from "./audio/wav.js";
@@ -196,7 +197,8 @@ const voiceLockKeys = ["group-voice", "group-envelope"];
 const modulationLockKeys = ["group-modulators", "group-routing"];
 const noiseFilterTypes = [["lowpass", "Low"], ["bandpass", "Band"], ["highpass", "High"]];
 const noiseSnaps = [["off", "Off"], ["snare", "Snare"], ["clap", "Clap"]];
-const ringRatios = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8];
+// 1.41 (about the square root of 2) is inharmonic: the metallic clang of hats.
+const ringRatios = [0.5, 1, 1.41, 1.5, 2, 2.5, 3, 4, 5, 6, 8];
 
 const chromaticNotes = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const rootOptions = ["C", "D", "E", "F", "G", "A", "B"];
@@ -304,6 +306,8 @@ const initialPatchState = {
   noiseColor: 2550,
   noiseResonance: 0.8,
   noiseSnap: "off",
+  // Seconds for the noise to fade on its own (0: it lasts as long as the note).
+  noiseDecay: 0,
   driveEnabled: true,
   drive: 0,
   chorusMix: 0,
@@ -458,13 +462,91 @@ function GroupLockButton({ locked, label, onToggle }) {
   );
 }
 
+// Applies a drum recipe (lib/drumPatches) to the patch, part by part,
+// wherever that part isn't locked.
+function applyDrumRecipe(drum, setters, isLocked) {
+  const {
+    setOscillators, setAttack, setDecay, setSustain, setRelease, setVoiceMode, setFilterEnabled, setFilterType, setFilterCutoff,
+    setFilterResonance, setFilterDrive, setFilter2Enabled, setNoiseEnabled, setNoiseLevel, setNoiseFilterType, setNoiseColor,
+    setNoiseResonance, setNoiseSnap, setNoiseDecay, setDriveEnabled, setDrive, setDistortionType, setToneCutoff, setToneResonance,
+    setRingModEnabled, setRingModMix, setRingModRatio, setChorusEnabled, setDelayEnabled, setReverbEnabled, setReverbMix,
+    setReverbDecay, setOttEnabled, setModal, setModulation,
+  } = setters;
+  const setIfUnlocked = (setter, value, group) => {
+    if (!isLocked(group)) setter(value);
+  };
+  if (!isLocked("group-oscillators")) {
+    setOscillators((current) =>
+      current.map((osc, index) => {
+        if (isLocked(`osc-${osc.id}`)) return osc;
+        const next = drum.oscillators[index];
+        return next ? { ...osc, ...next, enabled: true, added: true } : { ...osc, enabled: false, added: index === 0 && drum.oscillators.length === 0 };
+      })
+    );
+  }
+  setIfUnlocked(setAttack, drum.envelope.attack, "group-envelope");
+  setIfUnlocked(setDecay, drum.envelope.decay, "group-envelope");
+  setIfUnlocked(setSustain, drum.envelope.sustain, "group-envelope");
+  setIfUnlocked(setRelease, drum.envelope.release, "group-envelope");
+  if (!isLocked("group-voice")) setVoiceMode("poly");
+  if (!isLocked("group-filter")) {
+    setFilterEnabled(drum.filter.enabled);
+    setFilterType(drum.filter.type);
+    setFilterCutoff(drum.filter.cutoff);
+    setFilterResonance(drum.filter.resonance);
+    setFilterDrive(0);
+    setFilter2Enabled(false);
+  }
+  if (!isLocked("group-noise")) {
+    setNoiseEnabled(drum.noise.enabled);
+    setNoiseLevel(drum.noise.level);
+    setNoiseFilterType(drum.noise.filterType);
+    setNoiseColor(drum.noise.color);
+    setNoiseResonance(drum.noise.resonance);
+    setNoiseSnap(drum.noise.snap);
+    setNoiseDecay(drum.noise.decay);
+  }
+  if (!isLocked("group-texture")) {
+    setDriveEnabled(drum.drive.enabled);
+    setDrive(drum.drive.amount);
+    setDistortionType(drum.drive.type);
+    setToneCutoff(drum.tone);
+    setToneResonance(0.7);
+  }
+  if (!isLocked("group-ring")) {
+    setRingModEnabled(Boolean(drum.ring));
+    if (drum.ring) {
+      setRingModMix(drum.ring.mix);
+      setRingModRatio(drum.ring.ratio);
+    }
+  }
+  setIfUnlocked(setChorusEnabled, false, "group-chorus");
+  setIfUnlocked(setDelayEnabled, false, "group-delay");
+  if (!isLocked("group-reverb")) {
+    setReverbEnabled(drum.reverb > 0);
+    setReverbMix(drum.reverb);
+    setReverbDecay(drum.reverbDecay);
+  }
+  setIfUnlocked(setOttEnabled, false, "group-ott");
+  if (!isLocked("group-object")) setModal((current) => ({ ...current, enabled: Boolean(drum.object), ...(drum.object ?? {}) }));
+  if (!isLocked("group-modulators") && !isLocked("group-routing")) {
+    // Only the pitch drop: nothing else should wobble a drum.
+    const modulators = [];
+    const routes = [];
+    if (drum.pitch) {
+      modulators.push(createEnvelope("env1", { polarity: "unipolar", style: "curve", shape: drum.pitch.shape, length: drum.pitch.seconds }));
+      routes.push({ source: "env1", target: "pitch", amount: drum.pitch.semitones });
+    }
+    setModulation((current) => sanitizeModulation({ modulators, routes: [...routes, ...current.routes.filter((route) => builtinSources.some((source) => source.id === route.source))] }));
+  }
+}
 function App() {
   const { patch, setters, setPatch, checkpoint, undo, redo, canUndo, canRedo } = usePatchHistory(initialPatchState);
   const {
     oscillators, attack, decay, sustain, release, filterEnabled, driveEnabled, filterType, oscillatorsEnabled,
     voiceEnabled, filterSectionEnabled, modulationEnabled, effectsEnabled, filterCutoff, filterResonance, filterDrive, filterVowel,
     filter2Enabled, filter2Type, filter2Cutoff, filter2Resonance, filter2Routing, voiceMode, glideTime,
-    ottEnabled, ottDepth, noiseLevel, noiseFilterType, noiseColor, noiseResonance, noiseSnap, drive,
+    ottEnabled, ottDepth, noiseLevel, noiseFilterType, noiseColor, noiseResonance, noiseSnap, noiseDecay, drive,
     chorusMix, chorusRate, chorusDepthMs, delayTime, delayFeedback, delayMix, distortionType,
     bitcrushBits, bitcrushAmount, ringModRatio, ringModMix, toneCutoff, toneResonance, reverbDecay, reverbMix, noiseEnabled,
     chorusEnabled, delayEnabled, bitcrushEnabled, ringModEnabled, reverbEnabled, synthType, synthCharacter,
@@ -475,7 +557,7 @@ function App() {
     setOscillatorsEnabled, setVoiceEnabled, setFilterSectionEnabled, setModulationEnabled, setEffectsEnabled, setFilterCutoff,
     setFilterResonance, setFilterDrive, setFilterVowel, setFilter2Enabled, setFilter2Type, setFilter2Cutoff,
     setFilter2Resonance, setFilter2Routing, setVoiceMode, setGlideTime, setOttEnabled, setOttDepth,
-    setNoiseLevel, setNoiseFilterType, setNoiseColor, setNoiseResonance, setNoiseSnap, setDrive,
+    setNoiseLevel, setNoiseFilterType, setNoiseColor, setNoiseResonance, setNoiseSnap, setNoiseDecay, setDrive,
     setChorusMix, setChorusRate, setChorusDepthMs, setDelayTime, setDelayFeedback,
     setDelayMix, setDistortionType, setBitcrushBits, setBitcrushAmount, setRingModRatio, setRingModMix,
     setToneCutoff, setToneResonance, setReverbDecay, setReverbMix, setNoiseEnabled, setChorusEnabled, setDelayEnabled,
@@ -1330,7 +1412,13 @@ function App() {
         })
       );
     }
+
+    // Drums replace the general roll with their own recipe.
+    const drum = drumRecipe(type, mode);
+    if (drum) applyDrumRecipe(drum, setters, isLocked);
   }
+
+
 
   // Chaos: every unlocked setting rolled evenly across its whole range.
   // Switches are 50/50, choices equally likely, and frequencies, rates and
@@ -1656,6 +1744,7 @@ function App() {
     noiseColor,
     noiseResonance,
     noiseSnap,
+    noiseDecay,
     driveEnabled: driveEnabled && effectsEnabled,
     drive,
     distortionType,
@@ -2236,7 +2325,7 @@ function App() {
       object: modal,
       modifiers: {
         noiseLevel,
-        noise: { filterType: noiseFilterType, color: noiseColor, resonance: noiseResonance, snap: noiseSnap },
+        noise: { filterType: noiseFilterType, color: noiseColor, resonance: noiseResonance, snap: noiseSnap, decay: noiseDecay },
         drive,
         distortionType,
         bitcrushBits,
@@ -2380,6 +2469,7 @@ function App() {
       noiseColor: num(noise.color, 2500, 40, 16000),
       noiseResonance: num(noise.resonance, 0.8, 0.1, 18),
       noiseSnap: pickFrom(noiseSnaps.map(([id]) => id), noise.snap, "off"),
+      noiseDecay: num(noise.decay, 0, 0, 4),
       driveEnabled: enabled.drive !== false,
       drive: num(modifiers.drive, 0, 0, 1),
       distortionType: pickFrom(distortionTypes, modifiers.distortionType, "softClip"),
@@ -2798,6 +2888,7 @@ function App() {
         <div className="param-grid">
           <SliderControl info="noiseColor" label="Color" value={noiseColor} min={100} max={12000} unit="Hz" decimals={0} log disabled={isLocked("group-noise") || isLocked("group-oscillators")} onChange={setNoiseColor} />
           <SliderControl info="noiseRes" label="Res" value={noiseResonance} min={0.1} max={10} step={0.1} decimals={1} disabled={isLocked("group-noise") || isLocked("group-oscillators")} onChange={setNoiseResonance} />
+          <SliderControl info="noiseDecay" label="Decay" value={noiseDecay} min={0} max={4} step={0.005} unit="s" decimals={3} disabled={isLocked("group-noise") || isLocked("group-oscillators")} onChange={setNoiseDecay} />
         </div>
         <ChoiceLabel id="noiseSnap" choice={noiseSnap}>Snap</ChoiceLabel>
         <div className="segmented" title="A short burst at the start of each note, even with the noise off">

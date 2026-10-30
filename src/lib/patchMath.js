@@ -222,7 +222,7 @@ export function buildFormulaTree(sound, context, t) {
     sourceChildren.push({
       id: "noise",
       title: "noise(t)",
-      tex: String.raw`${n(sound.noiseLevel, 3)} \cdot \text{${sound.noiseFilterType}}_{${n(sound.noiseColor, 0)}\,\text{Hz},\ Q=${n(sound.noiseResonance, 1)}} * \text{white}`,
+      tex: String.raw`${n(sound.noiseLevel, 3)}${sound.noiseDecay > 0 ? String.raw` e^{-4.6t/${n(sound.noiseDecay, 3)}}` : ""} \cdot \text{${sound.noiseFilterType}}_{${n(sound.noiseColor, 0)}\,\text{Hz},\ Q=${n(sound.noiseResonance, 1)}} * \text{white}`,
     });
   }
   if (modal) {

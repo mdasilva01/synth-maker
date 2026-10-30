@@ -1029,6 +1029,7 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
     filterVowel,
     modal,
     noiseEnabled,
+    noiseDecay = 0,
     noiseLevel,
     noiseSnap,
     oscillators,
@@ -1283,6 +1284,9 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
     noiseSource.buffer = getSharedNoiseBuffer(audioContext, 3);
     noiseSource.loop = true;
     noiseGain.gain.setValueAtTime(effectiveNoiseLevel, now);
+    // Its own fade, down 40 dB at noiseDecay seconds (a snare's rattle
+    // shorter than its note, a kick's click).
+    if (noiseDecay > 0) noiseGain.gain.setTargetAtTime(0, now + 0.0005, noiseDecay / 4.6);
     configureNoiseToneFilter(noiseTone, sound, now);
 
     noiseSource.connect(noiseGain);
