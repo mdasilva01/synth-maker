@@ -1061,13 +1061,22 @@ select:disabled {
     height: 150px;
   }
 
+  /* The math panel takes its natural height and scrolls with the page. */
+  .workspace-scope.has-math {
+    height: auto;
+  }
+
+  .workspace-scope.has-math .math-panel {
+    overflow: visible;
+  }
+
   .workspace-column {
     overflow: visible;
   }
 }
 
 @media (max-width: 720px) {
-  .workspace-scope {
+  .workspace-scope:not(.has-math) {
     height: 110px;
   }
 

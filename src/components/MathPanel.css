@@ -1,30 +1,33 @@
-.math-demo {
-  min-height: 100vh;
-  box-sizing: border-box;
-  padding: 20px 24px 32px;
+/* The math panel fills the right column (in place of the scope) and
+   scrolls on its own. */
+.math-panel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
   color: var(--text);
-  background: radial-gradient(circle at 20% 0%, rgba(143, 220, 138, 0.08), transparent 45%), var(--bg);
+  background: var(--panel);
+  scrollbar-width: thin;
 }
 
 .md-header {
   display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 16px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
 }
 
-.md-header h1 {
+.md-header h2 {
   margin: 0;
-  font-size: 1.3rem;
+  font-size: 1.1rem;
 }
 
 .md-header p {
   color: var(--muted);
   font-size: 0.78rem;
-}
-
-.md-header a {
-  text-decoration: none;
 }
 
 .md-controls {
@@ -53,9 +56,9 @@
 }
 
 .md-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-  gap: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .md-tree,
@@ -243,49 +246,3 @@
   background: var(--green);
 }
 
-@media (max-width: 860px) {
-  .math-demo {
-    padding: 14px 16px 24px;
-  }
-
-  .md-body {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* Formulas typeset with KaTeX; long ones scroll inside their row. */
-.fx-main {
-  flex-direction: column;
-  align-items: stretch;
-}
-
-.fx-main .fx-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.fx-tex {
-  display: block;
-  max-width: 100%;
-  overflow-x: auto;
-  padding: 2px 0;
-  color: var(--text);
-  font-size: 0.92rem;
-}
-
-.fx-top .tex {
-  display: block;
-  overflow-x: auto;
-  font-size: 1rem;
-}
-
-.fx-note {
-  color: var(--muted);
-  font-size: 0.7rem;
-}
-
-.fx-value {
-  align-self: flex-start;
-  margin-left: 0;
-}

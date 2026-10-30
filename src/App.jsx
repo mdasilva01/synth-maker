@@ -57,6 +57,7 @@ import { createDefaultModal, modalMaterials, modalShapes, sanitizeModal } from "
 
 // three.js is large, so the 3D object view loads only once its section opens.
 const ObjectViewer = lazy(() => import("./components/ObjectViewer.jsx"));
+const MathPanel = lazy(() => import("./components/MathPanel.jsx"));
 import { NumberControl, SliderControl } from "./components/Controls.jsx";
 import { ChoiceLabel, InfoTip } from "./components/Explain.jsx";
 import { ExplainContext } from "./lib/explainContext.js";
@@ -516,6 +517,8 @@ function App() {
       // Private windows can block storage; the toggle still works this session.
     }
   }, [explainInline]);
+  // The math panel replaces the scope on the right while open.
+  const [mathOpen, setMathOpen] = useState(false);
   // How far the 3D object visibly moves (display only; not saved).
   const [objectMotion, setObjectMotion] = useState(1);
 
@@ -1651,20 +1654,6 @@ function App() {
   useEffect(() => {
     soundRef.current = sound;
   });
-  // The Math page (math-demo.html, another tab) explains the current sound:
-  // it reads it from here and follows changes through the storage event.
-  const sharedSoundKey = JSON.stringify({ name: patchName, sound });
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      try {
-        localStorage.setItem("ff-current-sound", sharedSoundKey);
-      } catch {
-        // Storage can be blocked (private windows); the Math page falls back to its default patch.
-      }
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [sharedSoundKey]);
-
   const effectsKey = JSON.stringify(getEffectsSettings(sound));
   useEffect(() => {
     effectsBusRef.current?.update(JSON.parse(effectsKey));
@@ -3375,10 +3364,16 @@ function App() {
               Explain
             </button>
 
-            <a className="patch-button song-link topbar-secondary" href="./math-demo.html" target="_blank" rel="noopener" title="The math behind your current sound, stage by stage (opens in a new tab and follows your edits)">
+            <button
+              type="button"
+              className={`patch-button topbar-secondary explain-toggle ${mathOpen ? "active" : ""}`}
+              onClick={() => setMathOpen((open) => !open)}
+              aria-pressed={mathOpen}
+              title="The math behind your current sound, stage by stage (shown in place of the scope)"
+            >
               <Sigma size={14} />
               Math
-            </a>
+            </button>
 
             <a className="patch-button song-link topbar-secondary" href="./song.html" title="Build a song blind from generated parts">
               <Music size={14} />
@@ -3464,8 +3459,14 @@ function App() {
             {modulationSection}
             {effectsSection}
           </div>
-          <div className="workspace-scope">
-            <Oscilloscope analyserRef={outputAnalyserRef} />
+          <div className={`workspace-scope ${mathOpen ? "has-math" : ""}`}>
+            {mathOpen ? (
+              <Suspense fallback={<div className="math-panel">Loading the math…</div>}>
+                <MathPanel sound={sound} name={patchName} onClose={() => setMathOpen(false)} />
+              </Suspense>
+            ) : (
+              <Oscilloscope analyserRef={outputAnalyserRef} />
+            )}
           </div>
         </div>
 

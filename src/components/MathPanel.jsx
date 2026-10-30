@@ -1,90 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import katex from "katex";
 import "katex/dist/katex.min.css";
-import { ArrowLeft, ChevronRight, Hammer, Play, Square, Volume2 } from "lucide-react";
+import { ChevronRight, Hammer, Play, Square, Volume2, X } from "lucide-react";
 import { renderStageTaps, stageTapIds } from "../audio/render.js";
-import { createEnvelope, createLfo } from "../lib/modulation.js";
-import { createDefaultModal } from "../lib/modal.js";
-import { ampAt, buildFormulaTree, cutoffAt, lowestPeriod, noteOffTime, timelineEnd } from "./patchMath.js";
-import { biquadMagnitude, sampleRate, spectrumDb, windowSize } from "./signal.js";
-
-// Explains the sound currently open in the synth (shared through
-// localStorage by App.jsx), or the default patch when there is none.
-const storageKey = "ff-current-sound";
-
-const oscillatorDefaults = { added: true, pan: 0, unison: 1, unisonSpread: 20, mod: "none", modAmount: 2, modRatio: 1, morph: 0, morphType: "square", phase: 0 };
-const defaultSound = {
-  version: 3,
-  oscillators: [
-    { id: 1, enabled: true, type: "saw", octave: 0, detune: -8, gain: 0.26, ...oscillatorDefaults },
-    { id: 2, enabled: true, type: "saw", octave: 0, detune: 8, gain: 0.26, ...oscillatorDefaults },
-    { id: 3, enabled: true, type: "square", octave: -1, detune: 0, gain: 0.14, ...oscillatorDefaults },
-  ],
-  attack: 0.015,
-  decay: 0.16,
-  sustain: 0.62,
-  release: 0.42,
-  filterEnabled: true,
-  filterType: "lowpass",
-  filterCutoff: 3400,
-  filterResonance: 2.2,
-  filterDrive: 0,
-  filterVowel: 0,
-  filter2Enabled: false,
-  filter2Type: "highpass",
-  filter2Cutoff: 180,
-  filter2Resonance: 0.7,
-  filter2Routing: "serial",
-  modal: createDefaultModal(),
-  modulation: {
-    modulators: [createLfo("lfo1", { rate: 0.85 }), createEnvelope("env1", { attack: 0.005, decay: 0.25, sustain: 0.4, release: 0.3 })],
-    routes: [
-      { source: "env1", target: "filterHz", amount: 2800 },
-      { source: "lfo1", target: "filterHz", amount: 350 },
-      { source: "velocity", target: "amp", amount: 60 },
-    ],
-  },
-  noiseEnabled: true,
-  noiseLevel: 0.025,
-  noiseFilterType: "bandpass",
-  noiseColor: 2550,
-  noiseResonance: 0.8,
-  noiseSnap: "off",
-  driveEnabled: true,
-  drive: 0.08,
-  distortionType: "softClip",
-  toneCutoff: 7200,
-  toneResonance: 0.8,
-  bitcrushEnabled: false,
-  bitcrushBits: 12,
-  bitcrushAmount: 0,
-  ringModEnabled: false,
-  ringModRatio: 1,
-  ringModMix: 0,
-  chorusEnabled: true,
-  chorusMix: 0.18,
-  chorusRate: 0.65,
-  chorusDepthMs: 4,
-  delayEnabled: true,
-  delayMix: 0.14,
-  delayTime: 0.22,
-  delayFeedback: 0.18,
-  reverbEnabled: true,
-  reverbMix: 0.08,
-  reverbDecay: 1.6,
-  tempo: 112,
-  tempoEpoch: 0,
-};
-
-function readShared() {
-  try {
-    const shared = JSON.parse(localStorage.getItem(storageKey) || "null");
-    if (shared?.sound?.oscillators) return { name: shared.name || "Current sound", sound: shared.sound, live: true };
-  } catch {
-    // Unreadable or blocked storage: fall back to the default patch.
-  }
-  return { name: "Synthpop Lead (default)", sound: defaultSound, live: false };
-}
+import { ampAt, buildFormulaTree, cutoffAt, lowestPeriod, noteOffTime, timelineEnd } from "../lib/patchMath.js";
+import { biquadMagnitude, sampleRate, spectrumDb, windowSize } from "../lib/spectrum.js";
+import "./MathPanel.css";
 
 const notes = [
   ["C2", 65.41],
@@ -181,8 +102,10 @@ const minHz = 30;
 const maxHz = 16000;
 const hzToX = (hz, width) => (Math.log(hz / minHz) / Math.log(maxHz / minHz)) * width;
 
-export default function MathDemo() {
-  const [shared, setShared] = useState(readShared);
+// The math behind the current sound, stage by stage: a formula tree built
+// from the patch, and waveform and spectrum graphs recorded from the engine.
+// Opened from the top bar; it takes the scope's place on the right.
+export default function MathPanel({ sound, name, onClose }) {
   const [noteIndex, setNoteIndex] = useState(2);
   const [velocity, setVelocity] = useState(1);
   const [time, setTime] = useState(0.35);
@@ -192,29 +115,26 @@ export default function MathDemo() {
   const [taps, setTaps] = useState(null);
   const audioRef = useRef(null);
 
-  const { sound, name, live } = shared;
   const [noteName, f0] = notes[noteIndex];
   const context = useMemo(() => ({ baseFrequency: f0, velocity }), [f0, velocity]);
 
-  // Follow edits made in the synth's tab.
-  useEffect(() => {
-    const onStorage = (event) => {
-      if (event.key === storageKey) setShared(readShared());
-    };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
-
   // Record the whole note once, every stage at a time, through the engine.
+  // The sound object is rebuilt on every app render, so this follows its
+  // contents, and waits until edits pause (dragging a slider changes it
+  // many times a second).
+  const soundKey = JSON.stringify(sound);
   useEffect(() => {
     let cancelled = false;
-    renderStageTaps(sound, { baseFrequency: f0, durationSeconds: timelineEnd + 0.1, noteOff: noteOffTime, velocity }).then((result) => {
-      if (!cancelled) setTaps(result);
-    });
+    const timer = setTimeout(() => {
+      renderStageTaps(JSON.parse(soundKey), { baseFrequency: f0, durationSeconds: timelineEnd + 0.1, noteOff: noteOffTime, velocity }).then((result) => {
+        if (!cancelled) setTaps(result);
+      });
+    }, 250);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
-  }, [sound, f0, velocity]);
+  }, [soundKey, f0, velocity]);
 
   // The window shown at `time`, starting on a whole period of the lowest
   // oscillator so the wave holds still from frame to frame.
@@ -427,18 +347,15 @@ export default function MathDemo() {
   );
 
   return (
-    <main className="math-demo">
+    <section className="math-panel" aria-label="The math behind this sound">
       <header className="md-header">
-        <a className="patch-button" href="./">
-          <ArrowLeft size={14} />
-          Synth
-        </a>
         <div>
-          <h1>Inside this sound</h1>
-          <p>
-            {name} · {live ? "follows your edits in the synth" : "open Math from the synth to see your own sound"} · graphs recorded from the engine
-          </p>
+          <h2>Inside this sound</h2>
+          <p>{name} · graphs recorded from the engine, formulas from your patch</p>
         </div>
+        <button type="button" className="patch-button icon-only" onClick={onClose} aria-label="Close the math panel" title="Back to the scope">
+          <X size={14} />
+        </button>
       </header>
 
       <section className="md-controls">
@@ -459,19 +376,6 @@ export default function MathDemo() {
       </section>
 
       <div className="md-body">
-        <section className="md-tree" aria-label="Formula">
-          <div className="fx-top">
-            <TeX tex={tree.top} />
-          </div>
-          {tree.nodes.map((node) => (
-            <Formula key={node.id} node={node} selected={shownStage} onSelect={setStage} />
-          ))}
-          <p className="fx-after">
-            Then, shared by all notes (not graphed): {tree.shared.length ? tree.shared.join(" → ") : "no chorus, delay or reverb"} → master.
-            {tree.modulators.length > 0 && ` Modulators: ${tree.modulators.join(", ")} (LFOs shown starting at phase 0).`}
-          </p>
-        </section>
-
         <section className="md-view">
           <div className="md-stage-head">
             <h2>{stageInfo[shownStage].label}</h2>
@@ -522,7 +426,19 @@ export default function MathDemo() {
             />
           </div>
         </section>
+        <section className="md-tree" aria-label="Formula">
+          <div className="fx-top">
+            <TeX tex={tree.top} />
+          </div>
+          {tree.nodes.map((node) => (
+            <Formula key={node.id} node={node} selected={shownStage} onSelect={setStage} />
+          ))}
+          <p className="fx-after">
+            Then, shared by all notes (not graphed): {tree.shared.length ? tree.shared.join(" → ") : "no chorus, delay or reverb"} → master.
+            {tree.modulators.length > 0 && ` Modulators: ${tree.modulators.join(", ")} (LFOs shown starting at phase 0).`}
+          </p>
+        </section>
       </div>
-    </main>
+    </section>
   );
 }
