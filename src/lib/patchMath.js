@@ -132,9 +132,16 @@ export function buildFormulaTree(sound, context, t) {
   const { baseFrequency: f0 } = context;
   const enabledOscillators = sound.oscillators.filter((osc) => osc.enabled);
   const modal = sound.modal?.enabled ? sound.modal : null;
-  const sourceTerms = [...enabledOscillators.map((osc) => `\\text{osc}_${osc.id}`), ...(sound.noiseEnabled && sound.noiseLevel > 0 ? ["\\text{noise}"] : []), ...(modal ? ["\\text{object}"] : [])];
+  // The oscillators as one sum over the N that are on (k numbers them in
+  // order; each row names its slot), then noise and the object.
+  const oscillatorCount = enabledOscillators.length;
+  const sourceTerms = [
+    ...(oscillatorCount === 1 ? [String.raw`\text{osc}_1(t)`] : oscillatorCount > 1 ? [String.raw`\sum_{k=1}^{${oscillatorCount}} \text{osc}_k(t)`] : []),
+    ...(sound.noiseEnabled && sound.noiseLevel > 0 ? [String.raw`\text{noise}(t)`] : []),
+    ...(modal ? [String.raw`\text{object}(t)`] : []),
+  ];
 
-  const oscillatorNodes = enabledOscillators.map((osc) => {
+  const oscillatorNodes = enabledOscillators.map((osc, index) => {
     const frequency = f0 * 2 ** osc.octave * 2 ** (osc.detune / 1200);
     const unison = Math.max(1, Math.round(osc.unison || 1));
     const isTable = osc.type === "table";
@@ -154,7 +161,7 @@ export function buildFormulaTree(sound, context, t) {
     if (osc.mod === "fm") children.push({ id: `osc${osc.id}-fm`, title: "FM", tex: String.raw`f_m = ${n(osc.modRatio || 1)} f,\ \ \text{index } I = ${n(osc.modAmount)}` });
     if (osc.mod === "sync") children.push({ id: `osc${osc.id}-sync`, title: "sync", tex: String.raw`\text{runs at } ${n(Math.max(1, osc.modAmount))} f,\ \text{restarts every } 1/f` });
     if (Math.abs(osc.pan || 0) > 0.01) children.push({ id: `osc${osc.id}-pan`, title: "pan", tex: String.raw`p = ${n(osc.pan)}` });
-    return { id: `osc${osc.id}`, title: `osc${osc.id}(t)`, tex: String.raw`${n(osc.gain)} \cdot ${wave}\big(${phase}\big)`, children };
+    return { id: `osc${osc.id}`, title: `osc${index + 1}(t)`, note: `Osc ${osc.id}`, tex: String.raw`${n(osc.gain)} \cdot ${wave}\big(${phase}\big)`, children };
   });
 
   const sourceChildren = [...oscillatorNodes];
