@@ -34,6 +34,10 @@ class FourierModalResonator extends AudioWorkletProcessor {
     for (let i = 0; i < length; i++) this.pulse[i] = (1 - Math.cos((2 * Math.PI * (i + 0.5)) / length)) / length;
 
     this.startTime = startTime;
+    // The frame the mallet actually lands on. A live node can start
+    // processing a little after its scheduled start time; striking on the
+    // first frame at or after it keeps the hit from being skipped.
+    this.strikeFrame = null;
     this.stopTime = Infinity;
     this.port.onmessage = (event) => {
       if (typeof event.data?.stop === "number") this.stopTime = event.data.stop;
@@ -75,7 +79,8 @@ class FourierModalResonator extends AudioWorkletProcessor {
         channel[i] = 0;
         continue;
       }
-      const pulseIndex = frame - startSample;
+      if (this.strikeFrame === null) this.strikeFrame = frame;
+      const pulseIndex = frame - this.strikeFrame;
       const x = pulseIndex < pulse.length ? pulse[pulseIndex] : 0;
       let sum = 0;
       for (let k = 0; k < count; k++) {
@@ -91,7 +96,8 @@ class FourierModalResonator extends AudioWorkletProcessor {
 
     // Done once stopped, or once every mode has rung out.
     const now = currentFrame / sampleRate;
-    return now < this.stopTime && now < this.startTime + this.longestDecay * 1.2 + 0.05;
+    const struckAt = this.strikeFrame === null ? this.startTime : this.strikeFrame / sampleRate;
+    return now < this.stopTime && now < struckAt + this.longestDecay * 1.2 + 0.05;
   }
 }
 

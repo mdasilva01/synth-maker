@@ -1172,6 +1172,10 @@ function App() {
       controllersRef.current = createControllerBus(audioContextRef.current);
       loadBitcrusherModule(audioContextRef.current).catch(() => {});
     }
+    // The context is created at page load, before any click, so the worklet
+    // processors are ready for the first note. Browsers keep it suspended
+    // until a click or key press; every note and gesture resumes it.
+    if (audioContextRef.current.state === "suspended") audioContextRef.current.resume().catch(() => {});
     return audioContextRef.current;
   }
 
@@ -1677,13 +1681,14 @@ function App() {
 
   useEffect(() => clearAutoPlay, []);
 
-  // Start audio (and load the worklet processors) on the first click or key
-  // press anywhere, so the first note played doesn't wait on them.
+  // Create audio (and load the worklet processors) as soon as the page opens,
+  // then resume it on the first click or key press anywhere.
   const getAudioContextRef = useRef(null);
   useEffect(() => {
     getAudioContextRef.current = getAudioContext;
   });
   useEffect(() => {
+    getAudioContextRef.current?.();
     function warmUp() {
       getAudioContextRef.current?.();
       window.removeEventListener("pointerdown", warmUp, true);
