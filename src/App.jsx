@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import JSZip from "jszip";
 import {
-  Waves,
   Keyboard,
   Layers,
   Filter,
@@ -63,6 +62,7 @@ const WavetableView = lazy(() => import("./components/WavetableView.jsx"));
 const BandPanel = lazy(() => import("./components/BandPanel.jsx"));
 import { NumberControl, NumberField, SliderControl } from "./components/Controls.jsx";
 import { ChoiceLabel, InfoTip } from "./components/Explain.jsx";
+import LeafLogo from "./components/LeafLogo.jsx";
 import { ExplainContext } from "./lib/explainContext.js";
 import { Section } from "./components/Section.jsx";
 import { audioBufferToWav } from "./audio/wav.js";
@@ -3376,7 +3376,7 @@ function App() {
         <header className={`topbar ${topbarMenuOpen ? "menu-open" : ""}`}>
           <div className="topbar-row">
             <div className="brand-inline">
-              <Waves size={18} />
+              <LeafLogo size={24} />
               <h1>Foliage</h1>
             </div>
 
