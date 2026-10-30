@@ -42,17 +42,27 @@ function chordTones(rootSemitone, parent) {
 }
 
 // Bar rhythms in eighth notes (each sums to 8).
-const rhythms = [
-  [2, 2, 2, 2],
-  [1, 1, 2, 2, 2],
-  [3, 1, 2, 2],
-  [2, 1, 1, 2, 2],
-  [2, 2, 4],
-  [1, 1, 1, 1, 2, 2],
-  [3, 3, 2],
-  [2, 2, 2, 1, 1],
+// One bar of rhythm in eighth notes (each adds up to 8), by note density.
+// Sparse is half and whole notes, Normal mostly quarters, Busy eighths.
+const rhythmSets = {
+  sparse: {
+    bars: [[8], [4, 4], [6, 2], [4, 2, 2], [2, 6]],
+    cadences: [[8], [4, 4]],
+  },
+  normal: {
+    bars: [[2, 2, 2, 2], [4, 2, 2], [2, 2, 4], [3, 1, 2, 2], [4, 4], [6, 2], [3, 3, 2], [2, 2, 2, 1, 1]],
+    cadences: [[2, 2, 4], [4, 4], [3, 1, 4]],
+  },
+  busy: {
+    bars: [[2, 2, 2, 2], [1, 1, 2, 2, 2], [3, 1, 2, 2], [2, 1, 1, 2, 2], [2, 2, 4], [1, 1, 1, 1, 2, 2], [3, 3, 2], [2, 2, 2, 1, 1]],
+    cadences: [[2, 2, 4], [4, 4], [3, 1, 4], [2, 1, 1, 4]],
+  },
+};
+export const noteDensities = [
+  ["sparse", "Sparse"],
+  ["normal", "Normal"],
+  ["busy", "Busy"],
 ];
-const cadenceRhythms = [[2, 2, 4], [4, 4], [3, 1, 4], [2, 1, 1, 4]];
 
 function pick(items) {
   return items[Math.floor(Math.random() * items.length)];
@@ -66,7 +76,8 @@ function weightedStep() {
 
 // A 4-bar melody: chord tones on strong beats, mostly stepwise motion in
 // between, the first bar's rhythm echoed in bar 3, and a cadence on the root.
-export function generateMelodyPhrase({ rootMidi, scaleId, progression: fixedProgression = null }) {
+export function generateMelodyPhrase({ rootMidi, scaleId, progression: fixedProgression = null, density = "normal" }) {
+  const { bars: rhythms, cadences: cadenceRhythms } = rhythmSets[density] || rhythmSets.normal;
   const scale = scales[scaleId] || scales.major;
   const { steps } = scale;
   // Callers with their own harmony (the song generator) pass chord roots per bar.
@@ -122,9 +133,10 @@ export function generateMelodyPhrase({ rootMidi, scaleId, progression: fixedProg
   return notes;
 }
 
-// The root note repeated in a steady pulse (eighth notes, accents on the beat
-// are left to the sound itself).
-export function generateRepeatPhrase({ rootMidi, subdivision = 2 }) {
+// The root note repeated in a steady pulse: half notes (Sparse), quarters
+// (Normal) or eighths (Busy).
+export function generateRepeatPhrase({ rootMidi, density = "normal" }) {
+  const subdivision = { sparse: 0.5, normal: 1, busy: 2 }[density] ?? 1;
   const step = 1 / subdivision;
   return Array.from({ length: 16 * subdivision }, (_, i) => ({ start: i * step, length: step, midi: rootMidi }));
 }

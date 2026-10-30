@@ -68,7 +68,7 @@ import {
   releaseVoiceAt,
   voiceOutputGain,
 } from "./audio/engine.js";
-import { generateMelodyPhrase, generateRepeatPhrase, keyboardPattern, scales } from "./lib/melody.js";
+import { generateMelodyPhrase, generateRepeatPhrase, keyboardPattern, noteDensities, scales } from "./lib/melody.js";
 import {
   chorusSamples,
   delaySamples,
@@ -406,6 +406,13 @@ function PowerToggle({ on, onToggle, disabled = false, label }) {
   );
 }
 
+// How hard each note plays: the bar's first beat strongest, other beats a
+// little softer, off-beats softer still, with a slight human wobble.
+function getAccent(beat) {
+  const base = beat % 4 === 0 ? 1 : Number.isInteger(beat) ? 0.86 : 0.72;
+  return clamp(base + (Math.random() - 0.5) * 0.1, 0.4, 1);
+}
+
 function GroupLockButton({ locked, label, onToggle }) {
   return (
     <button
@@ -461,6 +468,7 @@ function App() {
   const [autoPlayMode, setAutoPlayMode] = useState(null);
   const [autoTempo, setAutoTempo] = useState(112);
   const [autoSwapBars, setAutoSwapBars] = useState(4);
+  const [autoDensity, setAutoDensity] = useState("normal");
   const [autoNote, setAutoNote] = useState(null);
   const autoPlayRef = useRef({ running: false, bars: 0, timers: new Set(), voices: new Set() });
   const autoPlayLatestRef = useRef(null);
@@ -1691,7 +1699,7 @@ function App() {
   // Auto-play: timers fire long after the render that scheduled them, so they
   // read the newest note/patch functions and settings from this ref.
   useEffect(() => {
-    autoPlayLatestRef.current = { noteOn, noteOff, randomizeParameters, keyboardRoot, keyboardOctave, keyboardScale, autoTempo, autoSwapBars, voiceMode };
+    autoPlayLatestRef.current = { noteOn, noteOff, randomizeParameters, keyboardRoot, keyboardOctave, keyboardScale, autoTempo, autoSwapBars, autoDensity, voiceMode };
   });
 
   function scheduleAutoPlay(callback, delayMs) {
@@ -1718,16 +1726,20 @@ function App() {
     const state = autoPlayRef.current;
     const latest = autoPlayLatestRef.current;
     const rootMidi = noteNameToMidi(`${latest.keyboardRoot}${latest.keyboardOctave}`);
-    const notes = mode === "melody" ? generateMelodyPhrase({ rootMidi, scaleId: latest.keyboardScale }) : generateRepeatPhrase({ rootMidi });
+    const notes =
+      mode === "melody"
+        ? generateMelodyPhrase({ rootMidi, scaleId: latest.keyboardScale, density: latest.autoDensity })
+        : generateRepeatPhrase({ rootMidi, density: latest.autoDensity });
     const beatMs = 60000 / latest.autoTempo;
 
     notes.forEach((note) => {
       scheduleAutoPlay(() => {
-        const handle = autoPlayLatestRef.current.noteOn(midiToFrequency(note.midi));
+        const handle = autoPlayLatestRef.current.noteOn(midiToFrequency(note.midi), { velocity: getAccent(note.start) });
         if (!handle) return;
         state.voices.add(handle);
         setAutoNote(midiToNoteName(note.midi));
-        const gate = autoPlayLatestRef.current.voiceMode === "legato" ? 1.04 : 0.85;
+        // Notes hold for 93% of their length; legato overlaps the next one.
+        const gate = autoPlayLatestRef.current.voiceMode === "legato" ? 1.04 : 0.93;
         scheduleAutoPlay(() => {
           autoPlayLatestRef.current.noteOff(handle);
           state.voices.delete(handle);
@@ -3141,6 +3153,16 @@ function App() {
             ))}
           </div>
           <div className="autoplay-settings">
+            <label className="select-label" title="How many notes auto-play plays: Sparse uses half and whole notes, Normal mostly quarters, Busy eighths">
+              <span className="new-sound-label">Notes</span>
+              <select value={autoDensity} onChange={(e) => setAutoDensity(e.target.value)} aria-label="Note density">
+                {noteDensities.map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
             <label className="select-label" title="Randomize the sound on bar lines while auto-play runs">
               <span className="new-sound-label">New sound</span>
               <select value={autoSwapBars} onChange={(e) => setAutoSwapBars(Number(e.target.value))}>
