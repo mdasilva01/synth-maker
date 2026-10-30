@@ -1618,3 +1618,40 @@ and motion.
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
+
+/* MIDI connect button in the keyboard dock */
+.midi-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 170px;
+  padding: 4px 9px;
+  border: 1px solid rgba(105, 230, 255, 0.28);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.28);
+  color: #d7fbff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.midi-button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.midi-button.is-on {
+  border-color: rgba(124, 255, 107, 0.5);
+  color: var(--green);
+}
+
+.midi-button.is-denied {
+  border-color: rgba(255, 140, 120, 0.5);
+  color: #ffb4a6;
+}
+
+.midi-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

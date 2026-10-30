@@ -22,11 +22,13 @@ import {
   Undo2,
   Redo2,
   Grid3x3,
+  Cable,
 } from "lucide-react";
 import "./App.css";
 import { usePatchHistory } from "./state/usePatchHistory.js";
 import { createDefaultModMatrix, getModSource, getModTarget, sanitizeModMatrix, lfo2Waves } from "./lib/modMatrix.js";
 import { ModMatrixPanel } from "./components/ModMatrixPanel.jsx";
+import { connectMidi, createControllerBus, isMidiSupported, pitchBendRangeCents } from "./audio/midi.js";
 import { NumberControl, SliderControl } from "./components/Controls.jsx";
 import { Section } from "./components/Section.jsx";
 import { audioBufferToWav } from "./audio/wav.js";
@@ -443,6 +445,9 @@ function App() {
   const autoPlayRef = useRef({ running: false, bars: 0, timers: new Set(), voices: new Set() });
   const autoPlayLatestRef = useRef(null);
   const [activeKeyboardNotes, setActiveKeyboardNotes] = useState({});
+  const [activeMidiNotes, setActiveMidiNotes] = useState({});
+  const [midiStatus, setMidiStatus] = useState(() => (isMidiSupported() ? "off" : "unsupported"));
+  const [midiDevices, setMidiDevices] = useState([]);
   const [locks, setLocks] = useState({});
 
   const [isExporting, setIsExporting] = useState(false);
@@ -461,6 +466,10 @@ function App() {
   const monoRef = useRef({ voice: null, held: [], lastFrequency: null, nextId: 0 });
   const playheadTimingRef = useRef({ tempo: 112, epoch: 0 });
   const keyboardHandlersRef = useRef({ keyDown: null, keyUp: null });
+  const controllersRef = useRef(null);
+  // Live MIDI: held notes by MIDI number, plus notes the sustain pedal is holding.
+  const midiRef = useRef({ connection: null, notes: new Map(), sustain: false, sustained: new Set() });
+  const midiLatestRef = useRef(null);
 
   useEffect(() => {
     shapersRef.current = shapers;
@@ -1142,6 +1151,7 @@ function App() {
       analyser.connect(audioContextRef.current.destination);
       outputAnalyserRef.current = analyser;
       masterBusRef.current = createMasterBus(audioContextRef.current, analyser, { ottEnabled, ottDepth });
+      controllersRef.current = createControllerBus(audioContextRef.current);
       loadBitcrusherModule(audioContextRef.current).catch(() => {});
     }
     return audioContextRef.current;
@@ -1176,6 +1186,9 @@ function App() {
         voice.lfos.forEach((lfo) => lfo.disconnect());
         voice.lfoGains.forEach((gain) => gain.disconnect());
         voice.nodes.forEach((node) => node.disconnect());
+        // Unhook from the shared MIDI controller signals so they don't keep
+        // the finished voice alive.
+        voice.controllerLinks?.forEach(([controller, node]) => controller.disconnect(node));
       } catch {
         // Disconnect is best-effort cleanup for expired voices.
       }
@@ -1267,7 +1280,7 @@ function App() {
     held.forEach((voice) => voice.outputNode.gain.setTargetAtTime(voice.baseGain * scale, audioContext.currentTime, 0.04));
   }
 
-  function triggerNote(baseFrequency, { glideFrom = null } = {}) {
+  function triggerNote(baseFrequency, { glideFrom = null, velocity = 1 } = {}) {
     const hasSource = oscillators.some((osc) => osc.enabled) || (noiseEnabled && noiseLevel > 0);
     if (!hasSource) return null;
 
@@ -1284,6 +1297,8 @@ function App() {
         outputGain: baseGain * getPolyphonyScale(heldAfterThisNote),
         glideFrom,
         glideTime: glideFrom ? glideTime : 0,
+        velocity,
+        controllers: controllersRef.current?.nodes,
       }),
       baseGain,
       released: false,
@@ -1300,9 +1315,9 @@ function App() {
   // for the keyboard and auto-play. Mono keeps one voice and glides from the
   // last note; legato also slides an already-sounding voice instead of
   // retriggering it. Held notes stack, so releasing one returns to the last.
-  function noteOn(frequency) {
+  function noteOn(frequency, { velocity = 1 } = {}) {
     if (voiceMode === "poly") {
-      const voice = triggerNote(frequency);
+      const voice = triggerNote(frequency, { velocity });
       return voice ? { voice } : null;
     }
 
@@ -1315,7 +1330,7 @@ function App() {
     } else {
       if (sounding) releaseVoice(sounding);
       const glideFrom = glideTime > 0 && mono.lastFrequency ? mono.lastFrequency : null;
-      mono.voice = triggerNote(frequency, { glideFrom });
+      mono.voice = triggerNote(frequency, { glideFrom, velocity });
       if (!mono.voice) return null;
     }
 
@@ -1345,6 +1360,104 @@ function App() {
       mono.voice = null;
     }
   }
+
+  // MIDI callbacks fire outside React renders, so they read the newest note
+  // functions from this ref.
+  useEffect(() => {
+    midiLatestRef.current = { noteOn, noteOff };
+  });
+
+  function setMidiNoteActive(midi, active) {
+    const name = midiToNoteName(midi);
+    setActiveMidiNotes((current) => {
+      if (Boolean(current[name]) === active) return current;
+      const next = { ...current };
+      if (active) next[name] = true;
+      else delete next[name];
+      return next;
+    });
+  }
+
+  function releaseMidiNote(midi) {
+    const state = midiRef.current;
+    const handle = state.notes.get(midi);
+    if (handle) midiLatestRef.current?.noteOff(handle);
+    state.notes.delete(midi);
+    state.sustained.delete(midi);
+  }
+
+  function setMidiSustain(down) {
+    const state = midiRef.current;
+    state.sustain = down;
+    if (!down) [...state.sustained].forEach(releaseMidiNote);
+  }
+
+  function releaseAllMidiNotes() {
+    [...midiRef.current.notes.keys()].forEach(releaseMidiNote);
+    setActiveMidiNotes({});
+  }
+
+  async function toggleMidi() {
+    const state = midiRef.current;
+    if (state.connection) {
+      state.connection.disconnect();
+      state.connection = null;
+      releaseAllMidiNotes();
+      setMidiDevices([]);
+      setMidiStatus("off");
+      return;
+    }
+
+    // Connecting is a click, so this is also where the audio context may start.
+    getAudioContext().resume?.();
+    setMidiStatus("connecting");
+
+    try {
+      state.connection = await connectMidi({
+        onNoteOn: (midi, velocity) => {
+          releaseMidiNote(midi);
+          const handle = midiLatestRef.current?.noteOn(midiToFrequency(midi), { velocity });
+          if (handle) state.notes.set(midi, handle);
+          setMidiNoteActive(midi, true);
+        },
+        onNoteOff: (midi) => {
+          setMidiNoteActive(midi, false);
+          if (!state.notes.has(midi)) return;
+          if (state.sustain) state.sustained.add(midi);
+          else releaseMidiNote(midi);
+        },
+        onControlChange: (controller, value) => {
+          if (controller === 1) controllersRef.current?.set("modwheel", value);
+          else if (controller === 64) setMidiSustain(value >= 0.5);
+          else if (controller === 120 || controller === 123) releaseAllMidiNotes();
+        },
+        onPitchBend: (bend) => controllersRef.current?.set("pitchBend", bend * pitchBendRangeCents),
+        onChannelPressure: (pressure) => controllersRef.current?.set("aftertouch", pressure),
+        onDevicesChange: setMidiDevices,
+      });
+      setMidiStatus("on");
+    } catch {
+      state.connection = null;
+      setMidiStatus("denied");
+    }
+  }
+
+  useEffect(() => () => midiRef.current.connection?.disconnect(), []);
+
+  const midiLabel = {
+    unsupported: "No MIDI",
+    off: "MIDI",
+    connecting: "MIDI…",
+    denied: "MIDI blocked",
+    on: midiDevices.length === 0 ? "MIDI · no device" : `${midiDevices[0]}${midiDevices.length > 1 ? ` +${midiDevices.length - 1}` : ""}`,
+  }[midiStatus];
+  const midiTitle = {
+    unsupported: "This browser has no Web MIDI. Chrome, Edge and Firefox support it.",
+    off: "Play from a MIDI keyboard: notes, velocity, sustain, mod wheel, aftertouch and pitch bend",
+    connecting: "Waiting for MIDI permission",
+    denied: "MIDI access was blocked. Allow it in the browser's site settings, then try again.",
+    on: midiDevices.length === 0 ? "Connected. Plug in a MIDI device and it will be picked up. Click to disconnect." : `Listening to ${midiDevices.join(", ")}. Click to disconnect.`,
+  }[midiStatus];
 
   function startKeyboardNote(noteIndex) {
     const note = keyboardNotes[noteIndex];
@@ -2723,6 +2836,17 @@ function App() {
             <Keyboard size={15} />
             Keys 1–8
           </span>
+          <button
+            type="button"
+            className={`midi-button is-${midiStatus}`}
+            onClick={toggleMidi}
+            disabled={midiStatus === "unsupported" || midiStatus === "connecting"}
+            title={midiTitle}
+            aria-pressed={midiStatus === "on"}
+          >
+            <Cable size={13} />
+            <span>{midiLabel}</span>
+          </button>
           <div className="keyboard-dock-selects">
             <label className="select-label">
               Key
@@ -2802,7 +2926,7 @@ function App() {
           {keyboardNotes.map((note, index) => (
             <button
               key={note.name}
-              className={`key ${activeKeyboardNotes[note.name] || (autoPlayMode && autoNote === note.name) ? "is-playing" : ""}`}
+              className={`key ${activeKeyboardNotes[note.name] || activeMidiNotes[note.name] || (autoPlayMode && autoNote === note.name) ? "is-playing" : ""}`}
               onPointerDown={(event) => {
                 event.preventDefault();
                 keyboardRef.current?.focus();
