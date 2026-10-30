@@ -3,6 +3,7 @@ import { Plus, X } from "lucide-react";
 import { Section } from "./Section.jsx";
 import { SliderControl } from "./Controls.jsx";
 import { RateControl } from "./RateControl.jsx";
+import { ChoiceLabel, InfoTip } from "./Explain.jsx";
 import { ShapeEditor, WavePreview } from "./ShapeEditor.jsx";
 import { buildPreset, envelopeDisplaySamples, sampleShape, shaperDivisions } from "../lib/shapes.js";
 import {
@@ -94,6 +95,7 @@ export function ModulatorsPanel({ modulation, onChange, getPlayhead, disabled = 
             key={modulator.id}
             level={2}
             title={label}
+            info={modulator.kind}
             preview={<WavePreview values={previewValues(modulator)} />}
             summary={`${on ? "" : "off · "}${modulator.kind === "lfo" || modulator.style === "curve" ? timingLabel(modulator) : "ADSR"} · ${ownRoutes.length ? ownRoutes.map(formatAmount).join(", ") : "not routed"}`}
             open={openIds.has(modulator.id)}
@@ -127,6 +129,7 @@ export function ModulatorsPanel({ modulation, onChange, getPlayhead, disabled = 
           >
             {modulator.kind === "lfo" && (
               <>
+                <ChoiceLabel id="lfoWave" choice={modulator.wave} />
                 <div className="segmented">
                   {lfoWaves.map((wave) => (
                     <button
@@ -149,6 +152,7 @@ export function ModulatorsPanel({ modulation, onChange, getPlayhead, disabled = 
                   onChange={(shape) => set({ wave: "custom", shape })}
                 />
                 <RateControl
+                  info="lfoRate"
                   label="Rate"
                   sync={modulator.sync}
                   division={modulator.division}
@@ -163,6 +167,7 @@ export function ModulatorsPanel({ modulation, onChange, getPlayhead, disabled = 
 
             {modulator.kind === "env" && (
               <>
+                <ChoiceLabel id="envStyle" choice={modulator.style} />
                 <div className="segmented">
                   {[["adsr", "ADSR"], ["curve", "Draw"]].map(([style, text]) => (
                     <button key={style} type="button" className={modulator.style === style ? "active" : ""} disabled={disabled} onClick={() => set({ style })}>
@@ -174,10 +179,10 @@ export function ModulatorsPanel({ modulation, onChange, getPlayhead, disabled = 
                   <>
                     <WavePreview className="wave-preview large" width={320} height={70} values={previewValues(modulator)} />
                     <div className="param-grid">
-                      <SliderControl label="Attack" value={modulator.attack} min={0.001} max={4} unit="s" decimals={3} log disabled={disabled} onChange={(attack) => set({ attack })} />
-                      <SliderControl label="Decay" value={modulator.decay} min={0.001} max={4} unit="s" decimals={3} log disabled={disabled} onChange={(decay) => set({ decay })} />
-                      <SliderControl label="Sustain" value={modulator.sustain} min={0} max={1} step={0.01} decimals={2} disabled={disabled} onChange={(sustain) => set({ sustain })} />
-                      <SliderControl label="Release" value={modulator.release} min={0.01} max={6} unit="s" decimals={2} log disabled={disabled} onChange={(release) => set({ release })} />
+                      <SliderControl info="envAttack" label="Attack" value={modulator.attack} min={0.001} max={4} unit="s" decimals={3} log disabled={disabled} onChange={(attack) => set({ attack })} />
+                      <SliderControl info="envDecay" label="Decay" value={modulator.decay} min={0.001} max={4} unit="s" decimals={3} log disabled={disabled} onChange={(decay) => set({ decay })} />
+                      <SliderControl info="envSustain" label="Sustain" value={modulator.sustain} min={0} max={1} step={0.01} decimals={2} disabled={disabled} onChange={(sustain) => set({ sustain })} />
+                      <SliderControl info="envRelease" label="Release" value={modulator.release} min={0.01} max={6} unit="s" decimals={2} log disabled={disabled} onChange={(release) => set({ release })} />
                     </div>
                   </>
                 ) : (
@@ -191,6 +196,7 @@ export function ModulatorsPanel({ modulation, onChange, getPlayhead, disabled = 
                       onChange={(shape) => set({ shape })}
                     />
                     <RateControl
+                      info="envLength"
                       kind="time"
                       label="Length"
                       sync={modulator.sync}
@@ -207,6 +213,7 @@ export function ModulatorsPanel({ modulation, onChange, getPlayhead, disabled = 
             )}
 
             <div className="modulator-footer">
+              <InfoTip id="polarity" choice={modulator.polarity} />
               <div className="segmented compact" title="Bipolar swings around the middle line; unipolar rises from the bottom">
                 {[["bipolar", "± Bipolar"], ["unipolar", "+ Unipolar"]].map(([polarity, text]) => (
                   <button key={polarity} type="button" className={modulator.polarity === polarity ? "active" : ""} disabled={disabled} onClick={() => set({ polarity })}>

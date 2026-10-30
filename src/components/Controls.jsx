@@ -1,3 +1,5 @@
+import { ExplainLine, InfoTip } from "./Explain.jsx";
+
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
@@ -14,7 +16,8 @@ export function NumberControl({ locked = false, ...props }) {
 
 // Slider + number box. With `log`, the slider moves
 // on a logarithmic scale so wide ranges (e.g. 0.1–80 Hz) stay controllable.
-export function SliderControl({ label, value, min, max, step = 0.01, unit = "", decimals = 2, log = false, disabled = false, onChange }) {
+// `info` names its explanation (src/lib/explanations.js).
+export function SliderControl({ label, value, min, max, step = 0.01, unit = "", decimals = 2, log = false, disabled = false, onChange, info }) {
   const toPosition = (v) => (log ? Math.log(v / min) / Math.log(max / min) : (v - min) / (max - min));
   const fromPosition = (t) => (log ? min * (max / min) ** t : min + t * (max - min));
   const round = (v) => Number(clamp(v, min, max).toFixed(decimals));
@@ -27,7 +30,10 @@ export function SliderControl({ label, value, min, max, step = 0.01, unit = "", 
   return (
     <label className={`number-control slider-control ${disabled ? "locked" : ""}`}>
       <div className="control-topline">
-        <span className="control-label">{label}</span>
+        <span className="control-label">
+          {label}
+          {info && <InfoTip id={info} value={value} />}
+        </span>
         <div className="number-box">
           <input type="number" min={min} max={max} step={step} value={value} disabled={disabled} onChange={(e) => commitNumber(e.target.value)} />
           {unit && <span>{unit}</span>}
@@ -45,6 +51,7 @@ export function SliderControl({ label, value, min, max, step = 0.01, unit = "", 
           onChange(log ? round(next) : applyStep(next, min, max, step, decimals));
         }}
       />
+      {info && <ExplainLine id={info} value={value} />}
     </label>
   );
 }

@@ -1,15 +1,19 @@
 import { SliderControl } from "./Controls.jsx";
+import { ExplainLine, InfoTip } from "./Explain.jsx";
 import { shaperDivisions } from "../lib/shapes.js";
 
 // One control for every rate or time in the synth: free (Hz or seconds) or
 // synced to the tempo as a note division. `kind` "rate" shows Hz, "time"
 // shows seconds.
-export function RateControl({ kind = "rate", sync, division, value, min, max, label, onChange, disabled = false }) {
+export function RateControl({ kind = "rate", sync, division, value, min, max, label, onChange, disabled = false, info }) {
   const isRate = kind === "rate";
   return (
     <div className="rate-control">
       <div className="rate-control-head">
-        <span className="control-label">{label}</span>
+        <span className="control-label">
+          {label}
+          {info && <InfoTip id={info} value={sync ? division : value} />}
+        </span>
         <div className="segmented compact">
           {[[false, isRate ? "Hz" : "Time"], [true, "Sync"]].map(([syncOption, text]) => (
             <button key={text} type="button" className={Boolean(sync) === syncOption ? "active" : ""} disabled={disabled} onClick={() => onChange({ sync: syncOption })}>
@@ -39,6 +43,7 @@ export function RateControl({ kind = "rate", sync, division, value, min, max, la
           onChange={(next) => onChange({ value: next })}
         />
       )}
+      {info && <ExplainLine id={info} />}
     </div>
   );
 }

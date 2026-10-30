@@ -9,6 +9,7 @@ import {
   Shuffle,
   Dices,
   Sigma,
+  BookOpen,
   Download,
   Upload,
   Lock,
@@ -57,6 +58,8 @@ import { createDefaultModal, modalMaterials, modalShapes, sanitizeModal } from "
 // three.js is large, so the 3D object view loads only once its section opens.
 const ObjectViewer = lazy(() => import("./components/ObjectViewer.jsx"));
 import { NumberControl, SliderControl } from "./components/Controls.jsx";
+import { ChoiceLabel, InfoTip } from "./components/Explain.jsx";
+import { ExplainContext } from "./lib/explainContext.js";
 import { Section } from "./components/Section.jsx";
 import { audioBufferToWav } from "./audio/wav.js";
 import { measureSoundCalibration, renderSound } from "./audio/render.js";
@@ -497,6 +500,22 @@ function App() {
   const [midiStatus, setMidiStatus] = useState(() => (isMidiSupported() ? "off" : "unsupported"));
   const [midiDevices, setMidiDevices] = useState([]);
   const [locks, setLocks] = useState({});
+  // Explain: one-line explanations under every control. Remembered in this
+  // browser only (a convenience, so storage failures are ignored).
+  const [explainInline, setExplainInline] = useState(() => {
+    try {
+      return localStorage.getItem("ff-explain") === "1";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem("ff-explain", explainInline ? "1" : "0");
+    } catch {
+      // Private windows can block storage; the toggle still works this session.
+    }
+  }, [explainInline]);
   // How far the 3D object visibly moves (display only; not saved).
   const [objectMotion, setObjectMotion] = useState(1);
 
@@ -2556,6 +2575,7 @@ function App() {
   // The six categories, in signal order down the left column.
   const oscillatorsSection = (
     <Section
+      info="oscillators"
       title="Oscillators"
       icon={<Layers size={15} />}
       preview={<WavePreview values={oscillatorMixSamples(oscillators)} />}
@@ -2578,6 +2598,7 @@ function App() {
 
         return (
           <Section
+            info="osc"
             key={osc.id}
             level={2}
             title={`Osc ${osc.id}`}
@@ -2604,6 +2625,7 @@ function App() {
               </>
             }
           >
+            <ChoiceLabel id="oscWave" choice={osc.type} />
             <div className="wave-buttons compact five">
               {waveTypes.map((type) => (
                 <button key={type} className={osc.type === type ? "active" : ""} onClick={() => selectOscillatorWave(osc.id, type)} disabled={oscLocked}>
@@ -2625,13 +2647,13 @@ function App() {
             )}
 
             <div className="param-grid">
-              <NumberControl label="Octave" value={osc.octave} min={-2} max={2} step={1} decimals={0} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "octave", value)} />
-              <NumberControl label="Detune" value={osc.detune} min={-50} max={50} step={1} unit="c" decimals={0} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "detune", value)} />
-              <NumberControl label="Gain" value={osc.gain} min={0} max={0.8} step={0.01} decimals={2} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "gain", value)} />
-              <NumberControl label="Pan" value={osc.pan ?? 0} min={-1} max={1} step={0.01} decimals={2} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "pan", value)} />
+              <NumberControl info="octave" label="Octave" value={osc.octave} min={-2} max={2} step={1} decimals={0} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "octave", value)} />
+              <NumberControl info="detune" label="Detune" value={osc.detune} min={-50} max={50} step={1} unit="c" decimals={0} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "detune", value)} />
+              <NumberControl info="gain" label="Gain" value={osc.gain} min={0} max={0.8} step={0.01} decimals={2} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "gain", value)} />
+              <NumberControl info="pan" label="Pan" value={osc.pan ?? 0} min={-1} max={1} step={0.01} decimals={2} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "pan", value)} />
             </div>
 
-            <div className="osc-subhead">Morph to</div>
+            <ChoiceLabel id="morphTo" choice={osc.morphType}>Morph to</ChoiceLabel>
             <div className="wave-buttons compact five">
               {waveTypes.map((type) => (
                 <button key={type} className={osc.morphType === type ? "active" : ""} onClick={() => selectMorphWave(osc.id, type)} disabled={oscLocked}>
@@ -2648,15 +2670,15 @@ function App() {
                 onChange={(wave) => updateOscillator(osc.id, "morphWave", wave)}
               />
             )}
-            <SliderControl label="Morph" value={osc.morph ?? 0} min={0} max={1} step={0.01} decimals={2} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "morph", value)} />
+            <SliderControl info="morph" label="Morph" value={osc.morph ?? 0} min={0} max={1} step={0.01} decimals={2} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "morph", value)} />
 
             <div className="osc-subhead">Unison</div>
             <div className="param-grid">
-              <SliderControl label="Voices" value={osc.unison ?? 1} min={1} max={7} step={1} decimals={0} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "unison", value)} />
-              <SliderControl label="Spread" value={osc.unisonSpread ?? 20} min={0} max={100} step={1} unit="c" decimals={0} disabled={oscLocked || (osc.unison ?? 1) < 2} onChange={(value) => updateOscillator(osc.id, "unisonSpread", value)} />
+              <SliderControl info="unison" label="Voices" value={osc.unison ?? 1} min={1} max={7} step={1} decimals={0} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "unison", value)} />
+              <SliderControl info="unisonSpread" label="Spread" value={osc.unisonSpread ?? 20} min={0} max={100} step={1} unit="c" decimals={0} disabled={oscLocked || (osc.unison ?? 1) < 2} onChange={(value) => updateOscillator(osc.id, "unisonSpread", value)} />
             </div>
 
-            <div className="osc-subhead">Modulation</div>
+            <ChoiceLabel id="oscMod" choice={osc.mod ?? "none"}>Modulation</ChoiceLabel>
             <div className="segmented">
               {[["none", "None"], ["fm", "FM"], ["sync", "Hard sync"]].map(([mod, label]) => (
                 <button key={mod} type="button" className={(osc.mod ?? "none") === mod ? "active" : ""} onClick={() => updateOscillator(osc.id, "mod", mod)} disabled={oscLocked}>
@@ -2666,9 +2688,9 @@ function App() {
             </div>
             {osc.mod === "fm" && (
               <div className="param-grid">
-                <SliderControl label="FM index" value={osc.modAmount ?? 2} min={0} max={10} step={0.05} decimals={2} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "modAmount", value)} />
+                <SliderControl info="fmIndex" label="FM index" value={osc.modAmount ?? 2} min={0} max={10} step={0.05} decimals={2} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "modAmount", value)} />
                 <label className="select-label stacked">
-                  Ratio
+                  <span className="control-label">Ratio<InfoTip id="fmRatio" value={osc.modRatio ?? 1} /></span>
                   <select value={osc.modRatio ?? 1} disabled={oscLocked} onChange={(e) => updateOscillator(osc.id, "modRatio", Number(e.target.value))}>
                     {fmRatios.map((ratio) => (
                       <option key={ratio} value={ratio}>
@@ -2680,7 +2702,7 @@ function App() {
               </div>
             )}
             {osc.mod === "sync" && (
-              <SliderControl label="Sync ratio" value={Math.max(1, osc.modAmount ?? 2)} min={1} max={8} step={0.01} decimals={2} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "modAmount", value)} />
+              <SliderControl info="syncRatio" label="Sync ratio" value={Math.max(1, osc.modAmount ?? 2)} min={1} max={8} step={0.01} decimals={2} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "modAmount", value)} />
             )}
           </Section>
         );
@@ -2696,6 +2718,7 @@ function App() {
         Oscillator <span className="modulator-count">{oscillators.filter((osc) => osc.added).length}/{oscillators.length}</span>
       </button>
       <Section
+        info="noise"
         level={2}
         title="Noise"
         enabled={noiseEnabled}
@@ -2712,7 +2735,8 @@ function App() {
           </>
         }
       >
-        <NumberControl label="Level" value={noiseLevel} min={0} max={0.3} step={0.001} decimals={3} locked={isLocked("group-noise") || isLocked("group-oscillators")} onChange={setNoiseLevel} />
+        <NumberControl info="noiseLevel" label="Level" value={noiseLevel} min={0} max={0.3} step={0.001} decimals={3} locked={isLocked("group-noise") || isLocked("group-oscillators")} onChange={setNoiseLevel} />
+        <ChoiceLabel id="noiseFilter" choice={noiseFilterType} />
         <div className="segmented">
           {noiseFilterTypes.map(([id, label]) => (
             <button key={id} type="button" className={noiseFilterType === id ? "active" : ""} onClick={() => setNoiseFilterType(id)} disabled={isLocked("group-noise") || isLocked("group-oscillators")}>
@@ -2721,10 +2745,10 @@ function App() {
           ))}
         </div>
         <div className="param-grid">
-          <SliderControl label="Color" value={noiseColor} min={100} max={12000} unit="Hz" decimals={0} log disabled={isLocked("group-noise") || isLocked("group-oscillators")} onChange={setNoiseColor} />
-          <SliderControl label="Res" value={noiseResonance} min={0.1} max={10} step={0.1} decimals={1} disabled={isLocked("group-noise") || isLocked("group-oscillators")} onChange={setNoiseResonance} />
+          <SliderControl info="noiseColor" label="Color" value={noiseColor} min={100} max={12000} unit="Hz" decimals={0} log disabled={isLocked("group-noise") || isLocked("group-oscillators")} onChange={setNoiseColor} />
+          <SliderControl info="noiseRes" label="Res" value={noiseResonance} min={0.1} max={10} step={0.1} decimals={1} disabled={isLocked("group-noise") || isLocked("group-oscillators")} onChange={setNoiseResonance} />
         </div>
-        <div className="osc-subhead">Snap</div>
+        <ChoiceLabel id="noiseSnap" choice={noiseSnap}>Snap</ChoiceLabel>
         <div className="segmented" title="A short burst at the start of each note, even with the noise off">
           {noiseSnaps.map(([id, label]) => (
             <button key={id} type="button" className={noiseSnap === id ? "active" : ""} onClick={() => setNoiseSnap(id)} disabled={isLocked("group-noise") || isLocked("group-oscillators")}>
@@ -2738,6 +2762,7 @@ function App() {
 
   const objectSection = (
     <Section
+      info="object"
       title="Object"
       enabled={modal.enabled}
       icon={<Box size={15} />}
@@ -2770,7 +2795,8 @@ function App() {
         Drag the ball to aim, then let go to strike there. Colors show how far each point swings when struck at the ball. Dark lines stay still: a
         strike on one leaves the modes that bend there silent.
       </p>
-      <SliderControl label="Motion (view only)" value={objectMotion} min={0} max={3} step={0.05} decimals={2} onChange={setObjectMotion} />
+      <SliderControl info="objMotion" label="Motion (view only)" value={objectMotion} min={0} max={3} step={0.05} decimals={2} onChange={setObjectMotion} />
+      <ChoiceLabel id="objShape" choice={modal.shape} />
       <div className="segmented">
         {modalShapes.map((shape) => (
           <button
@@ -2785,6 +2811,7 @@ function App() {
           </button>
         ))}
       </div>
+      <ChoiceLabel id="objMaterial" choice={modal.material} />
       <div className="segmented">
         {modalMaterials.map((material) => (
           <button
@@ -2800,11 +2827,12 @@ function App() {
         ))}
       </div>
       <div className="param-grid">
-        <SliderControl label="Hardness" value={modal.hardness} min={0} max={1} step={0.01} decimals={2} disabled={isLocked("group-object")} onChange={(hardness) => updateModal({ hardness })} />
-        <SliderControl label="Decay" value={modal.decay} min={0.1} max={4} unit="×" decimals={2} log disabled={isLocked("group-object")} onChange={(decay) => updateModal({ decay })} />
-        <SliderControl label="Stretch" value={modal.stretch} min={-0.5} max={0.5} step={0.01} decimals={2} disabled={isLocked("group-object")} onChange={(stretch) => updateModal({ stretch })} />
-        <SliderControl label="Level" value={modal.level} min={0} max={1} step={0.01} decimals={2} disabled={isLocked("group-object")} onChange={(level) => updateModal({ level })} />
+        <SliderControl info="hardness" label="Hardness" value={modal.hardness} min={0} max={1} step={0.01} decimals={2} disabled={isLocked("group-object")} onChange={(hardness) => updateModal({ hardness })} />
+        <SliderControl info="objDecay" label="Decay" value={modal.decay} min={0.1} max={4} unit="×" decimals={2} log disabled={isLocked("group-object")} onChange={(decay) => updateModal({ decay })} />
+        <SliderControl info="stretch" label="Stretch" value={modal.stretch} min={-0.5} max={0.5} step={0.01} decimals={2} disabled={isLocked("group-object")} onChange={(stretch) => updateModal({ stretch })} />
+        <SliderControl info="objLevel" label="Level" value={modal.level} min={0} max={1} step={0.01} decimals={2} disabled={isLocked("group-object")} onChange={(level) => updateModal({ level })} />
         <SliderControl
+          info="strikeX"
           label={{ membrane: "Strike radius", bell: "Strike angle" }[modal.shape] ?? "Strike X"}
           value={modal.strikeU}
           min={0}
@@ -2816,6 +2844,7 @@ function App() {
         />
         {modal.shape !== "bar" && modal.shape !== "string" && (
           <SliderControl
+            info="strikeY"
             label={{ membrane: "Strike angle", bell: "Strike height" }[modal.shape] ?? "Strike Y"}
             value={modal.strikeV}
             min={0}
@@ -2832,6 +2861,7 @@ function App() {
 
   const modulationSection = (
     <Section
+      info="modulation"
       title="Modulation"
       icon={<Activity size={15} />}
       summary={
@@ -2857,13 +2887,14 @@ function App() {
         disabled={isLocked("group-modulators")}
         routingDisabled={isLocked("group-routing")}
       />
-      <div className="osc-subhead">Routes</div>
+      <ChoiceLabel id="routes">Routes</ChoiceLabel>
       <RoutingPanel modulation={modulation} onChange={setModulation} disabled={isLocked("group-routing")} />
     </Section>
   );
 
   const voiceSection = (
     <Section
+      info="voice"
       title="Voice"
       icon={<Music size={15} />}
       preview={<WavePreview values={envelopeDisplaySamples(Math.max(attack, 0.006), decay, sustain, release)} />}
@@ -2881,11 +2912,12 @@ function App() {
     >
       <WavePreview className="wave-preview large" width={320} height={70} values={envelopeDisplaySamples(Math.max(attack, 0.006), decay, sustain, release, 160)} />
       <div className="param-grid">
-        <NumberControl label="Attack" value={attack} min={0.001} max={1} step={0.001} unit="s" decimals={3} locked={isLocked("group-envelope")} onChange={setAttack} />
-        <NumberControl label="Decay" value={decay} min={0.001} max={1} step={0.001} unit="s" decimals={3} locked={isLocked("group-envelope")} onChange={setDecay} />
-        <NumberControl label="Sustain" value={sustain} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-envelope")} onChange={setSustain} />
-        <NumberControl label="Release" value={release} min={0.01} max={2} step={0.01} unit="s" decimals={2} locked={isLocked("group-envelope")} onChange={setRelease} />
+        <NumberControl info="attack" label="Attack" value={attack} min={0.001} max={1} step={0.001} unit="s" decimals={3} locked={isLocked("group-envelope")} onChange={setAttack} />
+        <NumberControl info="decay" label="Decay" value={decay} min={0.001} max={1} step={0.001} unit="s" decimals={3} locked={isLocked("group-envelope")} onChange={setDecay} />
+        <NumberControl info="sustain" label="Sustain" value={sustain} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-envelope")} onChange={setSustain} />
+        <NumberControl info="release" label="Release" value={release} min={0.01} max={2} step={0.01} unit="s" decimals={2} locked={isLocked("group-envelope")} onChange={setRelease} />
       </div>
+      <ChoiceLabel id="voiceMode" choice={voiceMode} />
       <div className="segmented">
         {[["poly", "Poly"], ["mono", "Mono"], ["legato", "Legato"]].map(([mode, label]) => (
           <button key={mode} type="button" className={voiceMode === mode ? "active" : ""} onClick={() => setVoiceMode(mode)} disabled={isLocked("group-voice")}>
@@ -2898,12 +2930,13 @@ function App() {
         {voiceMode === "mono" && "One note at a time; each new note restarts and glides from the last."}
         {voiceMode === "legato" && "One note at a time; overlapping notes slide without restarting (808 slides)."}
       </p>
-      <SliderControl label="Glide" value={glideTime} min={0} max={1} step={0.005} unit="s" decimals={3} disabled={isLocked("group-voice") || voiceMode === "poly"} onChange={setGlideTime} />
+      <SliderControl info="glide" label="Glide" value={glideTime} min={0} max={1} step={0.005} unit="s" decimals={3} disabled={isLocked("group-voice") || voiceMode === "poly"} onChange={setGlideTime} />
     </Section>
   );
 
   const filterSection = (
     <Section
+      info="filter"
       title="Filter"
       icon={<Filter size={15} />}
       preview={<WavePreview values={filterResponseSamples(filterVisualSettings)} />}
@@ -2920,9 +2953,13 @@ function App() {
       }
     >
       <div className="osc-subhead filter-1-head">
-        Filter 1
+        <span className="control-label">
+          Filter 1
+          <InfoTip id="filter1" />
+        </span>
         <PowerToggle on={filterEnabled} onToggle={() => setFilterEnabled((v) => !v)} disabled={isLocked("group-filter")} label="Filter 1" />
       </div>
+      <ChoiceLabel id="filterType" choice={filterType} />
       <div className="segmented">
         {filterTypes.map((type) => (
           <button key={type} type="button" className={filterType === type ? "active" : ""} onClick={() => setFilterType(type)} disabled={isLocked("group-filter")}>
@@ -2934,6 +2971,7 @@ function App() {
       <div className="param-grid">
         {filterType === "formant" ? (
           <SliderControl
+            info="vowel"
             label={`Vowel ${vowelLabels[Math.round(filterVowel)]}`}
             value={filterVowel}
             min={0}
@@ -2944,9 +2982,9 @@ function App() {
             onChange={setFilterVowel}
           />
         ) : (
-          <NumberControl label={filterType === "comb" ? "Tune" : "Cutoff"} value={filterCutoff} min={80} max={12000} step={1} unit="Hz" decimals={0} locked={isLocked("group-filter")} onChange={setFilterCutoff} />
+          <NumberControl info="cutoff" label={filterType === "comb" ? "Tune" : "Cutoff"} value={filterCutoff} min={80} max={12000} step={1} unit="Hz" decimals={0} locked={isLocked("group-filter")} onChange={setFilterCutoff} />
         )}
-        <NumberControl label={filterType === "comb" ? "Feedback" : "Res"} value={filterResonance} min={0.1} max={18} step={0.1} decimals={1} locked={isLocked("group-filter")} onChange={setFilterResonance} />
+        <NumberControl info="resonance" label={filterType === "comb" ? "Feedback" : "Res"} value={filterResonance} min={0.1} max={18} step={0.1} decimals={1} locked={isLocked("group-filter")} onChange={setFilterResonance} />
       </div>
 
       {filterEnvelopeRoute ? (
@@ -2967,6 +3005,7 @@ function App() {
       )}
 
       <Section
+        info="filter2"
         level={2}
         title="Filter 2"
         enabled={filter2Enabled}
@@ -2981,6 +3020,7 @@ function App() {
           </button>
         }
       >
+        <ChoiceLabel id="filter2Type" choice={filter2Type} />
         <div className="segmented">
           {filter2Types.map((type) => (
             <button key={type} type="button" className={filter2Type === type ? "active" : ""} onClick={() => setFilter2Type(type)} disabled={isLocked("group-filter")}>
@@ -2988,6 +3028,7 @@ function App() {
             </button>
           ))}
         </div>
+        <ChoiceLabel id="filter2Routing" choice={filter2Routing} />
         <div className="segmented">
           {[["serial", "Series"], ["parallel", "Parallel"]].map(([routing, label]) => (
             <button key={routing} type="button" className={filter2Routing === routing ? "active" : ""} onClick={() => setFilter2Routing(routing)} disabled={isLocked("group-filter")}>
@@ -2996,8 +3037,8 @@ function App() {
           ))}
         </div>
         <div className="param-grid">
-          <SliderControl label="Cutoff" value={filter2Cutoff} min={20} max={16000} unit="Hz" decimals={0} log disabled={isLocked("group-filter")} onChange={setFilter2Cutoff} />
-          <SliderControl label="Res" value={filter2Resonance} min={0.1} max={18} step={0.1} decimals={1} disabled={isLocked("group-filter")} onChange={setFilter2Resonance} />
+          <SliderControl info="cutoff2" label="Cutoff" value={filter2Cutoff} min={20} max={16000} unit="Hz" decimals={0} log disabled={isLocked("group-filter")} onChange={setFilter2Cutoff} />
+          <SliderControl info="resonance2" label="Res" value={filter2Resonance} min={0.1} max={18} step={0.1} decimals={1} disabled={isLocked("group-filter")} onChange={setFilter2Resonance} />
         </div>
       </Section>
     </Section>
@@ -3005,6 +3046,7 @@ function App() {
 
   const effectsSection = (
     <Section
+      info="effects"
       title="Effects"
       icon={<SlidersHorizontal size={15} />}
       preview={<WavePreview values={effectsChainSamples(fxSettings)} />}
@@ -3021,6 +3063,7 @@ function App() {
       }
     >
       <Section
+        info="ott"
         level={2}
         title="Dynamics"
         enabled={ottEnabled}
@@ -3037,10 +3080,11 @@ function App() {
         }
       >
         <p className="section-note">Multiband squash on the whole mix: lifts quiet detail and flattens peaks for that loud, bright sound.</p>
-        <SliderControl label="Depth" value={ottDepth} min={0} max={1} step={0.01} decimals={2} disabled={isLocked("group-ott")} onChange={setOttDepth} />
+        <SliderControl info="ottDepth" label="Depth" value={ottDepth} min={0} max={1} step={0.01} decimals={2} disabled={isLocked("group-ott")} onChange={setOttDepth} />
       </Section>
 
       <Section
+        info="drive"
         level={2}
         title="Drive"
         preview={<WavePreview values={textureSamples(fxSettings)} />}
@@ -3056,6 +3100,7 @@ function App() {
           </>
         }
       >
+        <ChoiceLabel id="distortion" choice={distortionType} />
         <div className="segmented">
           {distortionTypes.map((type) => (
             <button key={type} type="button" className={distortionType === type ? "active" : ""} onClick={() => setDistortionType(type)} disabled={isLocked("group-texture")}>
@@ -3064,15 +3109,16 @@ function App() {
           ))}
         </div>
         <div className="param-grid">
-          <NumberControl label="Drive" value={drive} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-texture")} onChange={setDrive} />
-          <NumberControl label="Pre-filter" value={filterDrive} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-texture")} onChange={setFilterDrive} />
-          <NumberControl label="Tone" value={toneCutoff} min={400} max={16000} step={1} unit="Hz" decimals={0} locked={isLocked("group-texture")} onChange={setToneCutoff} />
-          <NumberControl label="Tone res" value={toneResonance} min={0.1} max={8} step={0.1} decimals={1} locked={isLocked("group-texture")} onChange={setToneResonance} />
+          <NumberControl info="driveAmount" label="Drive" value={drive} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-texture")} onChange={setDrive} />
+          <NumberControl info="preFilter" label="Pre-filter" value={filterDrive} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-texture")} onChange={setFilterDrive} />
+          <NumberControl info="tone" label="Tone" value={toneCutoff} min={400} max={16000} step={1} unit="Hz" decimals={0} locked={isLocked("group-texture")} onChange={setToneCutoff} />
+          <NumberControl info="toneRes" label="Tone res" value={toneResonance} min={0.1} max={8} step={0.1} decimals={1} locked={isLocked("group-texture")} onChange={setToneResonance} />
         </div>
         <p className="section-note">Pre-filter saturates before the filter; Drive distorts after it. Tone is a lowpass after the distortion that tames fizz.</p>
       </Section>
 
       <Section
+        info="crush"
         level={2}
         title="Crush"
         enabled={bitcrushEnabled}
@@ -3091,12 +3137,13 @@ function App() {
         }
       >
         <div className="param-grid">
-          <NumberControl label="Bit depth" value={bitcrushBits} min={2} max={16} step={1} decimals={0} locked={isLocked("group-crush")} onChange={setBitcrushBits} />
-          <NumberControl label="Rate drop" value={bitcrushAmount} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-crush")} onChange={setBitcrushAmount} />
+          <NumberControl info="bits" label="Bit depth" value={bitcrushBits} min={2} max={16} step={1} decimals={0} locked={isLocked("group-crush")} onChange={setBitcrushBits} />
+          <NumberControl info="rateDrop" label="Rate drop" value={bitcrushAmount} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-crush")} onChange={setBitcrushAmount} />
         </div>
       </Section>
 
       <Section
+        info="ring"
         level={2}
         title="Ring mod"
         enabled={ringModEnabled}
@@ -3116,7 +3163,7 @@ function App() {
       >
         <div className="param-grid">
           <label className="select-label stacked">
-            Ratio
+            <span className="control-label">Ratio<InfoTip id="ringRatio" value={ringModRatio} /></span>
             <select value={ringModRatio} disabled={isLocked("group-ring")} onChange={(e) => setRingModRatio(Number(e.target.value))}>
               {ringRatios.map((ratio) => (
                 <option key={ratio} value={ratio}>
@@ -3125,12 +3172,13 @@ function App() {
               ))}
             </select>
           </label>
-          <NumberControl label="Mix" value={ringModMix} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-ring")} onChange={setRingModMix} />
+          <NumberControl info="ringMix" label="Mix" value={ringModMix} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-ring")} onChange={setRingModMix} />
         </div>
         <p className="section-note">Multiplies the sound by a sine at a multiple of the note, adding metallic sidebands. For tremolo, route an LFO to Volume.</p>
       </Section>
 
       <Section
+        info="chorus"
         level={2}
         title="Chorus"
         enabled={chorusEnabled}
@@ -3149,8 +3197,9 @@ function App() {
         }
       >
         <div className="param-grid">
-          <NumberControl label="Mix" value={chorusMix} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-chorus")} onChange={setChorusMix} />
+          <NumberControl info="chorusMix" label="Mix" value={chorusMix} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-chorus")} onChange={setChorusMix} />
           <RateControl
+            info="chorusRate"
             label="Rate"
             sync={chorusSync}
             division={chorusDivision}
@@ -3164,11 +3213,12 @@ function App() {
               if (value !== undefined) setChorusRate(value);
             }}
           />
-          <NumberControl label="Depth" value={chorusDepthMs} min={0} max={18} step={0.1} unit="ms" decimals={1} locked={isLocked("group-chorus")} onChange={setChorusDepthMs} />
+          <NumberControl info="chorusDepth" label="Depth" value={chorusDepthMs} min={0} max={18} step={0.1} unit="ms" decimals={1} locked={isLocked("group-chorus")} onChange={setChorusDepthMs} />
         </div>
       </Section>
 
       <Section
+        info="delay"
         level={2}
         title="Delay"
         enabled={delayEnabled}
@@ -3188,6 +3238,7 @@ function App() {
       >
         <div className="param-grid">
           <RateControl
+            info="delayTime"
             kind="time"
             label="Time"
             sync={delaySync}
@@ -3202,12 +3253,13 @@ function App() {
               if (value !== undefined) setDelayTime(value);
             }}
           />
-          <NumberControl label="Feedback" value={delayFeedback} min={0} max={0.85} step={0.01} decimals={2} locked={isLocked("group-delay")} onChange={setDelayFeedback} />
-          <NumberControl label="Mix" value={delayMix} min={0} max={0.75} step={0.01} decimals={2} locked={isLocked("group-delay")} onChange={setDelayMix} />
+          <NumberControl info="delayFeedback" label="Feedback" value={delayFeedback} min={0} max={0.85} step={0.01} decimals={2} locked={isLocked("group-delay")} onChange={setDelayFeedback} />
+          <NumberControl info="delayMix" label="Mix" value={delayMix} min={0} max={0.75} step={0.01} decimals={2} locked={isLocked("group-delay")} onChange={setDelayMix} />
         </div>
       </Section>
 
       <Section
+        info="reverb"
         level={2}
         title="Reverb"
         enabled={reverbEnabled}
@@ -3226,317 +3278,348 @@ function App() {
         }
       >
         <div className="param-grid">
-          <NumberControl label="Decay" value={reverbDecay} min={0.2} max={6} step={0.01} unit="s" decimals={2} locked={isLocked("group-reverb")} onChange={setReverbDecay} />
-          <NumberControl label="Mix" value={reverbMix} min={0} max={0.75} step={0.01} decimals={2} locked={isLocked("group-reverb")} onChange={setReverbMix} />
+          <NumberControl info="reverbDecay" label="Decay" value={reverbDecay} min={0.2} max={6} step={0.01} unit="s" decimals={2} locked={isLocked("group-reverb")} onChange={setReverbDecay} />
+          <NumberControl info="reverbMix" label="Mix" value={reverbMix} min={0} max={0.75} step={0.01} decimals={2} locked={isLocked("group-reverb")} onChange={setReverbMix} />
         </div>
       </Section>
     </Section>
   );
 
   return (
-    <main className="app" ref={appRef}>
-      <header className={`topbar ${topbarMenuOpen ? "menu-open" : ""}`}>
-        <div className="topbar-row">
-          <div className="brand-inline">
-            <Waves size={18} />
-            <h1>Fourier Foundry</h1>
-          </div>
-
-          <button className="randomize-button" onClick={randomizeParameters}>
-            <Shuffle size={15} />
-            Randomize
-          </button>
-
-          <button
-            type="button"
-            className="patch-button chaos-button topbar-secondary"
-            onClick={chaosParameters}
-            title="Roll every unfrozen setting evenly across its whole range: switches 50/50, choices equally likely"
-          >
-            <Dices size={14} />
-            Chaos
-          </button>
-
-          <button
-            type="button"
-            className="patch-button icon-only topbar-menu-toggle"
-            onClick={() => setTopbarMenuOpen((open) => !open)}
-            aria-expanded={topbarMenuOpen}
-            aria-label="More actions"
-            title="More actions"
-          >
-            <MoreHorizontal size={16} />
-          </button>
-
-          <button
-            className="patch-button topbar-secondary"
-            onClick={() => applyImportedPatch(initPatch)}
-            title="Back to a single sine oscillator with everything else off"
-          >
-            <RotateCcw size={14} />
-            Reset
-          </button>
-
-          <div className="history-buttons">
-            <button type="button" className="patch-button icon-only" onClick={undoPatch} disabled={!canUndo} title="Undo (⌘Z)" aria-label="Undo">
-              <Undo2 size={14} />
-            </button>
-            <button type="button" className="patch-button icon-only" onClick={redoPatch} disabled={!canRedo} title="Redo (⇧⌘Z)" aria-label="Redo">
-              <Redo2 size={14} />
-            </button>
-          </div>
-
-          <button
-            type="button"
-            className={`categories-toggle topbar-secondary ${isSectionOpen("categories") ? "open" : ""}`}
-            onClick={() => toggleSection("categories")}
-            aria-expanded={isSectionOpen("categories")}
-            title="Randomizer categories"
-          >
-            <ChevronRight size={14} className="section-chevron" />
-            <span>{macroFields.map((field) => field.meta.label).join(" · ")}</span>
-          </button>
-
-          <a className="patch-button song-link topbar-secondary" href="./math-demo.html" title="Demo: the math behind the default sound, stage by stage">
-            <Sigma size={14} />
-            Math
-          </a>
-
-          <a className="patch-button song-link topbar-secondary" href="./song.html" title="Build a song blind from generated parts">
-            <Music size={14} />
-            Song mode
-          </a>
-
-          <span className="topbar-spacer" />
-
-          <div className="patch-actions topbar-secondary">
-            <input
-              className="patch-name-input"
-              value={patchName}
-              onChange={(e) => setPatchName(e.target.value)}
-              placeholder="Synth name"
-              aria-label="Patch name"
-            />
-            <button className="patch-button" onClick={downloadPatchJson} title="Save patch as JSON">
-              <Download size={14} />
-              Save
-            </button>
-            <button className="patch-button" onClick={() => importInputRef.current?.click()} title="Import a patch JSON or zip">
-              <Upload size={14} />
-              Import
-            </button>
-            <button className="export-button" onClick={exportLogicSamplerPack} disabled={isExporting}>
-              <Download size={14} />
-              {isExporting ? "Exporting..." : "Export"}
-            </button>
-            <input
-              ref={importInputRef}
-              className="hidden-file-input"
-              type="file"
-              accept=".json,.zip,application/json,application/zip"
-              onChange={handleImportPatchFile}
-            />
-          </div>
-        </div>
-
-        {isSectionOpen("categories") && (
-          <div className="categories-panel">
-            <div className="macro-strip">
-              {macroFields.map(({ axis, label, value, setValue, options, meta }) => {
-                const lockKey = `macro-${axis}`;
-                const locked = isLocked(lockKey);
-
-                return (
-                  <div key={axis} className={`macro-field ${locked ? "locked" : ""}`}>
-                    <span className="macro-field-label">{label}</span>
-                    <select value={value} onChange={(e) => setValue(e.target.value)} title={meta.note}>
-                      {options.map((option) => (
-                        <option key={option.id} value={option.id}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      className={`axis-lock ${locked ? "is-locked" : ""}`}
-                      onClick={() => toggleLock(lockKey)}
-                      title={locked ? `${label} is kept when randomizing` : `Keep ${label} when randomizing`}
-                      aria-pressed={locked}
-                    >
-                      {locked ? <Lock size={12} /> : <Unlock size={12} />}
-                    </button>
-                  </div>
-                );
-              })}
+    <ExplainContext.Provider value={explainInline}>
+      <main className="app" ref={appRef}>
+        <header className={`topbar ${topbarMenuOpen ? "menu-open" : ""}`}>
+          <div className="topbar-row">
+            <div className="brand-inline">
+              <Waves size={18} />
+              <h1>Fourier Foundry</h1>
             </div>
-            <button className="patch-button" onClick={() => setAllCategoryLocks(!allCategoryLocksActive)}>
-              {allCategoryLocksActive ? <Lock size={14} /> : <Unlock size={14} />}
-              {allCategoryLocksActive ? "Unlock all" : "Lock all"}
+
+            <button className="randomize-button" onClick={randomizeParameters}>
+              <Shuffle size={15} />
+              Randomize
+            </button>
+
+            <button
+              type="button"
+              className="patch-button chaos-button topbar-secondary"
+              onClick={chaosParameters}
+              title="Roll every unfrozen setting evenly across its whole range: switches 50/50, choices equally likely"
+            >
+              <Dices size={14} />
+              Chaos
+            </button>
+
+            <button
+              type="button"
+              className="patch-button icon-only topbar-menu-toggle"
+              onClick={() => setTopbarMenuOpen((open) => !open)}
+              aria-expanded={topbarMenuOpen}
+              aria-label="More actions"
+              title="More actions"
+            >
+              <MoreHorizontal size={16} />
+            </button>
+
+            <button
+              className="patch-button topbar-secondary"
+              onClick={() => applyImportedPatch(initPatch)}
+              title="Back to a single sine oscillator with everything else off"
+            >
+              <RotateCcw size={14} />
+              Reset
+            </button>
+
+            <div className="history-buttons">
+              <button type="button" className="patch-button icon-only" onClick={undoPatch} disabled={!canUndo} title="Undo (⌘Z)" aria-label="Undo">
+                <Undo2 size={14} />
+              </button>
+              <button type="button" className="patch-button icon-only" onClick={redoPatch} disabled={!canRedo} title="Redo (⇧⌘Z)" aria-label="Redo">
+                <Redo2 size={14} />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className={`categories-toggle topbar-secondary ${isSectionOpen("categories") ? "open" : ""}`}
+              onClick={() => toggleSection("categories")}
+              aria-expanded={isSectionOpen("categories")}
+              title="Randomizer categories"
+            >
+              <ChevronRight size={14} className="section-chevron" />
+              <span>{macroFields.map((field) => field.meta.label).join(" · ")}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`patch-button topbar-secondary explain-toggle ${explainInline ? "active" : ""}`}
+              onClick={() => setExplainInline((on) => !on)}
+              aria-pressed={explainInline}
+              title="Show a one-line explanation under every control. Hover an (i) for the full version."
+            >
+              <BookOpen size={14} />
+              Explain
+            </button>
+
+            <a className="patch-button song-link topbar-secondary" href="./math-demo.html" title="Demo: the math behind the default sound, stage by stage">
+              <Sigma size={14} />
+              Math
+            </a>
+
+            <a className="patch-button song-link topbar-secondary" href="./song.html" title="Build a song blind from generated parts">
+              <Music size={14} />
+              Song mode
+            </a>
+
+            <span className="topbar-spacer" />
+
+            <div className="patch-actions topbar-secondary">
+              <input
+                className="patch-name-input"
+                value={patchName}
+                onChange={(e) => setPatchName(e.target.value)}
+                placeholder="Synth name"
+                aria-label="Patch name"
+              />
+              <button className="patch-button" onClick={downloadPatchJson} title="Save patch as JSON">
+                <Download size={14} />
+                Save
+              </button>
+              <button className="patch-button" onClick={() => importInputRef.current?.click()} title="Import a patch JSON or zip">
+                <Upload size={14} />
+                Import
+              </button>
+              <button className="export-button" onClick={exportLogicSamplerPack} disabled={isExporting}>
+                <Download size={14} />
+                {isExporting ? "Exporting..." : "Export"}
+              </button>
+              <input
+                ref={importInputRef}
+                className="hidden-file-input"
+                type="file"
+                accept=".json,.zip,application/json,application/zip"
+                onChange={handleImportPatchFile}
+              />
+            </div>
+          </div>
+
+          {isSectionOpen("categories") && (
+            <div className="categories-panel">
+              <div className="macro-strip">
+                {macroFields.map(({ axis, label, value, setValue, options, meta }) => {
+                  const lockKey = `macro-${axis}`;
+                  const locked = isLocked(lockKey);
+
+                  return (
+                    <div key={axis} className={`macro-field ${locked ? "locked" : ""}`}>
+                      <span className="macro-field-label">{label}</span>
+                      <select value={value} onChange={(e) => setValue(e.target.value)} title={meta.note}>
+                        {options.map((option) => (
+                          <option key={option.id} value={option.id}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className={`axis-lock ${locked ? "is-locked" : ""}`}
+                        onClick={() => toggleLock(lockKey)}
+                        title={locked ? `${label} is kept when randomizing` : `Keep ${label} when randomizing`}
+                        aria-pressed={locked}
+                      >
+                        {locked ? <Lock size={12} /> : <Unlock size={12} />}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+              <button className="patch-button" onClick={() => setAllCategoryLocks(!allCategoryLocksActive)}>
+                {allCategoryLocksActive ? <Lock size={14} /> : <Unlock size={14} />}
+                {allCategoryLocksActive ? "Unlock all" : "Lock all"}
+              </button>
+            </div>
+          )}
+        </header>
+
+        <div className="workspace">
+          <div className="workspace-column">
+            {oscillatorsSection}
+            {objectSection}
+            {voiceSection}
+            {filterSection}
+            {modulationSection}
+            {effectsSection}
+          </div>
+          <div className="workspace-scope">
+            <Oscilloscope analyserRef={outputAnalyserRef} />
+          </div>
+        </div>
+
+        <footer
+          ref={keyboardRef}
+          className={`keyboard-dock ${autoplayPanelOpen || autoPlayMode ? "autoplay-open" : ""}`}
+          tabIndex={0}
+          onPointerDown={focusKeyboardPanel}
+          onBlur={stopAllKeyboardNotes}
+          aria-label="Playable keyboard. Press number keys 1 through 8 unless typing in a field."
+        >
+          <div className="keyboard-dock-controls">
+            <span className="keyboard-dock-title">
+              <Keyboard size={15} />
+              Keys 1–8
+            </span>
+            <button
+              type="button"
+              className={`midi-button is-${midiStatus}`}
+              onClick={toggleMidi}
+              disabled={midiStatus === "unsupported" || midiStatus === "connecting"}
+              title={midiTitle}
+              aria-pressed={midiStatus === "on"}
+            >
+              <Cable size={13} />
+              <span>{midiLabel}</span>
+            </button>
+            <div className="keyboard-dock-selects">
+              <label className="select-label">
+                <span className="dock-label-text">
+                  Key
+                  <InfoTip id="key" />
+                </span>
+                <select value={keyboardRoot} onChange={(e) => setKeyboardRoot(e.target.value)} aria-label="Key">
+                  {rootOptions.map((root) => (
+                    <option key={root} value={root}>
+                      {root}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="select-label">
+                <span className="dock-label-text">
+                  Oct
+                  <InfoTip id="kbOctave" />
+                </span>
+                <select value={keyboardOctave} onChange={(e) => setKeyboardOctave(Number(e.target.value))} aria-label="Octave">
+                  {[1, 2, 3, 4, 5, 6].map((octave) => (
+                    <option key={octave} value={octave}>
+                      {octave}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <label className="select-label">
+              <span className="dock-label-text">
+                  Scale
+                  <InfoTip id="scale" />
+                </span>
+              <select value={keyboardScale} onChange={(e) => setKeyboardScale(e.target.value)} aria-label="Scale">
+                {Object.entries(scales).map(([id, scale]) => (
+                  <option key={id} value={id}>
+                    {scale.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="select-label tempo-label" title="Tempo for auto-play and for anything synced to the beat (LFOs, envelopes, delay, chorus)">
+              <span className="dock-label-text">
+                  BPM
+                  <InfoTip id="bpm" />
+                </span>
+              <input
+                type="number"
+                min={50}
+                max={200}
+                value={autoTempo}
+                aria-label="Tempo in BPM"
+                onChange={(e) => setAutoTempo(clamp(Number(e.target.value) || 112, 50, 200))}
+              />
+            </label>
+            <button
+              type="button"
+              className={`patch-button icon-only autoplay-toggle ${autoPlayMode ? "is-playing" : ""}`}
+              onClick={() => setAutoplayPanelOpen((open) => !open)}
+              aria-expanded={autoplayPanelOpen || Boolean(autoPlayMode)}
+              aria-label="Auto-play"
+              title="Auto-play"
+            >
+              <Play size={13} />
             </button>
           </div>
-        )}
-      </header>
 
-      <div className="workspace">
-        <div className="workspace-column">
-          {oscillatorsSection}
-          {objectSection}
-          {voiceSection}
-          {filterSection}
-          {modulationSection}
-          {effectsSection}
-        </div>
-        <div className="workspace-scope">
-          <Oscilloscope analyserRef={outputAnalyserRef} />
-        </div>
-      </div>
-
-      <footer
-        ref={keyboardRef}
-        className={`keyboard-dock ${autoplayPanelOpen || autoPlayMode ? "autoplay-open" : ""}`}
-        tabIndex={0}
-        onPointerDown={focusKeyboardPanel}
-        onBlur={stopAllKeyboardNotes}
-        aria-label="Playable keyboard. Press number keys 1 through 8 unless typing in a field."
-      >
-        <div className="keyboard-dock-controls">
-          <span className="keyboard-dock-title">
-            <Keyboard size={15} />
-            Keys 1–8
-          </span>
-          <button
-            type="button"
-            className={`midi-button is-${midiStatus}`}
-            onClick={toggleMidi}
-            disabled={midiStatus === "unsupported" || midiStatus === "connecting"}
-            title={midiTitle}
-            aria-pressed={midiStatus === "on"}
-          >
-            <Cable size={13} />
-            <span>{midiLabel}</span>
-          </button>
-          <div className="keyboard-dock-selects">
-            <label className="select-label">
-              <span className="dock-label-text">Key</span>
-              <select value={keyboardRoot} onChange={(e) => setKeyboardRoot(e.target.value)} aria-label="Key">
-                {rootOptions.map((root) => (
-                  <option key={root} value={root}>
-                    {root}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="select-label">
-              <span className="dock-label-text">Oct</span>
-              <select value={keyboardOctave} onChange={(e) => setKeyboardOctave(Number(e.target.value))} aria-label="Octave">
-                {[1, 2, 3, 4, 5, 6].map((octave) => (
-                  <option key={octave} value={octave}>
-                    {octave}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <label className="select-label">
-            <span className="dock-label-text">Scale</span>
-            <select value={keyboardScale} onChange={(e) => setKeyboardScale(e.target.value)} aria-label="Scale">
-              {Object.entries(scales).map(([id, scale]) => (
-                <option key={id} value={id}>
-                  {scale.label}
-                </option>
+          <div className="autoplay-controls">
+            <div className="segmented">
+              {[["melody", "Melody"], ["repeat", "Single note"]].map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className={autoPlayMode === mode ? "active" : ""}
+                  onClick={() => toggleAutoPlay(mode)}
+                  title={autoPlayMode === mode ? "Stop" : `Auto-play: ${label.toLowerCase()}`}
+                >
+                  {autoPlayMode === mode ? <Square size={11} /> : <Play size={11} />}
+                  {label}
+                </button>
               ))}
-            </select>
-          </label>
-          <label className="select-label tempo-label" title="Tempo for auto-play and for anything synced to the beat (LFOs, envelopes, delay, chorus)">
-            <span className="dock-label-text">BPM</span>
-            <input
-              type="number"
-              min={50}
-              max={200}
-              value={autoTempo}
-              aria-label="Tempo in BPM"
-              onChange={(e) => setAutoTempo(clamp(Number(e.target.value) || 112, 50, 200))}
-            />
-          </label>
-          <button
-            type="button"
-            className={`patch-button icon-only autoplay-toggle ${autoPlayMode ? "is-playing" : ""}`}
-            onClick={() => setAutoplayPanelOpen((open) => !open)}
-            aria-expanded={autoplayPanelOpen || Boolean(autoPlayMode)}
-            aria-label="Auto-play"
-            title="Auto-play"
-          >
-            <Play size={13} />
-          </button>
-        </div>
+            </div>
+            <div className="autoplay-settings">
+              <label className="select-label" title="How many notes auto-play plays: Sparse uses half and whole notes, Normal mostly quarters, Busy eighths">
+                <span className="new-sound-label">
+                  Notes
+                  <InfoTip id="density" />
+                </span>
+                <select value={autoDensity} onChange={(e) => setAutoDensity(e.target.value)} aria-label="Note density">
+                  {noteDensities.map(([id, label]) => (
+                    <option key={id} value={id}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="select-label" title="Randomize the sound on bar lines while auto-play runs">
+                <span className="new-sound-label">
+                  New sound
+                  <InfoTip id="newSound" />
+                </span>
+                <select value={autoSwapBars} onChange={(e) => setAutoSwapBars(Number(e.target.value))}>
+                  <option value={0}>Off</option>
+                  {[1, 2, 4, 8].map((bars) => (
+                    <option key={bars} value={bars}>
+                      every {bars} bar{bars > 1 ? "s" : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span className="autoplay-note">{autoPlayMode && autoNote ? `♪ ${autoNote}` : ""}</span>
+            </div>
+          </div>
 
-        <div className="autoplay-controls">
-          <div className="segmented">
-            {[["melody", "Melody"], ["repeat", "Single note"]].map(([mode, label]) => (
+          <div className="keyboard">
+            {keyboardNotes.map((note, index) => (
               <button
-                key={mode}
-                type="button"
-                className={autoPlayMode === mode ? "active" : ""}
-                onClick={() => toggleAutoPlay(mode)}
-                title={autoPlayMode === mode ? "Stop" : `Auto-play: ${label.toLowerCase()}`}
+                key={note.name}
+                className={`key ${activeKeyboardNotes[note.name] || activeMidiNotes[note.name] || (autoPlayMode && autoNote === note.name) ? "is-playing" : ""}`}
+                title="Press lower on the key to play louder"
+                onPointerDown={(event) => {
+                  event.preventDefault();
+                  keyboardRef.current?.focus();
+                  // Like a real key: pressed near the bottom plays loud, near the top soft.
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  const depth = clamp((event.clientY - rect.top) / Math.max(rect.height, 1), 0, 1);
+                  startKeyboardNote(index, 0.3 + 0.7 * depth);
+                }}
+                onPointerUp={() => stopKeyboardNote(index)}
+                onPointerLeave={() => stopKeyboardNote(index)}
+                onPointerCancel={() => stopKeyboardNote(index)}
               >
-                {autoPlayMode === mode ? <Square size={11} /> : <Play size={11} />}
-                {label}
+                <span>{note.name}</span>
+                <small>{index + 1}</small>
+                {note.name === "C4" && <i className="middle-c" title="Middle C (called C3 in Logic and Ableton)" />}
               </button>
             ))}
           </div>
-          <div className="autoplay-settings">
-            <label className="select-label" title="How many notes auto-play plays: Sparse uses half and whole notes, Normal mostly quarters, Busy eighths">
-              <span className="new-sound-label">Notes</span>
-              <select value={autoDensity} onChange={(e) => setAutoDensity(e.target.value)} aria-label="Note density">
-                {noteDensities.map(([id, label]) => (
-                  <option key={id} value={id}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="select-label" title="Randomize the sound on bar lines while auto-play runs">
-              <span className="new-sound-label">New sound</span>
-              <select value={autoSwapBars} onChange={(e) => setAutoSwapBars(Number(e.target.value))}>
-                <option value={0}>Off</option>
-                {[1, 2, 4, 8].map((bars) => (
-                  <option key={bars} value={bars}>
-                    every {bars} bar{bars > 1 ? "s" : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <span className="autoplay-note">{autoPlayMode && autoNote ? `♪ ${autoNote}` : ""}</span>
-          </div>
-        </div>
-
-        <div className="keyboard">
-          {keyboardNotes.map((note, index) => (
-            <button
-              key={note.name}
-              className={`key ${activeKeyboardNotes[note.name] || activeMidiNotes[note.name] || (autoPlayMode && autoNote === note.name) ? "is-playing" : ""}`}
-              title="Press lower on the key to play louder"
-              onPointerDown={(event) => {
-                event.preventDefault();
-                keyboardRef.current?.focus();
-                // Like a real key: pressed near the bottom plays loud, near the top soft.
-                const rect = event.currentTarget.getBoundingClientRect();
-                const depth = clamp((event.clientY - rect.top) / Math.max(rect.height, 1), 0, 1);
-                startKeyboardNote(index, 0.3 + 0.7 * depth);
-              }}
-              onPointerUp={() => stopKeyboardNote(index)}
-              onPointerLeave={() => stopKeyboardNote(index)}
-              onPointerCancel={() => stopKeyboardNote(index)}
-            >
-              <span>{note.name}</span>
-              <small>{index + 1}</small>
-              {note.name === "C4" && <i className="middle-c" title="Middle C (called C3 in Logic and Ableton)" />}
-            </button>
-          ))}
-        </div>
-      </footer>
-    </main>
+        </footer>
+      </main>
+    </ExplainContext.Provider>
   );
 }
 

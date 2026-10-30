@@ -83,6 +83,7 @@ export function RoutingPanel({ modulation, onChange, disabled = false }) {
               </button>
             </div>
             <SliderControl
+              info="routeAmount"
               label="Amount"
               value={Number(route.amount.toFixed(target.decimals))}
               min={-target.range}

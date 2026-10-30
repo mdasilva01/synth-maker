@@ -1992,3 +1992,126 @@ and motion.
   align-items: center;
   justify-content: space-between;
 }
+
+/* Explanations: the (i) beside a control, its popover, and the one-line
+   text the Explain toggle shows. */
+.info-tip {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(214, 240, 200, 0.22);
+  border-radius: 50%;
+  color: var(--muted);
+  background: transparent;
+  cursor: help;
+  vertical-align: middle;
+}
+
+.info-tip:hover,
+.info-tip[aria-expanded="true"] {
+  color: #0b1a0e;
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.section-info {
+  display: inline-flex;
+  margin-left: -2px;
+}
+
+.info-popover {
+  position: fixed;
+  z-index: 1000;
+  padding: 12px 14px;
+  border: 1px solid rgba(143, 220, 138, 0.28);
+  border-radius: 12px;
+  color: var(--text);
+  background: #0c1f14;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+  font-size: 0.74rem;
+  line-height: 1.45;
+  pointer-events: none;
+}
+
+.info-popover.above {
+  transform: translateY(-100%);
+}
+
+.info-popover p {
+  margin: 0 0 8px;
+}
+
+.info-title {
+  margin-bottom: 4px;
+  color: var(--accent);
+  font-weight: 800;
+}
+
+.info-choice {
+  color: var(--green);
+}
+
+.info-math {
+  margin: 4px 0 10px;
+  padding: 8px 10px;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.3);
+  font-size: 0.95rem;
+}
+
+.info-interacts {
+  color: var(--muted);
+}
+
+.info-interacts span {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--text);
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.explain-line {
+  margin: 4px 0 2px;
+  color: var(--muted);
+  font-size: 0.7rem;
+  line-height: 1.4;
+}
+
+.choice-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.choice-label .info-tip {
+  text-transform: none;
+}
+
+.explain-toggle.active {
+  color: #0b1a0e;
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+/* Wider screens only: phones hide these labels to keep the dock one row. */
+@media (min-width: 721px) {
+  .dock-label-text,
+  .new-sound-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+}
