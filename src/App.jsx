@@ -573,8 +573,7 @@ function App() {
   }
 
   function updateOscillator(id, field, value) {
-    const key = `osc-${id}-${field}`;
-    if (isLocked(key) || isLocked(`osc-${id}`) || isLocked("group-oscillators")) return;
+    if (isLocked(`osc-${id}`) || isLocked("group-oscillators")) return;
 
     setOscillators((current) =>
       current.map((osc) => (osc.id === id ? { ...osc, [field]: value } : osc))
@@ -609,8 +608,9 @@ function App() {
     setShapers((current) => current.map((shaper) => (shaper.id === id ? { ...shaper, ...changes } : shaper)));
   }
 
-  function setIfUnlocked(key, setter, value, groupKey) {
-    if (!isLocked(key) && (!groupKey || !isLocked(groupKey))) setter(value);
+  // Randomize skips values in frozen sections.
+  function setIfUnlocked(setter, value, groupKey) {
+    if (!groupKey || !isLocked(groupKey)) setter(value);
   }
 
   function randomizeParameters() {
@@ -1020,10 +1020,10 @@ function App() {
             enabled: layerOn[index],
             type: drawn ? "draw" : pick(wavePool),
             wave: drawn ? randomWaveShape({ jagged: jaggedWaves }) : osc.wave,
-            octave: isLocked(`osc-${osc.id}-octave`) ? osc.octave : applyRegisterOctave(baseOctave, index),
-            detune: isLocked(`osc-${osc.id}-detune`) ? osc.detune : randInt(-detuneRange, detuneRange),
-            gain: isLocked(`osc-${osc.id}-gain`) ? osc.gain : Number(nextGain.toFixed(2)),
-            phase: isLocked(`osc-${osc.id}-phase`) ? osc.phase : randInt(0, 360),
+            octave: applyRegisterOctave(baseOctave, index),
+            detune: randInt(-detuneRange, detuneRange),
+            gain: Number(nextGain.toFixed(2)),
+            phase: randInt(0, 360),
             ...rollOscillatorExtras(index),
           };
         })
@@ -1045,7 +1045,7 @@ function App() {
       setFilterRelease(clamp(rand(...typeProfile.release, 2) * transientProfile.release, 0.02, 3));
 
       const filterDriveChance = ["gritty", "buzzy"].includes(character) || mode === "industrial" ? 0.5 : 0.15;
-      setFilterDrive(chance(filterDriveChance) ? rand(0.1, 0.4 + 0.3 * (wildness - 1), 2) : 0);
+      setIfUnlocked(setFilterDrive, chance(filterDriveChance) ? rand(0.1, 0.4 + 0.3 * (wildness - 1), 2) : 0, "group-texture");
 
       const secondFilter = chance(mode === "industrial" ? 0.45 : 0.25);
       setFilter2Enabled(secondFilter);
@@ -1058,24 +1058,25 @@ function App() {
       }
     }
 
-    setIfUnlocked("attack", setAttack, clamp(rand(...typeProfile.attack) * transientProfile.attack, 0.001, 1), "group-envelope");
-    setIfUnlocked("decay", setDecay, clamp(rand(...typeProfile.decay) * transientProfile.decay, 0.001, 1), "group-envelope");
-    setIfUnlocked("sustain", setSustain, clamp(rand(...typeProfile.sustain) * transientProfile.sustain, 0, 1), "group-envelope");
-    setIfUnlocked("release", setRelease, clamp(rand(...typeProfile.release) * transientProfile.release, 0.01, 2), "group-envelope");
+    setIfUnlocked(setAttack, clamp(rand(...typeProfile.attack) * transientProfile.attack, 0.001, 1), "group-envelope");
+    setIfUnlocked(setDecay, clamp(rand(...typeProfile.decay) * transientProfile.decay, 0.001, 1), "group-envelope");
+    setIfUnlocked(setSustain, clamp(rand(...typeProfile.sustain) * transientProfile.sustain, 0, 1), "group-envelope");
+    setIfUnlocked(setRelease, clamp(rand(...typeProfile.release) * transientProfile.release, 0.01, 2), "group-envelope");
 
-    setIfUnlocked("filterCutoff", setFilterCutoff, randInt(Math.min(...scaledCutoff), Math.max(...scaledCutoff)), "group-filter");
-    setIfUnlocked("filterResonance", setFilterResonance, clamp(rand(typeProfile.resonance[0], mode === "clean" ? Math.min(typeProfile.resonance[1], 4.8) : typeProfile.resonance[1], 1) + characterProfile.resonanceAdd, 0.1, 18), "group-filter");
-    setIfUnlocked("filterEnvelopeAmount", setFilterEnvelopeAmount, randInt(...typeProfile.envelope), "group-filter");
+    setIfUnlocked(setFilterCutoff, randInt(Math.min(...scaledCutoff), Math.max(...scaledCutoff)), "group-filter");
+    setIfUnlocked(setFilterResonance, clamp(rand(typeProfile.resonance[0], mode === "clean" ? Math.min(typeProfile.resonance[1], 4.8) : typeProfile.resonance[1], 1) + characterProfile.resonanceAdd, 0.1, 18), "group-filter");
+    setIfUnlocked(setFilterEnvelopeAmount, randInt(...typeProfile.envelope), "group-filter");
 
     const allowedMotionTargets = motionProfile.targets.filter((target) => typeProfile.lfoTargets.includes(target) || target === "off");
     const nextTarget = pick(allowedMotionTargets.length > 0 ? allowedMotionTargets : ["off"]);
     if (!isLocked("group-lfo")) {
       setLfoTarget(nextTarget);
     }
-    setIfUnlocked("lfoRate", setLfoRate, rand(Math.max(typeProfile.lfoRate[0], motionProfile.rate[0]), motionProfile.rate[1], 2), "group-lfo");
-    setIfUnlocked("lfoDepth", setLfoDepth, nextTarget === "pitch" ? randInt(...motionProfile.pitchDepth) : randInt(...motionProfile.filterDepth), "group-lfo");
+    setIfUnlocked(setLfoRate, rand(Math.max(typeProfile.lfoRate[0], motionProfile.rate[0]), motionProfile.rate[1], 2), "group-lfo");
+    setIfUnlocked(setLfoDepth, nextTarget === "pitch" ? randInt(...motionProfile.pitchDepth) : randInt(...motionProfile.filterDepth), "group-lfo");
 
-    if (!isLocked("group-texture")) setNoiseEnabled(effectOn.noise);
+    const noiseLocked = isLocked("group-noise") || isLocked("group-oscillators");
+    if (!noiseLocked) setNoiseEnabled(effectOn.noise);
     if (!isLocked("group-chorus")) setChorusEnabled(effectOn.chorus);
     if (!isLocked("group-delay")) setDelayEnabled(effectOn.delay);
     if (!isLocked("group-industrial")) {
@@ -1087,29 +1088,29 @@ function App() {
     const noiseHeavyType = noiseRequiredTypes.includes(type);
     const noiseMin = type === "snare" || type === "clap" ? 0.012 : noiseHeavyType ? 0.05 : 0.002;
     const noiseMax = type === "snare" || type === "clap" ? 0.052 : noiseHeavyType ? 0.16 : mode === "industrial" || character === "gritty" ? 0.032 : 0.018;
-    setIfUnlocked("noiseLevel", setNoiseLevel, effectOn.noise ? rand(noiseMin * transientProfile.noiseScale, noiseMax * transientProfile.noiseScale, 3) : 0, "group-texture");
-    setIfUnlocked("drive", setDrive, clamp(rand(type === "kick" ? 0.08 : mode === "industrial" ? 0.18 : 0, profile.driveMax, 2) + characterProfile.driveAdd, 0, 1), "group-texture");
+    if (!noiseLocked) setNoiseLevel(effectOn.noise ? rand(noiseMin * transientProfile.noiseScale, noiseMax * transientProfile.noiseScale, 3) : 0);
+    setIfUnlocked(setDrive, clamp(rand(type === "kick" ? 0.08 : mode === "industrial" ? 0.18 : 0, profile.driveMax, 2) + characterProfile.driveAdd, 0, 1), "group-texture");
     if (!isLocked("group-texture")) {
       setDistortionType(characterProfile.distortion ? pick(characterProfile.distortion) : mode === "clean" ? pick(["softClip", "asymmetric"]) : pick(distortionTypes));
     }
 
-    setIfUnlocked("chorusMix", setChorusMix, effectOn.chorus ? rand(...spaceProfile.chorusMix, 2) : 0, "group-chorus");
-    setIfUnlocked("chorusRate", setChorusRate, rand(0.1, 2.4, 2), "group-chorus");
-    setIfUnlocked("chorusDepthMs", setChorusDepthMs, rand(0, type === "pad" ? 18 : mode === "clean" ? 10 : 16, 1), "group-chorus");
+    setIfUnlocked(setChorusMix, effectOn.chorus ? rand(...spaceProfile.chorusMix, 2) : 0, "group-chorus");
+    setIfUnlocked(setChorusRate, rand(0.1, 2.4, 2), "group-chorus");
+    setIfUnlocked(setChorusDepthMs, rand(0, type === "pad" ? 18 : mode === "clean" ? 10 : 16, 1), "group-chorus");
 
-    setIfUnlocked("delayTime", setDelayTime, spaceProfile.delayTime ? rand(...spaceProfile.delayTime, 2) : rand(type === "kick" ? 0.04 : 0.05, type === "pluck" ? 0.42 : 0.65, 2), "group-delay");
-    setIfUnlocked("delayFeedback", setDelayFeedback, effectOn.delay ? rand(...spaceProfile.delayFeedback, 2) : 0, "group-delay");
-    setIfUnlocked("delayMix", setDelayMix, effectOn.delay ? rand(...spaceProfile.delayMix, 2) : 0, "group-delay");
+    setIfUnlocked(setDelayTime, spaceProfile.delayTime ? rand(...spaceProfile.delayTime, 2) : rand(type === "kick" ? 0.04 : 0.05, type === "pluck" ? 0.42 : 0.65, 2), "group-delay");
+    setIfUnlocked(setDelayFeedback, effectOn.delay ? rand(...spaceProfile.delayFeedback, 2) : 0, "group-delay");
+    setIfUnlocked(setDelayMix, effectOn.delay ? rand(...spaceProfile.delayMix, 2) : 0, "group-delay");
 
-    setIfUnlocked("bitcrushBits", setBitcrushBits, effectOn.bitcrush ? randInt(4, 14) : 16, "group-industrial");
-    setIfUnlocked("bitcrushAmount", setBitcrushAmount, effectOn.bitcrush ? rand(0.08, profile.crushMax, 2) : 0, "group-industrial");
-    setIfUnlocked("ringModRate", setRingModRate, randInt(mode === "clean" ? 12 : 18, 360), "group-industrial");
-    setIfUnlocked("ringModMix", setRingModMix, effectOn.ring ? rand(0.04, profile.ringMax, 2) : 0, "group-industrial");
-    setIfUnlocked("toneCutoff", setToneCutoff, clamp(Math.round(randInt(type === "bass" || type === "kick" ? 800 : mode === "industrial" ? 1200 : 2800, 12000) * characterProfile.toneScale), 400, 16000), "group-industrial");
-    setIfUnlocked("toneResonance", setToneResonance, rand(0.2, mode === "industrial" ? 6.5 : 4.2, 1), "group-industrial");
+    setIfUnlocked(setBitcrushBits, effectOn.bitcrush ? randInt(4, 14) : 16, "group-industrial");
+    setIfUnlocked(setBitcrushAmount, effectOn.bitcrush ? rand(0.08, profile.crushMax, 2) : 0, "group-industrial");
+    setIfUnlocked(setRingModRate, randInt(mode === "clean" ? 12 : 18, 360), "group-industrial");
+    setIfUnlocked(setRingModMix, effectOn.ring ? rand(0.04, profile.ringMax, 2) : 0, "group-industrial");
+    setIfUnlocked(setToneCutoff, clamp(Math.round(randInt(type === "bass" || type === "kick" ? 800 : mode === "industrial" ? 1200 : 2800, 12000) * characterProfile.toneScale), 400, 16000), "group-texture");
+    setIfUnlocked(setToneResonance, rand(0.2, mode === "industrial" ? 6.5 : 4.2, 1), "group-texture");
 
-    setIfUnlocked("reverbDecay", setReverbDecay, rand(...spaceProfile.reverbDecay, 2), "group-reverb");
-    setIfUnlocked("reverbMix", setReverbMix, effectOn.reverb ? rand(...spaceProfile.reverbMix, 2) : 0, "group-reverb");
+    setIfUnlocked(setReverbDecay, rand(...spaceProfile.reverbDecay, 2), "group-reverb");
+    setIfUnlocked(setReverbMix, effectOn.reverb ? rand(...spaceProfile.reverbMix, 2) : 0, "group-reverb");
 
     if (!isLocked("group-voice")) {
       const monoRoll = Math.random();
@@ -2162,7 +2163,6 @@ function App() {
   const allEffectsFrozen = effectLockKeys.every((key) => isLocked(key));
   const activeEffectNames = [
     [ottEnabled, "OTT"],
-    [noiseEnabled, "Noise"],
     [bitcrushEnabled, "Crush"],
     [ringModEnabled, "Ring"],
     [chorusEnabled, "Chorus"],
@@ -2364,10 +2364,10 @@ function App() {
                   )}
 
                   <div className="param-grid">
-                    <NumberControl label="Octave" value={osc.octave} min={-2} max={2} step={1} decimals={0} locked={isLocked(`osc-${osc.id}-octave`) || oscLocked} onToggleLock={() => toggleLock(`osc-${osc.id}-octave`)} onChange={(value) => updateOscillator(osc.id, "octave", value)} />
-                    <NumberControl label="Detune" value={osc.detune} min={-50} max={50} step={1} unit="c" decimals={0} locked={isLocked(`osc-${osc.id}-detune`) || oscLocked} onToggleLock={() => toggleLock(`osc-${osc.id}-detune`)} onChange={(value) => updateOscillator(osc.id, "detune", value)} />
-                    <NumberControl label="Gain" value={osc.gain} min={0} max={0.8} step={0.01} decimals={2} locked={isLocked(`osc-${osc.id}-gain`) || oscLocked} onToggleLock={() => toggleLock(`osc-${osc.id}-gain`)} onChange={(value) => updateOscillator(osc.id, "gain", value)} />
-                    <NumberControl label="Phase" value={osc.phase} min={0} max={360} step={1} unit="°" decimals={0} locked={isLocked(`osc-${osc.id}-phase`) || oscLocked} onToggleLock={() => toggleLock(`osc-${osc.id}-phase`)} onChange={(value) => updateOscillator(osc.id, "phase", value)} />
+                    <NumberControl label="Octave" value={osc.octave} min={-2} max={2} step={1} decimals={0} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "octave", value)} />
+                    <NumberControl label="Detune" value={osc.detune} min={-50} max={50} step={1} unit="c" decimals={0} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "detune", value)} />
+                    <NumberControl label="Gain" value={osc.gain} min={0} max={0.8} step={0.01} decimals={2} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "gain", value)} />
+                    <NumberControl label="Phase" value={osc.phase} min={0} max={360} step={1} unit="°" decimals={0} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "phase", value)} />
                   </div>
 
                   <div className="osc-subhead">Morph to</div>
@@ -2424,6 +2424,26 @@ function App() {
                 </Section>
               );
             })}
+
+            <Section
+              level={2}
+              title="Noise"
+              summary={noiseEnabled ? `level ${noiseLevel.toFixed(3)}` : "off"}
+              open={isSectionOpen("noise")}
+              onToggle={() => toggleSection("noise")}
+              className={`${isLocked("group-noise") ? "frozen" : ""} ${noiseEnabled ? "" : "disabled"}`}
+              actions={
+                <>
+                  <GroupLockButton locked={isLocked("group-noise")} label="Noise" onToggle={() => toggleLock("group-noise")} />
+                  <button className={noiseEnabled ? "toggle active" : "toggle"} onClick={() => setNoiseEnabled((v) => !v)} disabled={isLocked("group-noise") || isLocked("group-oscillators")}>
+                    {noiseEnabled ? "On" : "Off"}
+                  </button>
+                </>
+              }
+            >
+              <NumberControl label="Level" value={noiseLevel} min={0} max={0.3} step={0.001} decimals={3} locked={isLocked("group-noise") || isLocked("group-oscillators")} onChange={setNoiseLevel} />
+              <p className="section-note">White noise mixed in with the oscillators, tuned by the patch type (airy for leads, snappy for drums).</p>
+            </Section>
           </Section>
         </div>
 
@@ -2649,10 +2669,10 @@ function App() {
             actions={<GroupLockButton locked={isLocked("group-envelope")} label="Envelope" onToggle={() => toggleLock("group-envelope")} />}
           >
             <div className="param-grid">
-              <NumberControl label="Attack" value={attack} min={0.001} max={1} step={0.001} unit="s" decimals={3} locked={isLocked("attack") || isLocked("group-envelope")} onToggleLock={() => toggleLock("attack")} onChange={setAttack} />
-              <NumberControl label="Decay" value={decay} min={0.001} max={1} step={0.001} unit="s" decimals={3} locked={isLocked("decay") || isLocked("group-envelope")} onToggleLock={() => toggleLock("decay")} onChange={setDecay} />
-              <NumberControl label="Sustain" value={sustain} min={0} max={1} step={0.01} decimals={2} locked={isLocked("sustain") || isLocked("group-envelope")} onToggleLock={() => toggleLock("sustain")} onChange={setSustain} />
-              <NumberControl label="Release" value={release} min={0.01} max={2} step={0.01} unit="s" decimals={2} locked={isLocked("release") || isLocked("group-envelope")} onToggleLock={() => toggleLock("release")} onChange={setRelease} />
+              <NumberControl label="Attack" value={attack} min={0.001} max={1} step={0.001} unit="s" decimals={3} locked={isLocked("group-envelope")} onChange={setAttack} />
+              <NumberControl label="Decay" value={decay} min={0.001} max={1} step={0.001} unit="s" decimals={3} locked={isLocked("group-envelope")} onChange={setDecay} />
+              <NumberControl label="Sustain" value={sustain} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-envelope")} onChange={setSustain} />
+              <NumberControl label="Release" value={release} min={0.01} max={2} step={0.01} unit="s" decimals={2} locked={isLocked("group-envelope")} onChange={setRelease} />
             </div>
           </Section>
 
@@ -2660,7 +2680,7 @@ function App() {
             title="Filter"
             icon={<Filter size={15} />}
             preview={<WavePreview values={filterResponseSamples(filterVisualSettings)} />}
-            summary={`${filterType}${filterType === "formant" ? ` ${vowelLabels[Math.round(filterVowel)]}` : ` · ${Math.round(filterCutoff)} Hz`} · Q ${filterResonance.toFixed(1)}${filter2Enabled ? ` · + ${filter2Type}` : ""}${filterDrive > 0 ? " · driven" : ""}`}
+            summary={`${filterType}${filterType === "formant" ? ` ${vowelLabels[Math.round(filterVowel)]}` : ` · ${Math.round(filterCutoff)} Hz`} · Q ${filterResonance.toFixed(1)}${filter2Enabled ? ` · + ${filter2Type}` : ""}`}
             open={isSectionOpen("filter")}
             onToggle={() => toggleSection("filter")}
             className={isLocked("group-filter") ? "frozen" : ""}
@@ -2687,10 +2707,9 @@ function App() {
                   onChange={setFilterVowel}
                 />
               ) : (
-                <NumberControl label={filterType === "comb" ? "Tune" : "Cutoff"} value={filterCutoff} min={80} max={12000} step={1} unit="Hz" decimals={0} locked={isLocked("filterCutoff") || isLocked("group-filter")} onToggleLock={() => toggleLock("filterCutoff")} onChange={setFilterCutoff} />
+                <NumberControl label={filterType === "comb" ? "Tune" : "Cutoff"} value={filterCutoff} min={80} max={12000} step={1} unit="Hz" decimals={0} locked={isLocked("group-filter")} onChange={setFilterCutoff} />
               )}
-              <NumberControl label={filterType === "comb" ? "Feedback" : "Res"} value={filterResonance} min={0.1} max={18} step={0.1} decimals={1} locked={isLocked("filterResonance") || isLocked("group-filter")} onToggleLock={() => toggleLock("filterResonance")} onChange={setFilterResonance} />
-              <SliderControl label="Drive" value={filterDrive} min={0} max={1} step={0.01} decimals={2} disabled={isLocked("group-filter")} onChange={setFilterDrive} />
+              <NumberControl label={filterType === "comb" ? "Feedback" : "Res"} value={filterResonance} min={0.1} max={18} step={0.1} decimals={1} locked={isLocked("group-filter")} onChange={setFilterResonance} />
             </div>
 
             <Section
@@ -2705,11 +2724,11 @@ function App() {
                 <p className="section-note">The envelope moves the cutoff, so it has no effect on {filterType} filters.</p>
               ) : null}
               <div className="param-grid">
-                <NumberControl label="Amount" value={filterEnvelopeAmount} min={-5000} max={8000} step={1} unit="Hz" decimals={0} locked={isLocked("filterEnvelopeAmount") || isLocked("group-filter")} onToggleLock={() => toggleLock("filterEnvelopeAmount")} onChange={setFilterEnvelopeAmount} />
-                <NumberControl label="Attack" value={filterAttack} min={0.001} max={2} step={0.001} unit="s" decimals={3} locked={isLocked("filterAttack") || isLocked("group-filter")} onToggleLock={() => toggleLock("filterAttack")} onChange={setFilterAttack} />
-                <NumberControl label="Decay" value={filterDecay} min={0.001} max={2} step={0.001} unit="s" decimals={3} locked={isLocked("filterDecay") || isLocked("group-filter")} onToggleLock={() => toggleLock("filterDecay")} onChange={setFilterDecay} />
-                <NumberControl label="Sustain" value={filterSustain} min={0} max={1} step={0.01} decimals={2} locked={isLocked("filterSustain") || isLocked("group-filter")} onToggleLock={() => toggleLock("filterSustain")} onChange={setFilterSustain} />
-                <NumberControl label="Release" value={filterRelease} min={0.01} max={3} step={0.01} unit="s" decimals={2} locked={isLocked("filterRelease") || isLocked("group-filter")} onToggleLock={() => toggleLock("filterRelease")} onChange={setFilterRelease} />
+                <NumberControl label="Amount" value={filterEnvelopeAmount} min={-5000} max={8000} step={1} unit="Hz" decimals={0} locked={isLocked("group-filter")} onChange={setFilterEnvelopeAmount} />
+                <NumberControl label="Attack" value={filterAttack} min={0.001} max={2} step={0.001} unit="s" decimals={3} locked={isLocked("group-filter")} onChange={setFilterAttack} />
+                <NumberControl label="Decay" value={filterDecay} min={0.001} max={2} step={0.001} unit="s" decimals={3} locked={isLocked("group-filter")} onChange={setFilterDecay} />
+                <NumberControl label="Sustain" value={filterSustain} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-filter")} onChange={setFilterSustain} />
+                <NumberControl label="Release" value={filterRelease} min={0.01} max={3} step={0.01} unit="s" decimals={2} locked={isLocked("group-filter")} onChange={setFilterRelease} />
               </div>
             </Section>
 
@@ -2766,8 +2785,8 @@ function App() {
               ))}
             </div>
             <div className="param-grid">
-              <NumberControl label="Rate" value={lfoRate} min={0.05} max={12} step={0.01} unit="Hz" decimals={2} locked={isLocked("lfoRate") || isLocked("group-lfo")} onToggleLock={() => toggleLock("lfoRate")} onChange={setLfoRate} />
-              <NumberControl label="Depth" value={lfoDepth} min={0} max={lfoTarget === "pitch" ? 1200 : 4000} step={1} decimals={0} locked={isLocked("lfoDepth") || isLocked("group-lfo")} onToggleLock={() => toggleLock("lfoDepth")} onChange={setLfoDepth} />
+              <NumberControl label="Rate" value={lfoRate} min={0.05} max={12} step={0.01} unit="Hz" decimals={2} locked={isLocked("group-lfo")} onChange={setLfoRate} />
+              <NumberControl label="Depth" value={lfoDepth} min={0} max={lfoTarget === "pitch" ? 1200 : 4000} step={1} decimals={0} locked={isLocked("group-lfo")} onChange={setLfoDepth} />
             </div>
           </Section>
 
@@ -2828,42 +2847,35 @@ function App() {
 
             <Section
               level={2}
-              title="Texture"
+              title="Drive"
               preview={<WavePreview values={textureSamples(fxSettings)} />}
-              summary={`noise ${noiseEnabled ? noiseLevel.toFixed(3) : "off"} · drive ${drive.toFixed(2)} · ${getDistortionLabel(distortionType)}`}
+              summary={`${getDistortionLabel(distortionType)} ${drive.toFixed(2)}${filterDrive > 0 ? ` · pre ${filterDrive.toFixed(2)}` : ""} · tone ${Math.round(toneCutoff)} Hz`}
               open={isSectionOpen("fx-texture")}
               onToggle={() => toggleSection("fx-texture")}
               className={isLocked("group-texture") ? "frozen" : ""}
-              actions={
-                <>
-                  <GroupLockButton locked={isLocked("group-texture")} label="Texture" onToggle={() => toggleLock("group-texture")} />
-                  <button className={noiseEnabled ? "toggle active" : "toggle"} onClick={() => setNoiseEnabled((v) => !v)} disabled={isLocked("group-texture")}>
-                    Noise
-                  </button>
-                </>
-              }
+              actions={<GroupLockButton locked={isLocked("group-texture")} label="Drive" onToggle={() => toggleLock("group-texture")} />}
             >
-              <div className="param-grid">
-                <NumberControl label="Noise" value={noiseLevel} min={0} max={0.3} step={0.001} decimals={3} locked={isLocked("noiseLevel") || isLocked("group-texture")} onToggleLock={() => toggleLock("noiseLevel")} onChange={setNoiseLevel} />
-                <NumberControl label="Drive" value={drive} min={0} max={1} step={0.01} decimals={2} locked={isLocked("drive") || isLocked("group-texture")} onToggleLock={() => toggleLock("drive")} onChange={setDrive} />
+              <div className="segmented">
+                {distortionTypes.map((type) => (
+                  <button key={type} type="button" className={distortionType === type ? "active" : ""} onClick={() => setDistortionType(type)} disabled={isLocked("group-texture")}>
+                    {getDistortionLabel(type)}
+                  </button>
+                ))}
               </div>
-              <label className="select-label stacked">
-                Clip mode
-                <select value={distortionType} disabled={isLocked("group-texture")} onChange={(e) => setDistortionType(e.target.value)}>
-                  {distortionTypes.map((type) => (
-                    <option key={type} value={type}>
-                      {getDistortionLabel(type)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="param-grid">
+                <NumberControl label="Drive" value={drive} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-texture")} onChange={setDrive} />
+                <NumberControl label="Pre-filter" value={filterDrive} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-texture")} onChange={setFilterDrive} />
+                <NumberControl label="Tone" value={toneCutoff} min={400} max={16000} step={1} unit="Hz" decimals={0} locked={isLocked("group-texture")} onChange={setToneCutoff} />
+                <NumberControl label="Tone res" value={toneResonance} min={0.1} max={8} step={0.1} decimals={1} locked={isLocked("group-texture")} onChange={setToneResonance} />
+              </div>
+              <p className="section-note">Pre-filter saturates before the filter; Drive distorts after it. Tone is a lowpass after the distortion that tames fizz.</p>
             </Section>
 
             <Section
               level={2}
               title="Industrial"
               preview={<WavePreview values={industrialSamples(fxSettings)} />}
-              summary={`${bitcrushEnabled ? `${bitcrushBits}-bit` : "crush off"} · ${ringModEnabled ? `ring ${ringModRate} Hz` : "ring off"} · tone ${Math.round(toneCutoff)} Hz`}
+              summary={`${bitcrushEnabled ? `${bitcrushBits}-bit` : "crush off"} · ${ringModEnabled ? `ring ${ringModRate} Hz` : "ring off"}`}
               open={isSectionOpen("fx-industrial")}
               onToggle={() => toggleSection("fx-industrial")}
               className={isLocked("group-industrial") ? "frozen" : ""}
@@ -2880,12 +2892,10 @@ function App() {
               }
             >
               <div className="param-grid">
-                <NumberControl label="Bit Depth" value={bitcrushBits} min={2} max={16} step={1} decimals={0} locked={isLocked("bitcrushBits") || isLocked("group-industrial")} onToggleLock={() => toggleLock("bitcrushBits")} onChange={setBitcrushBits} />
-                <NumberControl label="Crush" value={bitcrushAmount} min={0} max={1} step={0.01} decimals={2} locked={isLocked("bitcrushAmount") || isLocked("group-industrial")} onToggleLock={() => toggleLock("bitcrushAmount")} onChange={setBitcrushAmount} />
-                <NumberControl label="Ring Rate" value={ringModRate} min={1} max={600} step={1} unit="Hz" decimals={0} locked={isLocked("ringModRate") || isLocked("group-industrial")} onToggleLock={() => toggleLock("ringModRate")} onChange={setRingModRate} />
-                <NumberControl label="Ring Mix" value={ringModMix} min={0} max={1} step={0.01} decimals={2} locked={isLocked("ringModMix") || isLocked("group-industrial")} onToggleLock={() => toggleLock("ringModMix")} onChange={setRingModMix} />
-                <NumberControl label="Tone Cut" value={toneCutoff} min={400} max={16000} step={1} unit="Hz" decimals={0} locked={isLocked("toneCutoff") || isLocked("group-industrial")} onToggleLock={() => toggleLock("toneCutoff")} onChange={setToneCutoff} />
-                <NumberControl label="Tone Res" value={toneResonance} min={0.1} max={8} step={0.1} decimals={1} locked={isLocked("toneResonance") || isLocked("group-industrial")} onToggleLock={() => toggleLock("toneResonance")} onChange={setToneResonance} />
+                <NumberControl label="Bit Depth" value={bitcrushBits} min={2} max={16} step={1} decimals={0} locked={isLocked("group-industrial")} onChange={setBitcrushBits} />
+                <NumberControl label="Crush" value={bitcrushAmount} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-industrial")} onChange={setBitcrushAmount} />
+                <NumberControl label="Ring Rate" value={ringModRate} min={1} max={600} step={1} unit="Hz" decimals={0} locked={isLocked("group-industrial")} onChange={setRingModRate} />
+                <NumberControl label="Ring Mix" value={ringModMix} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-industrial")} onChange={setRingModMix} />
               </div>
             </Section>
 
@@ -2907,9 +2917,9 @@ function App() {
               }
             >
               <div className="param-grid">
-                <NumberControl label="Mix" value={chorusMix} min={0} max={1} step={0.01} decimals={2} locked={isLocked("chorusMix") || isLocked("group-chorus")} onToggleLock={() => toggleLock("chorusMix")} onChange={setChorusMix} />
-                <NumberControl label="Rate" value={chorusRate} min={0.05} max={8} step={0.01} unit="Hz" decimals={2} locked={isLocked("chorusRate") || isLocked("group-chorus")} onToggleLock={() => toggleLock("chorusRate")} onChange={setChorusRate} />
-                <NumberControl label="Depth" value={chorusDepthMs} min={0} max={18} step={0.1} unit="ms" decimals={1} locked={isLocked("chorusDepthMs") || isLocked("group-chorus")} onToggleLock={() => toggleLock("chorusDepthMs")} onChange={setChorusDepthMs} />
+                <NumberControl label="Mix" value={chorusMix} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-chorus")} onChange={setChorusMix} />
+                <NumberControl label="Rate" value={chorusRate} min={0.05} max={8} step={0.01} unit="Hz" decimals={2} locked={isLocked("group-chorus")} onChange={setChorusRate} />
+                <NumberControl label="Depth" value={chorusDepthMs} min={0} max={18} step={0.1} unit="ms" decimals={1} locked={isLocked("group-chorus")} onChange={setChorusDepthMs} />
               </div>
             </Section>
 
@@ -2931,9 +2941,9 @@ function App() {
               }
             >
               <div className="param-grid">
-                <NumberControl label="Time" value={delayTime} min={0.04} max={1.2} step={0.01} unit="s" decimals={2} locked={isLocked("delayTime") || isLocked("group-delay")} onToggleLock={() => toggleLock("delayTime")} onChange={setDelayTime} />
-                <NumberControl label="Feedback" value={delayFeedback} min={0} max={0.85} step={0.01} decimals={2} locked={isLocked("delayFeedback") || isLocked("group-delay")} onToggleLock={() => toggleLock("delayFeedback")} onChange={setDelayFeedback} />
-                <NumberControl label="Mix" value={delayMix} min={0} max={0.75} step={0.01} decimals={2} locked={isLocked("delayMix") || isLocked("group-delay")} onToggleLock={() => toggleLock("delayMix")} onChange={setDelayMix} />
+                <NumberControl label="Time" value={delayTime} min={0.04} max={1.2} step={0.01} unit="s" decimals={2} locked={isLocked("group-delay")} onChange={setDelayTime} />
+                <NumberControl label="Feedback" value={delayFeedback} min={0} max={0.85} step={0.01} decimals={2} locked={isLocked("group-delay")} onChange={setDelayFeedback} />
+                <NumberControl label="Mix" value={delayMix} min={0} max={0.75} step={0.01} decimals={2} locked={isLocked("group-delay")} onChange={setDelayMix} />
               </div>
             </Section>
 
@@ -2955,8 +2965,8 @@ function App() {
               }
             >
               <div className="param-grid">
-                <NumberControl label="Decay" value={reverbDecay} min={0.2} max={6} step={0.01} unit="s" decimals={2} locked={isLocked("reverbDecay") || isLocked("group-reverb")} onToggleLock={() => toggleLock("reverbDecay")} onChange={setReverbDecay} />
-                <NumberControl label="Mix" value={reverbMix} min={0} max={0.75} step={0.01} decimals={2} locked={isLocked("reverbMix") || isLocked("group-reverb")} onToggleLock={() => toggleLock("reverbMix")} onChange={setReverbMix} />
+                <NumberControl label="Decay" value={reverbDecay} min={0.2} max={6} step={0.01} unit="s" decimals={2} locked={isLocked("group-reverb")} onChange={setReverbDecay} />
+                <NumberControl label="Mix" value={reverbMix} min={0} max={0.75} step={0.01} decimals={2} locked={isLocked("group-reverb")} onChange={setReverbMix} />
               </div>
             </Section>
           </Section>
