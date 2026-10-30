@@ -194,6 +194,7 @@ const initPatch = {
   name: "Init",
   oscillators: Array.from({ length: 8 }, (_, index) => ({
     enabled: index === 0,
+    added: index === 0,
     type: "sine",
     octave: 0,
     detune: 0,
@@ -242,10 +243,16 @@ const initPatch = {
   },
 };
 
+// `added` puts an oscillator slot in the list; `enabled` is its On/Off switch,
+// so a slot can be switched off without disappearing.
+function withAddedFlags(oscillators) {
+  return oscillators.map((osc) => ({ ...osc, added: osc.added ?? osc.enabled }));
+}
+
 // Unison copies, FM/sync modulation, and the morph partner wave.
 const oscillatorDefaults = { pan: 0, unison: 1, unisonSpread: 20, mod: "none", modAmount: 2, modRatio: 1, morph: 0, morphType: "square" };
 
-const initialOscillators = [
+const initialOscillators = withAddedFlags([
   { id: 1, enabled: true, type: "saw", octave: 0, detune: -8, gain: 0.26, ...oscillatorDefaults },
   { id: 2, enabled: true, type: "saw", octave: 0, detune: 8, gain: 0.26, ...oscillatorDefaults },
   { id: 3, enabled: true, type: "square", octave: -1, detune: 0, gain: 0.14, ...oscillatorDefaults },
@@ -254,7 +261,7 @@ const initialOscillators = [
   { id: 6, enabled: false, type: "sine", octave: 2, detune: -18, gain: 0.05, ...oscillatorDefaults },
   { id: 7, enabled: false, type: "triangle", octave: -2, detune: 5, gain: 0.05, ...oscillatorDefaults },
   { id: 8, enabled: false, type: "square", octave: 1, detune: 22, gain: 0.04, ...oscillatorDefaults },
-];
+]);
 
 // Everything the patch store tracks (and undo/redo restores). UI state such as
 // open sections, locks and keyboard settings stays outside it.
@@ -264,6 +271,7 @@ const initialPatchState = {
   decay: 0.16,
   sustain: 0.62,
   release: 0.42,
+  filterEnabled: true,
   filterType: "lowpass",
   filterCutoff: 3400,
   filterResonance: 2.2,
@@ -283,6 +291,7 @@ const initialPatchState = {
   noiseColor: 2550,
   noiseResonance: 0.8,
   noiseSnap: "off",
+  driveEnabled: true,
   drive: 0.08,
   chorusMix: 0.18,
   chorusRate: 0.65,
@@ -388,6 +397,15 @@ function getScaleKeyboard(rootNote, octave, scaleId) {
   }));
 }
 
+// The On/Off pill used by every section, oscillator, modulator and route.
+function PowerToggle({ on, onToggle, disabled = false, label }) {
+  return (
+    <button type="button" className={on ? "toggle active" : "toggle"} onClick={onToggle} disabled={disabled} aria-pressed={on} title={`${on ? "Switch off" : "Switch on"} ${label}`}>
+      {on ? "On" : "Off"}
+    </button>
+  );
+}
+
 function GroupLockButton({ locked, label, onToggle }) {
   return (
     <button
@@ -405,7 +423,7 @@ function GroupLockButton({ locked, label, onToggle }) {
 function App() {
   const { patch, setters, setPatch, checkpoint, undo, redo, canUndo, canRedo } = usePatchHistory(initialPatchState);
   const {
-    oscillators, attack, decay, sustain, release, filterType, filterCutoff, filterResonance, filterDrive, filterVowel,
+    oscillators, attack, decay, sustain, release, filterEnabled, driveEnabled, filterType, filterCutoff, filterResonance, filterDrive, filterVowel,
     filter2Enabled, filter2Type, filter2Cutoff, filter2Resonance, filter2Routing, voiceMode, glideTime,
     ottEnabled, ottDepth, noiseLevel, noiseFilterType, noiseColor, noiseResonance, noiseSnap, drive,
     chorusMix, chorusRate, chorusDepthMs, delayTime, delayFeedback, delayMix, distortionType,
@@ -414,7 +432,7 @@ function App() {
     synthMotion, synthSpace, patchName, modal, modulation, delaySync, delayDivision, chorusSync, chorusDivision,
   } = patch;
   const {
-    setOscillators, setAttack, setDecay, setSustain, setRelease, setFilterType, setFilterCutoff,
+    setOscillators, setAttack, setDecay, setSustain, setRelease, setFilterEnabled, setDriveEnabled, setFilterType, setFilterCutoff,
     setFilterResonance, setFilterDrive, setFilterVowel, setFilter2Enabled, setFilter2Type, setFilter2Cutoff,
     setFilter2Resonance, setFilter2Routing, setVoiceMode, setGlideTime, setOttEnabled, setOttDepth,
     setNoiseLevel, setNoiseFilterType, setNoiseColor, setNoiseResonance, setNoiseSnap, setDrive,
@@ -451,6 +469,9 @@ function App() {
   const [midiStatus, setMidiStatus] = useState(() => (isMidiSupported() ? "off" : "unsupported"));
   const [midiDevices, setMidiDevices] = useState([]);
   const [locks, setLocks] = useState({});
+  // Bypasses every effect at once without changing their settings (a
+  // listening switch, not saved with the patch).
+  const [fxBypass, setFxBypass] = useState(false);
 
   const [isExporting, setIsExporting] = useState(false);
   // On phones the top bar keeps only the essentials; the rest opens from ⋯.
@@ -578,13 +599,18 @@ function App() {
     setOpenSections((current) => (current.includes("modulation") ? current : [...current, "modulation"]));
   }
 
-  // Turns on the first free oscillator slot.
+  // Adds the first free oscillator slot to the list, switched on.
   function addOscillator() {
     if (isLocked("group-oscillators")) return;
-    const slot = oscillators.find((osc) => !osc.enabled && !isLocked(`osc-${osc.id}`));
+    const slot = oscillators.find((osc) => !osc.added && !isLocked(`osc-${osc.id}`));
     if (!slot) return;
-    updateOscillator(slot.id, "enabled", true);
+    setOscillators((current) => current.map((osc) => (osc.id === slot.id ? { ...osc, added: true, enabled: true } : osc)));
     setOpenSections((current) => [...current, `osc-${slot.id}`]);
+  }
+
+  function removeOscillator(id) {
+    if (isLocked(`osc-${id}`) || isLocked("group-oscillators")) return;
+    setOscillators((current) => current.map((osc) => (osc.id === id ? { ...osc, added: false, enabled: false } : osc)));
   }
 
   function selectOscillatorWave(id, type) {
@@ -1022,6 +1048,7 @@ function App() {
           return {
             ...osc,
             enabled: layerOn[index],
+            added: layerOn[index],
             type: drawn ? "draw" : pick(wavePool),
             wave: drawn ? randomWaveShape({ jagged: jaggedWaves }) : osc.wave,
             octave: applyRegisterOctave(baseOctave, index),
@@ -1042,6 +1069,7 @@ function App() {
       const filterRoll = Math.random();
       const specialFilter = isPercussiveType && type !== "perc" ? null : filterRoll < formantChance ? "formant" : filterRoll < formantChance + combChance ? "comb" : null;
       nextFilterType = specialFilter || pick(characterProfile.forceFilter || typeProfile.filter);
+      setFilterEnabled(chance(0.95));
       setFilterType(nextFilterType);
       setFilterVowel(rand(0, 4, 2));
 
@@ -1106,6 +1134,7 @@ function App() {
     }
     setIfUnlocked(setDrive, clamp(rand(type === "kick" ? 0.08 : mode === "industrial" ? 0.18 : 0, profile.driveMax, 2) + characterProfile.driveAdd, 0, 1), "group-texture");
     if (!isLocked("group-texture")) {
+      setDriveEnabled(chance(0.9));
       setDistortionType(characterProfile.distortion ? pick(characterProfile.distortion) : mode === "clean" ? pick(["softClip", "asymmetric"]) : pick(distortionTypes));
     }
 
@@ -1241,8 +1270,8 @@ function App() {
   }
 
   useEffect(() => {
-    masterBusRef.current?.setOtt(ottEnabled, ottDepth);
-  }, [ottEnabled, ottDepth]);
+    masterBusRef.current?.setOtt(ottEnabled && !fxBypass, ottDepth);
+  }, [ottEnabled, ottDepth, fxBypass]);
 
   useEffect(() => {
     const mono = monoRef.current;
@@ -1260,6 +1289,7 @@ function App() {
     decay,
     sustain,
     release,
+    filterEnabled,
     filterType,
     filterCutoff,
     filterResonance,
@@ -1278,29 +1308,30 @@ function App() {
     noiseColor,
     noiseResonance,
     noiseSnap,
+    driveEnabled: driveEnabled && !fxBypass,
     drive,
     distortionType,
     toneCutoff,
     toneResonance,
-    bitcrushEnabled,
+    bitcrushEnabled: bitcrushEnabled && !fxBypass,
     bitcrushBits,
     bitcrushAmount,
-    ringModEnabled,
+    ringModEnabled: ringModEnabled && !fxBypass,
     ringModRatio,
     ringModMix,
-    chorusEnabled,
+    chorusEnabled: chorusEnabled && !fxBypass,
     chorusMix,
     chorusRate,
     chorusDepthMs,
     chorusSync,
     chorusDivision,
-    delayEnabled,
+    delayEnabled: delayEnabled && !fxBypass,
     delayTime,
     delayFeedback,
     delayMix,
     delaySync,
     delayDivision,
-    reverbEnabled,
+    reverbEnabled: reverbEnabled && !fxBypass,
     reverbDecay,
     reverbMix,
     tempo: autoTempo,
@@ -1782,7 +1813,7 @@ function App() {
   }, []);
 
   function renderSampleOffline(baseFrequency, durationSeconds = 2.5, { measure = false } = {}) {
-    return renderSound(sound, { baseFrequency, durationSeconds, measure, master: { ottEnabled, ottDepth } });
+    return renderSound(sound, { baseFrequency, durationSeconds, measure, master: { ottEnabled: ottEnabled && !fxBypass, ottDepth } });
   }
 
   function measureLevelCalibration() {
@@ -1801,7 +1832,7 @@ function App() {
 
   // eslint-disable-next-line no-unused-vars
   const { name: _patchName, ...soundSettings } = getPatchJson();
-  const soundKey = JSON.stringify(soundSettings);
+  const soundKey = JSON.stringify({ ...soundSettings, fxBypass });
 
   useEffect(() => {
     let cancelled = false;
@@ -1831,6 +1862,7 @@ function App() {
       oscillators,
       envelope: { attack, decay, sustain, release },
       filter: {
+        enabled: filterEnabled,
         type: filterType,
         cutoff: filterCutoff,
         resonance: filterResonance,
@@ -1866,6 +1898,7 @@ function App() {
         reverbMix,
         ott: { enabled: ottEnabled, depth: ottDepth },
         enabled: {
+          drive: driveEnabled,
           noise: noiseEnabled,
           chorus: chorusEnabled,
           delay: delayEnabled,
@@ -1920,6 +1953,7 @@ function App() {
         return {
           ...fallbackOsc,
           enabled: Boolean(imported.enabled ?? fallbackOsc.enabled),
+          added: Boolean(imported.added ?? imported.enabled ?? fallbackOsc.added),
           type: pickFrom(waveTypes, imported.type, fallbackOsc.type),
           octave: num(imported.octave, fallbackOsc.octave, -2, 2),
           detune: num(imported.detune, fallbackOsc.detune, -50, 50),
@@ -1942,6 +1976,7 @@ function App() {
       decay: num(envelope.decay, fallback.decay, 0.001, 1),
       sustain: num(envelope.sustain, fallback.sustain, 0, 1),
       release: num(envelope.release, fallback.release, 0.01, 2),
+      filterEnabled: importedFilter.enabled !== false,
       filterType: pickFrom(filterTypes, importedFilter.type, "lowpass"),
       filterCutoff: num(importedFilter.cutoff, fallback.filterCutoff, 80, 12000),
       filterResonance: num(importedFilter.resonance, fallback.filterResonance, 0.1, 18),
@@ -1974,6 +2009,7 @@ function App() {
       noiseColor: num(noise.color, 2500, 40, 16000),
       noiseResonance: num(noise.resonance, 0.8, 0.1, 18),
       noiseSnap: pickFrom(noiseSnaps.map(([id]) => id), noise.snap, "off"),
+      driveEnabled: enabled.drive !== false,
       drive: num(modifiers.drive, 0, 0, 1),
       distortionType: pickFrom(distortionTypes, modifiers.distortionType, "softClip"),
       toneCutoff: num(modifiers.toneCutoff, 16000, 400, 16000),
@@ -2199,6 +2235,7 @@ function App() {
     (route) => route.target === "filterHz" && modulation.modulators.some((item) => item.id === route.source && item.kind === "env")
   );
   const activeEffectNames = [
+    [driveEnabled, "Drive"],
     [ottEnabled, "OTT"],
     [bitcrushEnabled, "Crush"],
     [ringModEnabled, "Ring"],
@@ -2344,13 +2381,13 @@ function App() {
             title="Oscillators"
             icon={<Layers size={15} />}
             preview={<WavePreview values={oscillatorMixSamples(oscillators)} />}
-            summary={`${oscillators.filter((osc) => osc.enabled).length} of ${oscillators.length} on${noiseEnabled ? " · noise" : ""}`}
+            summary={`${oscillators.filter((osc) => osc.added && osc.enabled).length} of ${oscillators.filter((osc) => osc.added).length} on${noiseEnabled ? " · noise" : ""}`}
             open={isSectionOpen("oscillators")}
             onToggle={() => toggleSection("oscillators")}
             className={isLocked("group-oscillators") ? "frozen" : ""}
             actions={<GroupLockButton locked={isLocked("group-oscillators")} label="Oscillators" onToggle={() => toggleLock("group-oscillators")} />}
           >
-            {oscillators.filter((osc) => osc.enabled).map((osc) => {
+            {oscillators.filter((osc) => osc.added).map((osc) => {
               const sectionId = `osc-${osc.id}`;
               const isOpen = isSectionOpen(sectionId);
               const oscLocked = isLocked(`osc-${osc.id}`) || isLocked("group-oscillators");
@@ -2364,14 +2401,16 @@ function App() {
                   summary={`${osc.type}${(osc.morph ?? 0) > 0 ? `→${osc.morphType}` : ""} · ${osc.octave > 0 ? "+" : ""}${osc.octave} oct · ${osc.detune > 0 ? "+" : ""}${osc.detune}¢ · ${osc.gain.toFixed(2)}${(osc.unison ?? 1) > 1 ? ` · ×${osc.unison}` : ""}${osc.mod === "fm" ? " · FM" : osc.mod === "sync" ? " · sync" : ""}`}
                   open={isOpen}
                   onToggle={() => toggleSection(sectionId)}
+                  enabled={osc.enabled}
                   className={isLocked(`osc-${osc.id}`) ? "frozen" : ""}
                   actions={
                     <>
                       <GroupLockButton locked={isLocked(`osc-${osc.id}`)} label={`Osc ${osc.id}`} onToggle={() => toggleLock(`osc-${osc.id}`)} />
+                      <PowerToggle on={osc.enabled} onToggle={() => updateOscillator(osc.id, "enabled", !osc.enabled)} disabled={oscLocked} label={`Osc ${osc.id}`} />
                       <button
                         type="button"
                         className="mod-slot-remove"
-                        onClick={() => updateOscillator(osc.id, "enabled", false)}
+                        onClick={() => removeOscillator(osc.id)}
                         disabled={oscLocked}
                         title={`Remove Osc ${osc.id}`}
                         aria-label={`Remove Osc ${osc.id}`}
@@ -2467,14 +2506,15 @@ function App() {
               type="button"
               className="patch-button mod-add"
               onClick={addOscillator}
-              disabled={isLocked("group-oscillators") || oscillators.every((osc) => osc.enabled || isLocked(`osc-${osc.id}`))}
+              disabled={isLocked("group-oscillators") || oscillators.every((osc) => osc.added || isLocked(`osc-${osc.id}`))}
             >
               <Plus size={13} />
-              Oscillator <span className="modulator-count">{oscillators.filter((osc) => osc.enabled).length}/{oscillators.length}</span>
+              Oscillator <span className="modulator-count">{oscillators.filter((osc) => osc.added).length}/{oscillators.length}</span>
             </button>
             <Section
               level={2}
               title="Noise"
+              enabled={noiseEnabled}
               summary={noiseEnabled ? `${noiseFilterTypes.find(([id]) => id === noiseFilterType)?.[1].toLowerCase()} ${Math.round(noiseColor)} Hz · level ${noiseLevel.toFixed(3)}${noiseSnap !== "off" ? ` · ${noiseSnap} snap` : ""}` : noiseSnap !== "off" ? `${noiseSnap} snap` : "off"}
               open={isSectionOpen("noise")}
               onToggle={() => toggleSection("noise")}
@@ -2519,6 +2559,7 @@ function App() {
 
           <Section
             title="Object"
+            enabled={modal.enabled}
             icon={<Box size={15} />}
             summary={
               modal.enabled
@@ -2661,11 +2702,16 @@ function App() {
             title="Filter"
             icon={<Filter size={15} />}
             preview={<WavePreview values={filterResponseSamples(filterVisualSettings)} />}
-            summary={`${filterType}${filterType === "formant" ? ` ${vowelLabels[Math.round(filterVowel)]}` : ` · ${Math.round(filterCutoff)} Hz`} · Q ${filterResonance.toFixed(1)}${filter2Enabled ? ` · + ${filter2Type}` : ""}`}
+            summary={`${filterEnabled ? `${filterType}${filterType === "formant" ? ` ${vowelLabels[Math.round(filterVowel)]}` : ` · ${Math.round(filterCutoff)} Hz`} · Q ${filterResonance.toFixed(1)}` : "off"}${filter2Enabled ? ` · + ${filter2Type}` : ""}`}
             open={isSectionOpen("filter")}
             onToggle={() => toggleSection("filter")}
             className={isLocked("group-filter") ? "frozen" : ""}
-            actions={<GroupLockButton locked={isLocked("group-filter")} label="Filter" onToggle={() => toggleLock("group-filter")} />}
+            actions={
+              <>
+                <GroupLockButton locked={isLocked("group-filter")} label="Filter" onToggle={() => toggleLock("group-filter")} />
+                <PowerToggle on={filterEnabled} onToggle={() => setFilterEnabled((v) => !v)} disabled={isLocked("group-filter")} label="Filter 1" />
+              </>
+            }
           >
             <div className="segmented">
               {filterTypes.map((type) => (
@@ -2713,6 +2759,7 @@ function App() {
             <Section
               level={2}
               title="Filter 2"
+              enabled={filter2Enabled}
               preview={<WavePreview values={filter2Enabled ? filterResponseSamples({ stage1: { type: filter2Type, cutoff: filter2Cutoff, resonance: filter2Resonance, vowel: 0 } }) : filterResponseSamples({ stage1: { type: "lowpass", cutoff: 20000, resonance: 0, vowel: 0 } })} />}
               summary={filter2Enabled ? `${filter2Type} · ${Math.round(filter2Cutoff)} Hz · ${filter2Routing}` : "off"}
               open={isSectionOpen("filter-2")}
@@ -2749,15 +2796,29 @@ function App() {
             title="Effects"
             icon={<SlidersHorizontal size={15} />}
             preview={<WavePreview values={effectsChainSamples(fxSettings)} />}
-            summary={activeEffectNames.length > 0 ? activeEffectNames.join(" · ") : "All off"}
+            summary={fxBypass ? "Bypassed" : activeEffectNames.length > 0 ? activeEffectNames.join(" · ") : "All off"}
             open={isSectionOpen("effects")}
             onToggle={() => toggleSection("effects")}
             className={allEffectsFrozen ? "frozen" : ""}
-            actions={<GroupLockButton locked={allEffectsFrozen} label="Effects" onToggle={() => setLockGroup(effectLockKeys, !allEffectsFrozen)} />}
+            actions={
+              <>
+                <GroupLockButton locked={allEffectsFrozen} label="Effects" onToggle={() => setLockGroup(effectLockKeys, !allEffectsFrozen)} />
+                <button
+                  type="button"
+                  className={fxBypass ? "toggle" : "toggle active"}
+                  onClick={() => setFxBypass((v) => !v)}
+                  aria-pressed={!fxBypass}
+                  title={fxBypass ? "Effects are bypassed: click to hear them again" : "Bypass every effect (settings are kept)"}
+                >
+                  {fxBypass ? "Bypassed" : "On"}
+                </button>
+              </>
+            }
           >
             <Section
               level={2}
               title="Dynamics"
+              enabled={ottEnabled}
               preview={<WavePreview values={ottSamples({ ottEnabled, ottDepth })} />}
               summary={ottEnabled ? `OTT · depth ${Math.round(ottDepth * 100)}%` : "off"}
               open={isSectionOpen("fx-dynamics")}
@@ -2766,9 +2827,7 @@ function App() {
               actions={
                 <>
                   <GroupLockButton locked={isLocked("group-ott")} label="Dynamics" onToggle={() => toggleLock("group-ott")} />
-                  <button className={ottEnabled ? "toggle active" : "toggle"} onClick={() => setOttEnabled((v) => !v)} disabled={isLocked("group-ott")}>
-                    OTT
-                  </button>
+                  <PowerToggle on={ottEnabled} onToggle={() => setOttEnabled((v) => !v)} disabled={isLocked("group-ott")} label="OTT" />
                 </>
               }
             >
@@ -2780,11 +2839,17 @@ function App() {
               level={2}
               title="Drive"
               preview={<WavePreview values={textureSamples(fxSettings)} />}
-              summary={`${getDistortionLabel(distortionType)} ${drive.toFixed(2)}${filterDrive > 0 ? ` · pre ${filterDrive.toFixed(2)}` : ""} · tone ${Math.round(toneCutoff)} Hz`}
+              summary={driveEnabled ? `${getDistortionLabel(distortionType)} ${drive.toFixed(2)}${filterDrive > 0 ? ` · pre ${filterDrive.toFixed(2)}` : ""} · tone ${Math.round(toneCutoff)} Hz` : "off"}
               open={isSectionOpen("fx-texture")}
               onToggle={() => toggleSection("fx-texture")}
+              enabled={driveEnabled}
               className={isLocked("group-texture") ? "frozen" : ""}
-              actions={<GroupLockButton locked={isLocked("group-texture")} label="Drive" onToggle={() => toggleLock("group-texture")} />}
+              actions={
+                <>
+                  <GroupLockButton locked={isLocked("group-texture")} label="Drive" onToggle={() => toggleLock("group-texture")} />
+                  <PowerToggle on={driveEnabled} onToggle={() => setDriveEnabled((v) => !v)} disabled={isLocked("group-texture")} label="Drive" />
+                </>
+              }
             >
               <div className="segmented">
                 {distortionTypes.map((type) => (
@@ -2805,6 +2870,7 @@ function App() {
             <Section
               level={2}
               title="Crush"
+              enabled={bitcrushEnabled}
               preview={<WavePreview values={industrialSamples({ ...fxSettings, ringModEnabled: false })} />}
               summary={bitcrushEnabled ? `${bitcrushBits}-bit · ${bitcrushAmount.toFixed(2)}` : "off"}
               open={isSectionOpen("fx-crush")}
@@ -2828,6 +2894,7 @@ function App() {
             <Section
               level={2}
               title="Ring mod"
+              enabled={ringModEnabled}
               preview={<WavePreview values={industrialSamples({ ...fxSettings, bitcrushEnabled: false })} />}
               summary={ringModEnabled ? `×${ringModRatio} · mix ${ringModMix.toFixed(2)}` : "off"}
               open={isSectionOpen("fx-ring")}
@@ -2861,6 +2928,7 @@ function App() {
             <Section
               level={2}
               title="Chorus"
+              enabled={chorusEnabled}
               preview={<WavePreview values={chorusSamples(fxSettings)} />}
               summary={chorusEnabled ? `mix ${chorusMix.toFixed(2)} · ${chorusRate.toFixed(2)} Hz · ${chorusDepthMs.toFixed(1)} ms` : "off"}
               open={isSectionOpen("fx-chorus")}
@@ -2898,6 +2966,7 @@ function App() {
             <Section
               level={2}
               title="Delay"
+              enabled={delayEnabled}
               preview={<WavePreview values={delaySamples(fxSettings)} />}
               summary={delayEnabled ? `${delayTime.toFixed(2)} s · fb ${delayFeedback.toFixed(2)} · mix ${delayMix.toFixed(2)}` : "off"}
               open={isSectionOpen("fx-delay")}
@@ -2936,6 +3005,7 @@ function App() {
             <Section
               level={2}
               title="Reverb"
+              enabled={reverbEnabled}
               preview={<WavePreview values={reverbSamples(fxSettings)} />}
               summary={reverbEnabled ? `${reverbDecay.toFixed(2)} s · mix ${reverbMix.toFixed(2)}` : "off"}
               open={isSectionOpen("fx-reverb")}

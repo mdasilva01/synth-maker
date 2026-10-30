@@ -1978,3 +1978,15 @@ and motion.
     grid-template-columns: repeat(8, minmax(0, 1fr));
   }
 }
+
+/* A route switched off keeps its settings but is dimmed. */
+.mod-slot.is-off .mod-slot-route select,
+.mod-slot.is-off .slider-control {
+  opacity: 0.4;
+}
+
+.mod-slot-power {
+  min-width: 38px;
+  padding: 4px 7px;
+  font-size: 0.68rem;
+}

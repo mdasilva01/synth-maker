@@ -87,6 +87,7 @@ export function ModulatorsPanel({ modulation, onChange, getPlayhead, disabled = 
         const ownRoutes = routes.filter((route) => route.source === modulator.id);
         const set = (changes) => update(modulator.id, changes);
         const bipolar = modulator.polarity === "bipolar";
+        const on = modulator.enabled !== false;
 
         return (
           <Section
@@ -94,21 +95,34 @@ export function ModulatorsPanel({ modulation, onChange, getPlayhead, disabled = 
             level={2}
             title={label}
             preview={<WavePreview values={previewValues(modulator)} />}
-            summary={`${modulator.kind === "lfo" || modulator.style === "curve" ? timingLabel(modulator) : "ADSR"} · ${ownRoutes.length ? ownRoutes.map(formatAmount).join(", ") : "not routed"}`}
+            summary={`${on ? "" : "off · "}${modulator.kind === "lfo" || modulator.style === "curve" ? timingLabel(modulator) : "ADSR"} · ${ownRoutes.length ? ownRoutes.map(formatAmount).join(", ") : "not routed"}`}
             open={openIds.has(modulator.id)}
             onToggle={() => toggleOpen(modulator.id)}
+            enabled={on}
             className={ownRoutes.length ? "" : "disabled"}
             actions={
-              <button
-                type="button"
-                className="mod-slot-remove"
-                onClick={() => remove(modulator.id)}
-                disabled={disabled || (routingDisabled && ownRoutes.length > 0)}
-                title={routingDisabled && ownRoutes.length > 0 ? `Routing is frozen, and removing ${label} would remove its routes` : `Remove ${label}`}
-                aria-label={`Remove ${label}`}
-              >
-                <X size={12} />
-              </button>
+              <>
+                <button
+                  type="button"
+                  className={on ? "toggle active" : "toggle"}
+                  onClick={() => set({ enabled: !on })}
+                  disabled={disabled}
+                  aria-pressed={on}
+                  title={`${on ? "Switch off" : "Switch on"} ${label} (its routes stay)`}
+                >
+                  {on ? "On" : "Off"}
+                </button>
+                <button
+                  type="button"
+                  className="mod-slot-remove"
+                  onClick={() => remove(modulator.id)}
+                  disabled={disabled || (routingDisabled && ownRoutes.length > 0)}
+                  title={routingDisabled && ownRoutes.length > 0 ? `Routing is frozen, and removing ${label} would remove its routes` : `Remove ${label}`}
+                  aria-label={`Remove ${label}`}
+                >
+                  <X size={12} />
+                </button>
+              </>
             }
           >
             {modulator.kind === "lfo" && (

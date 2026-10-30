@@ -3,7 +3,7 @@
 import { createDriveCurve } from "../lib/dsp.js";
 import { createDefaultWave, sampleShape, shapeToHarmonics } from "../lib/shapes.js";
 import { isWorkletReady, loadWorklets } from "./worklets.js";
-import { divisionSeconds, getCurveLength, getLfoRate, getSourceInfo, sampleLfo } from "../lib/modulation.js";
+import { divisionSeconds, getActiveRoutes, getCurveLength, getLfoRate, getSourceInfo, sampleLfo } from "../lib/modulation.js";
 import { getMalletSeconds, getModalSpectrum } from "../lib/modal.js";
 import { upgradeSound } from "../lib/upgrade.js";
 
@@ -584,6 +584,12 @@ export function getStageMagnitude({ type, cutoff, resonance, vowel }, frequency)
   return getFilterMagnitude(type, cutoff, resonance, frequency);
 }
 
+// A switched-off filter: passes the signal through, with nothing to modulate.
+function createBypassStage(audioContext) {
+  const node = audioContext.createGain();
+  return { input: node, output: node, frequencyParams: [], detuneParams: [], keytrackParams: [], nodes: [node] };
+}
+
 // One filter stage. `frequencyParams` take the envelope and LFO in Hz;
 // `detuneParams` take key tracking and shaper modulation in cents.
 function createFilterStage(audioContext, { type, cutoff, resonance, vowel, baseFrequency, keytrackCents, now }) {
@@ -1027,7 +1033,14 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
   // --- Filter stages (and the input-gain estimate that depends on them).
   const stage1Settings = { type: filterType, cutoff: filterCutoff, resonance: filterResonance, vowel: filterVowel ?? 0, baseFrequency };
   const stage2Settings = { type: filter2Type, cutoff: filter2Cutoff, resonance: filter2Resonance, vowel: 0, baseFrequency };
-  const modulation = sound.modulation;
+  // Filter 1 and the Drive section (drive, pre-filter, tone) can be switched
+  // off; switched-off modulators and routes don't sound either.
+  const filterOn = sound.filterEnabled !== false;
+  const driveOn = sound.driveEnabled !== false;
+  const modulation = {
+    modulators: sound.modulation.modulators,
+    routes: getActiveRoutes(sound.modulation).filter((route) => driveOn || route.target !== "drive"),
+  };
   // Where ADSR envelopes on Filter 1 (Hz) hold the cutoff while the note sustains.
   const sustainShift = modulation.routes.reduce((sum, route) => {
     const modulator = route.target === "filterHz" && modulation.modulators.find((item) => item.id === route.source);
@@ -1037,7 +1050,7 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
   const settledCutoff = clamp(filterCutoff + sustainShift, 20, 18000) * 2 ** (0.5 * Math.log2(baseFrequency / keytrackReferenceHz));
   const keytracked2 = filter2Cutoff * 2 ** (0.5 * Math.log2(baseFrequency / keytrackReferenceHz));
   const magnitudeAt = (frequency) => {
-    const first = getStageMagnitude({ ...stage1Settings, cutoff: settledCutoff }, frequency);
+    const first = filterOn ? getStageMagnitude({ ...stage1Settings, cutoff: settledCutoff }, frequency) : 1;
     if (!filter2Enabled) return first;
     const second = getStageMagnitude({ ...stage2Settings, cutoff: keytracked2 }, frequency);
     return filter2Routing === "parallel" ? (first + second) * 0.7 : first * second;
@@ -1051,13 +1064,13 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
     baseFrequency,
     magnitudeAt,
     sustainLevel: sustain,
-    driveAmount: drive,
+    driveAmount: driveOn ? drive : 0,
     modalLevel: modal?.enabled ? modal.level : 0,
   });
 
   const ampGain = audioContext.createGain();
   const patchGain = audioContext.createGain();
-  const filterStage1 = createFilterStage(audioContext, { ...stage1Settings, keytrackCents, now });
+  const filterStage1 = filterOn ? createFilterStage(audioContext, { ...stage1Settings, keytrackCents, now }) : createBypassStage(audioContext);
   const filterStage2 = filter2Enabled ? createFilterStage(audioContext, { ...stage2Settings, keytrackCents, now }) : null;
   const filterOut = audioContext.createGain();
   const lowestOctave = enabledOscillators.length > 0 ? Math.min(...enabledOscillators.map((osc) => osc.octave)) : 0;
@@ -1306,7 +1319,7 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
 
   // Drive stage after the filter (plus a DC blocker for asymmetric curves).
   // Skipped when there is no drive and nothing modulates it.
-  const driveActive = drive > 0.02 || driveMods.length > 0 || distortionType !== "softClip";
+  const driveActive = driveOn && (drive > 0.02 || driveMods.length > 0 || distortionType !== "softClip");
   function addDrive(input) {
     connectChain([input, ...driveMods]);
     let output = driveMods.length > 0 ? driveMods[driveMods.length - 1] : input;
@@ -1332,7 +1345,7 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
     return output;
   }
   let filterInput = patchGain;
-  if ((filterDrive || 0) > 0.001) {
+  if (driveOn && (filterDrive || 0) > 0.001) {
     const filterDriveNode = audioContext.createWaveShaper();
     filterDriveNode.curve = createDriveCurve(filterDrive * 0.5, "softClip", 4096);
     filterDriveNode.oversample = "2x";
@@ -1406,7 +1419,7 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
     }, effectiveRingModMix);
   }
 
-  if (toneCutoff < 15500 || toneResonance > 1) {
+  if (driveOn && (toneCutoff < 15500 || toneResonance > 1)) {
     const postTone = stage(audioContext.createBiquadFilter());
     postTone.type = "lowpass";
     postTone.frequency.setValueAtTime(clamp(toneCutoff, 200, 18000), now);

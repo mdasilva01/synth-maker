@@ -105,13 +105,14 @@ export function nextModulatorId(modulators, kind) {
 }
 
 export function createLfo(id, changes = {}) {
-  return { id, kind: "lfo", polarity: "bipolar", wave: "sine", shape: buildPreset("sine"), sync: false, rate: 2, division: "1/4", ...changes };
+  return { id, kind: "lfo", enabled: true, polarity: "bipolar", wave: "sine", shape: buildPreset("sine"), sync: false, rate: 2, division: "1/4", ...changes };
 }
 
 export function createEnvelope(id, changes = {}) {
   return {
     id,
     kind: "env",
+    enabled: true,
     polarity: "unipolar",
     style: "adsr",
     attack: 0.01,
@@ -143,6 +144,7 @@ function sanitizeModulator(raw) {
   if (!raw || typeof raw !== "object" || !/^(lfo|env)\d+$/.test(raw.id || "")) return null;
   const polarity = raw.polarity === "unipolar" ? "unipolar" : "bipolar";
   const timing = {
+    enabled: raw.enabled !== false,
     sync: Boolean(raw.sync),
     division: shaperDivisions[raw.division] ? raw.division : "1/8",
   };
@@ -192,10 +194,19 @@ export function sanitizeModulation(value) {
     .slice(0, maxRoutes)
     .map((route) => {
       const target = getModTarget(route.target);
-      return { source: route.source, target: route.target, amount: number(route.amount, 0, -target.range, target.range) };
+      return { source: route.source, target: route.target, amount: number(route.amount, 0, -target.range, target.range), enabled: route.enabled !== false };
     });
 
   return { modulators, routes };
+}
+
+// The routes that sound: switched on, from a modulator that is switched on.
+export function getActiveRoutes({ modulators, routes }) {
+  return routes.filter((route) => {
+    if (route.enabled === false) return false;
+    const modulator = modulators.find((item) => item.id === route.source);
+    return !modulator || modulator.enabled !== false;
+  });
 }
 
 // --- Older patches ----------------------------------------------------------

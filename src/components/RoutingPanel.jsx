@@ -38,9 +38,20 @@ export function RoutingPanel({ modulation, onChange, disabled = false }) {
       {routes.map((route, index) => {
         const target = getModTarget(route.target);
         const source = getSourceInfo(route.source, modulators);
+        const on = route.enabled !== false;
         return (
-          <div key={index} className="mod-slot">
+          <div key={index} className={`mod-slot ${on ? "" : "is-off"}`}>
             <div className="mod-slot-route">
+              <button
+                type="button"
+                className={on ? "toggle active mod-slot-power" : "toggle mod-slot-power"}
+                onClick={() => updateRoute(index, { enabled: !on })}
+                disabled={disabled}
+                aria-pressed={on}
+                aria-label={`Route ${index + 1} ${on ? "on" : "off"}`}
+              >
+                {on ? "On" : "Off"}
+              </button>
               <select value={route.source} disabled={disabled} onChange={(e) => updateRoute(index, { source: e.target.value })} title={source?.note} aria-label={`Route ${index + 1} source`}>
                 {modulators.length > 0 && (
                   <optgroup label="Modulators">
