@@ -8,10 +8,10 @@ import { Dices, Download, Link2, Pencil, Play, Shuffle, Square, Wand2, X } from 
 import { measureSoundCalibration } from "../audio/render.js";
 import { audioBufferToWav } from "../audio/wav.js";
 import { upgradeSound } from "../lib/upgrade.js";
-import { BandPlayer, renderBand } from "../band/player.js";
+import { BandPlayer, measureDrumLevel, renderBand } from "../band/player.js";
 import { bandScales, bandStyles } from "../band/patterns.js";
 import { chordsLine, diatonicChords } from "../lib/melody.js";
-import { createKit, createPartSound, palettes, varyKit, varySound } from "../band/sounds.js";
+import { createKit, createPartSound, createSynthKit, palettes, varyKit, varySound } from "../band/sounds.js";
 import { SliderControl } from "./Controls.jsx";
 import { InfoTip } from "./Explain.jsx";
 
@@ -31,7 +31,7 @@ export default function BandPanel({ hidden, getAudioContext, getDestination, bpm
   const [keyRoot, setKeyRoot] = useState(9);
   const [scale, setScale] = useState("minor");
   const [parts, setParts] = useState(() => ({
-    drums: createKit(paletteId),
+    drums: createSynthKit(paletteId, bpm),
     bass: newPart("bass", paletteId, bpm),
     lead: newPart("lead", paletteId, bpm),
   }));
@@ -40,6 +40,10 @@ export default function BandPanel({ hidden, getAudioContext, getDestination, bpm
   const [solos, setSolos] = useState({ drums: false, bass: false, lead: false });
   const [octaves, setOctaves] = useState({ bass: 0, lead: 0 });
   const [variation, setVariation] = useState(newVariation);
+  // Synth drums use the synth's drum recipes; Machine is the older
+  // sample-by-sample drum machine.
+  const [drumEngine, setDrumEngine] = useState("synth");
+  const newKit = (engine = drumEngine) => (engine === "synth" ? createSynthKit(paletteId, bpm) : createKit(paletteId));
   const [playing, setPlaying] = useState(false);
   const [exporting, setExporting] = useState(false);
   const playerRef = useRef(null);
@@ -64,6 +68,26 @@ export default function BandPanel({ hidden, getAudioContext, getDestination, bpm
     syncedRef.current = json;
     setParts((current) => ({ ...current, [linkedPart]: { ...current[linkedPart], sound: JSON.parse(json), name: `synth: ${synthName}` } }));
   }, [linkedPart, synthSound, synthName]);
+
+  // Each synth drum's level, measured once, to balance the kit.
+  const drumsPart = parts.drums;
+  useEffect(() => {
+    if (drumsPart.engine !== "synth") return undefined;
+    let cancelled = false;
+    Object.entries(drumsPart.kit)
+      .filter(([, piece]) => piece.level === null)
+      .forEach(([role, piece]) => {
+        measureDrumLevel(piece.sound)
+          .then((level) => {
+            if (cancelled) return;
+            setParts((current) => (current.drums.kit[role]?.sound === piece.sound ? { ...current, drums: { ...current.drums, kit: { ...current.drums.kit, [role]: { ...piece, level } } } } : current));
+          })
+          .catch(() => {});
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [drumsPart]);
 
   // Loudness calibration for bass and lead, measured when their sound settles
   // (the old one stays meanwhile, so levels don't jump).
@@ -169,7 +193,7 @@ export default function BandPanel({ hidden, getAudioContext, getDestination, bpm
           </button>
         </header>
         <div className="band-part-actions">
-          <button type="button" className="patch-button" onClick={() => setPart(part, isDrums ? createKit(paletteId) : newPart(part, paletteId, bpm))} title={`Roll a new ${isDrums ? "kit" : "sound"} in the ${palettes.find((item) => item.id === paletteId)?.label} vibe`}>
+          <button type="button" className="patch-button" onClick={() => setPart(part, isDrums ? newKit() : newPart(part, paletteId, bpm))} title={`Roll a new ${isDrums ? "kit" : "sound"} in the ${palettes.find((item) => item.id === paletteId)?.label} vibe`}>
             <Dices size={14} />
             {isDrums ? "New kit" : "New sound"}
           </button>
@@ -212,6 +236,21 @@ export default function BandPanel({ hidden, getAudioContext, getDestination, bpm
             </>
           )}
         </div>
+        {isDrums && (
+          <label className="select-label band-octave" title="Synth: drums built from the synth's own drum recipes. Machine: the older drum machine, sample by sample">
+            Drums
+            <select
+              value={drumEngine}
+              onChange={(e) => {
+                setDrumEngine(e.target.value);
+                setPart("drums", newKit(e.target.value));
+              }}
+            >
+              <option value="synth">Synth</option>
+              <option value="machine">Machine</option>
+            </select>
+          </label>
+        )}
         {!isDrums && (
           <label className="select-label band-octave" title="Moves this part's notes up or down whole octaves">
             Octave

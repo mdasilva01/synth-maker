@@ -4,6 +4,7 @@
 // the older sound format; the engine upgrades them (lib/upgrade.js).
 import { buildPreset, createDefaultShapers, randomWaveShape } from "../lib/shapes.js";
 import { createDrumSpec } from "./drums.js";
+import { drumRecipe, recipeToSound } from "../lib/drumPatches.js";
 
 const traitKeys = ["bright", "grit", "space", "width", "motion"];
 
@@ -335,7 +336,7 @@ export function createKit(paletteId) {
   const palette = palettes.find((item) => item.id === paletteId) ?? pick(palettes);
   const traits = Object.fromEntries(traitKeys.map((key) => [key, clamp(palette.traits[key] + rand(-0.15, 0.15), 0, 1)]));
   const kit = Object.fromEntries(["kick", "snare", "clap", "hat"].map((role) => [role, createDrumSpec(role, { traits, envFit: 1, octaveShift: 0, pattern: { notes: [{ midi: 36 }] } })]));
-  return { kit, name: `${kit.kick.noun}, ${kit.snare.noun}, ${kit.hat.noun}` };
+  return { engine: "machine", kit, name: `${kit.kick.noun}, ${kit.snare.noun}, ${kit.hat.noun}` };
 }
 
 // A small change to a sound: the filter, envelope, detune and levels each
@@ -359,7 +360,11 @@ export function varySound(sound) {
 // 12%, keeping its name and the kick's key.
 const fixedDrumKeys = new Set(["midi", "end", "crushBits", "crushHold", "bursts", "level"]);
 const unitDrumKeys = new Set(["metal", "shape", "sub", "air", "crack", "width"]);
-export function varyKit({ kit }) {
+export function varyKit({ engine, kit, name }) {
+  if (engine === "synth") {
+    const varied = Object.fromEntries(Object.entries(kit).map(([role, piece]) => [role, { ...piece, sound: varySound(piece.sound), level: null }]));
+    return { engine, kit: varied, name: name.replace(/ \(varied\)$/, "") + " (varied)" };
+  }
   const next = Object.fromEntries(
     Object.entries(kit).map(([role, spec]) => [
       role,
@@ -368,5 +373,16 @@ export function varyKit({ kit }) {
   );
   // The kick's sweep start is relative to its (fixed) end note.
   if (next.kick) next.kick.start = Math.max(next.kick.start, next.kick.end * 2);
-  return { kit: next, name: `${next.kick.noun}, ${next.snare.noun}, ${next.hat.noun}` };
+  return { engine: "machine", kit: next, name: `${next.kick.noun}, ${next.snare.noun}, ${next.hat.noun}` };
+}
+
+// A kit of synth drums (the synth's own drum recipes, lib/drumPatches): each
+// piece is an ordinary sound, so it could be opened in the synth. The
+// palette's grit picks how clean or dirty they come out.
+const kitNames = { kick: "kick", snare: "snare", clap: "clap", hat: "hats" };
+export function createSynthKit(paletteId, bpm = 120) {
+  const palette = palettes.find((item) => item.id === paletteId) ?? pick(palettes);
+  const mode = palette.traits.grit > 0.6 ? "industrial" : palette.traits.grit < 0.25 ? "clean" : "balanced";
+  const kit = Object.fromEntries(Object.keys(kitNames).map((role) => [role, { kind: role, sound: recipeToSound(drumRecipe(role, mode), { tempo: bpm }), level: null }]));
+  return { engine: "synth", kit, name: `synth drums (${mode})` };
 }

@@ -6,6 +6,10 @@
 // Pitches assume you play around C4: the kick sits two octaves down
 // (about 50-65 Hz), snare and tom bodies one octave down.
 
+import { createDefaultModal } from "./modal.js";
+import { createEnvelope } from "./modulation.js";
+import { soundVersion } from "./upgrade.js";
+
 const rand = (min, max) => min + Math.random() * (max - min);
 const round = (value, digits = 3) => Number(value.toFixed(digits));
 const roll = (min, max, digits = 3) => round(rand(min, max), digits);
@@ -143,4 +147,74 @@ function buildRecipe(type, mode) {
   }
 
   return null;
+}
+
+// A whole sound (current format) from a recipe, for places that play drums
+// without the synth's patch state, like Band. Fields the recipe doesn't name
+// take neutral values.
+export function recipeToSound(recipe, { tempo = 120 } = {}) {
+  const oscillators = Array.from({ length: 8 }, (_, index) => {
+    const base = { id: index + 1, enabled: false, added: false, type: "sine", octave: 0, detune: 0, gain: 0.3, pan: 0, phase: 0, unison: 1, unisonSpread: 20, skew: 0, mod: "none", modAmount: 2, modRatio: 1, table: "harmonics", tablePosition: 0 };
+    return recipe.oscillators[index] ? { ...base, ...recipe.oscillators[index], enabled: true, added: true } : base;
+  });
+  const modulation = recipe.pitch
+    ? { modulators: [createEnvelope("env1", { polarity: "unipolar", style: "curve", shape: recipe.pitch.shape, length: recipe.pitch.seconds })], routes: [{ source: "env1", target: "pitch", amount: recipe.pitch.semitones }] }
+    : { modulators: [], routes: [] };
+  return {
+    version: soundVersion,
+    oscillators,
+    ...recipe.envelope,
+    filterEnabled: recipe.filter.enabled,
+    filterType: recipe.filter.type,
+    filterCutoff: recipe.filter.cutoff,
+    filterResonance: recipe.filter.resonance,
+    filterDrive: 0,
+    filterVowel: 0,
+    filter2Enabled: false,
+    filter2Type: "highpass",
+    filter2Cutoff: 100,
+    filter2Resonance: 0.7,
+    filter2Routing: "serial",
+    voiceMode: "poly",
+    glideTime: 0,
+    modal: { ...createDefaultModal(), ...(recipe.object ? { ...recipe.object, enabled: true } : { enabled: false }) },
+    modulation,
+    noiseEnabled: recipe.noise.enabled,
+    noiseLevel: recipe.noise.level,
+    noiseFilterType: recipe.noise.filterType,
+    noiseColor: recipe.noise.color,
+    noiseResonance: recipe.noise.resonance,
+    noiseSnap: recipe.noise.snap,
+    noiseDecay: recipe.noise.decay,
+    driveEnabled: recipe.drive.enabled,
+    drive: recipe.drive.amount,
+    distortionType: recipe.drive.type,
+    toneCutoff: recipe.tone,
+    toneResonance: 0.7,
+    bitcrushEnabled: false,
+    bitcrushBits: 16,
+    bitcrushAmount: 0,
+    ringModEnabled: Boolean(recipe.ring),
+    ringModRatio: recipe.ring?.ratio ?? 1,
+    ringModMix: recipe.ring?.mix ?? 0,
+    chorusEnabled: false,
+    chorusMix: 0,
+    chorusRate: 1,
+    chorusDepthMs: 4,
+    chorusSync: false,
+    chorusDivision: "1/4",
+    delayEnabled: false,
+    delayMix: 0,
+    delayTime: 0.25,
+    delayFeedback: 0,
+    delaySync: false,
+    delayDivision: "1/8",
+    reverbEnabled: recipe.reverb > 0,
+    reverbMix: recipe.reverb,
+    reverbDecay: recipe.reverbDecay,
+    ottEnabled: false,
+    ottDepth: 0.5,
+    tempo,
+    tempoEpoch: 0,
+  };
 }

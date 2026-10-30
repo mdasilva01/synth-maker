@@ -8,6 +8,7 @@
 // Levels: bass and lead use their loudness calibration (lib: as heard), each
 // drum is trimmed to its role's level, then the part volumes apply.
 import { buildVoice, createEffectsBus, createMasterBus, getCalibratedGain, getEffectsSettings, loadWorklets, releaseVoiceAt, voiceOutputGain } from "../audio/engine.js";
+import { renderSound } from "../audio/render.js";
 import { upgradeSound } from "../lib/upgrade.js";
 import { drumLevelDb, playDrum } from "./drums.js";
 import { bandStyles, buildLoop, totalSteps } from "./patterns.js";
@@ -51,12 +52,74 @@ function createMix(audioContext, destination, band) {
   const effectsFor = (part) => createEffectsBus(audioContext, master.input, getEffectsSettings(upgradeSound(band.parts[part].sound)));
   const drumBus = audioContext.createGain();
   drumBus.connect(master.input);
-  return { master, buses: { bass: effectsFor("bass"), lead: effectsFor("lead") }, drumBus, drumGains: new Map() };
+  const mix = { audioContext, master, buses: { bass: effectsFor("bass"), lead: effectsFor("lead") }, drumBus, drumGains: new Map(), drumBuses: new Map() };
+  updateDrumBuses(mix, band);
+  return mix;
+}
+
+// Synth drums each have their own effects (a snare's room, say).
+function updateDrumBuses(mix, band) {
+  const drums = band.parts.drums;
+  if (drums.engine !== "synth") return;
+  Object.entries(drums.kit).forEach(([role, piece]) => {
+    const settings = getEffectsSettings(piece.sound);
+    if (mix.drumBuses.has(role)) mix.drumBuses.get(role).update(settings);
+    else mix.drumBuses.set(role, createEffectsBus(mix.audioContext, mix.drumBus, settings));
+  });
 }
 
 // Keeps each part's effects in step with its current sound.
 function updateMix(mix, band) {
   ["bass", "lead"].forEach((part) => mix.buses[part].update(getEffectsSettings(upgradeSound(band.parts[part].sound))));
+  updateDrumBuses(mix, band);
+}
+
+// How loud one hit of a synth drum is (gated RMS dB at its live output gain),
+// for balancing the kit like the drum machine's.
+export async function measureDrumLevel(sound) {
+  const buffer = await renderSound(sound, { baseFrequency: 261.63, durationSeconds: 1.2, measure: true });
+  return gatedLevelDb(buffer);
+}
+
+function gatedLevelDb(buffer) {
+  let peak = 0;
+  for (let c = 0; c < buffer.numberOfChannels; c++) buffer.getChannelData(c).forEach((value) => (peak = Math.max(peak, Math.abs(value))));
+  if (peak < 1e-5) return null;
+  let sum = 0;
+  let count = 0;
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    buffer.getChannelData(c).forEach((value) => {
+      if (Math.abs(value) >= peak * 0.01) {
+        sum += value * value;
+        count++;
+      }
+    });
+  }
+  return 10 * Math.log10(sum / count);
+}
+
+// Synth kicks follow the key: the key's root nearest C4 (the recipes are
+// tuned for C4). The other drums stay at C4.
+function synthDrumFrequency(band, drum) {
+  const offset = drum === "kick" ? (((band.keyRoot ?? 0) + 6) % 12) - 6 : 0;
+  return midiToFrequency(60 + offset);
+}
+
+function playSynthDrum(audioContext, mix, band, event, time, gain) {
+  const piece = band.parts.drums.kit[event.drum];
+  if (!piece) return null;
+  const sound = event.open ? { ...piece.sound, decay: piece.sound.decay * 5, release: piece.sound.release * 4 } : piece.sound;
+  const level = piece.level ?? -20;
+  const voice = buildVoice(audioContext, { ...sound, tempo: band.bpm }, {
+    baseFrequency: synthDrumFrequency(band, event.drum),
+    now: time,
+    destination: (mix.drumBuses.get(event.drum) ?? { input: mix.drumBus }).input,
+    outputGain: voiceOutputGain * gain * 10 ** (((drumTargetDb[event.drum] ?? -20) - level) / 20),
+    sharedEffects: true,
+    velocity: 1,
+  });
+  const stopTime = releaseVoiceAt(voice, time + clamp(sound.decay, 0.02, 3), clamp(sound.release ?? 0.1, 0.03, 2.5));
+  return { voice, stopTime };
 }
 
 function drumGain(audioContext, mix, spec, drum) {
@@ -88,6 +151,7 @@ function playEvent(audioContext, mix, band, event, time, feel = 1) {
     const spec = band.parts.drums.kit[event.drum];
     const gain = partGain(band, "drums");
     if (!spec || gain === 0) return null;
+    if (band.parts.drums.engine === "synth") return playSynthDrum(audioContext, mix, band, event, time, gain * accent(event.step) * (event.velocity ?? 1) * feel);
     return playDrum(audioContext, spec, { time, destination: mix.drumBus, gain: gain * drumGain(audioContext, mix, spec, event.drum) * accent(event.step) * (event.velocity ?? 1) * feel, open: event.open, midi: spec.midi ?? 60 });
   }
 
