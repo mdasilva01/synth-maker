@@ -2,7 +2,7 @@
 // [0, 1] (0.5 = silence) so they can all be drawn by <WavePreview>.
 import { getStageMagnitude } from "../audio/engine.js";
 import { createDriveCurve } from "./dsp.js";
-import { waveValueAt } from "./shapes.js";
+import { skewPhase, waveValueAt } from "./shapes.js";
 import { getOscillatorTableSpec, getTablePreview } from "./wavetables.js";
 
 const COUNT = 72;
@@ -195,7 +195,7 @@ export function oscillatorCycle(osc) {
       return a[i] + (b[i] - a[i]) * between;
     };
   }
-  return (t) => waveValueAt(osc.type, osc.wave, (((t + (osc.phase ?? 0) / 360) % 1) + 1) % 1) * 2 - 1;
+  return (t) => waveValueAt(osc.type, osc.wave, skewPhase((((t + (osc.phase ?? 0) / 360) % 1) + 1) % 1, osc.skew ?? 0)) * 2 - 1;
 }
 
 // One cycle of an oscillator's wave for previews (0..1).

@@ -1,7 +1,7 @@
 // Voice engine: builds each note's audio graph from a plain `sound` settings
 // object, plus the shared output stage, worklets, and loudness helpers.
 import { createDriveCurve } from "../lib/dsp.js";
-import { createDefaultWave, getHarmonicAmplitude, sampleShape, shapeToHarmonics } from "../lib/shapes.js";
+import { createDefaultWave, getHarmonicAmplitude, sampleShape, samplesToHarmonics, shapeToHarmonics, skewPhase, waveValueAt } from "../lib/shapes.js";
 import { isWorkletReady, loadWorklets } from "./worklets.js";
 import { divisionSeconds, getActiveRoutes, getCurveLength, getLfoRate, getSourceInfo, sampleLfo } from "../lib/modulation.js";
 import { getMalletSeconds, getModalSpectrum } from "../lib/modal.js";
@@ -33,22 +33,31 @@ export function getOscillatorFrequency(baseFrequency, oscillator) {
 
 const periodicWaveCache = new WeakMap();
 
-export function createPhaseShiftedPeriodicWave(audioContext, type, phaseDegrees, drawnShape) {
+export function createPhaseShiftedPeriodicWave(audioContext, type, phaseDegrees, drawnShape, skew = 0) {
   let cache = periodicWaveCache.get(audioContext);
   if (!cache) {
     cache = new Map();
     periodicWaveCache.set(audioContext, cache);
   }
-  const key = `${type}|${phaseDegrees}|${type === "draw" ? JSON.stringify(drawnShape) : ""}`;
+  const key = `${type}|${phaseDegrees}|${skew}|${type === "draw" ? JSON.stringify(drawnShape) : ""}`;
   if (!cache.has(key)) {
     if (cache.size > 300) cache.clear();
-    cache.set(key, buildPeriodicWave(audioContext, type, phaseDegrees, drawnShape));
+    cache.set(key, buildPeriodicWave(audioContext, type, phaseDegrees, drawnShape, skew));
   }
   return cache.get(key);
 }
 
-function buildPeriodicWave(audioContext, type, phaseDegrees, drawnShape) {
+function buildPeriodicWave(audioContext, type, phaseDegrees, drawnShape, skew) {
   const harmonicCount = 64;
+
+  // A skewed wave is sampled through the warped phase, then turned back into
+  // harmonics (so it stays band-limited like the others).
+  if (skew) {
+    const shape = type === "draw" ? drawnShape || createDefaultWave() : null;
+    const samples = Float32Array.from({ length: 2048 }, (_, k) => waveValueAt(type, shape, skewPhase(k / 2048, skew)));
+    const { real, imag } = samplesToHarmonics(samples, harmonicCount, phaseDegrees);
+    return audioContext.createPeriodicWave(real, imag, { disableNormalization: false });
+  }
 
   if (type === "draw") {
     const { real, imag } = shapeToHarmonics(drawnShape || createDefaultWave(), harmonicCount, phaseDegrees);
@@ -1188,7 +1197,7 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
     }
 
     const oscillator = audioContext.createOscillator();
-    oscillator.setPeriodicWave(createPhaseShiftedPeriodicWave(audioContext, oscSpec.type, oscSpec.phase ?? 0, oscSpec.wave));
+    oscillator.setPeriodicWave(createPhaseShiftedPeriodicWave(audioContext, oscSpec.type, oscSpec.phase ?? 0, oscSpec.wave, oscSpec.skew ?? 0));
     schedulePitch(oscillator.frequency, frequency);
     return { node: oscillator, frequency: oscillator.frequency, detune: oscillator.detune };
   }

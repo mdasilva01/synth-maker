@@ -191,6 +191,11 @@ export const explanations = {
     math: (v) => String.raw`f_i = f \cdot 2^{s\,(i/(${n(v, 0)}-1) - 1/2)/1200}`,
     interacts: "Each copy is quieter (1/√voices) so the level stays put; costs more CPU with many notes.",
   },
+  skew: {
+    title: "Shape",
+    short: "Moves the middle of the wave's cycle earlier or later. On a square it is pulse width (thin, nasal pulses at the ends); a triangle leans into a saw; a sine bends and gains overtones. 0 is the plain wave. Not used with Hard sync.",
+    math: (v) => String.raw`\text{half-cycle at } ${n((1 + v) / 2, 2)} \text{ of the cycle}`,
+  },
   unisonSpread: {
     title: "Spread",
     short: "How far apart the unison copies are detuned, in cents, from lowest to highest.",

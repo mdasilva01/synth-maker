@@ -217,6 +217,7 @@ const initPatch = {
     pan: 0,
     unison: 1,
     unisonSpread: 20,
+    skew: 0,
     mod: "none",
     modAmount: 2,
     modRatio: 1,
@@ -265,7 +266,7 @@ function withAddedFlags(oscillators) {
 }
 
 // Unison copies, FM/sync modulation, and the wavetable (for Table waves).
-const oscillatorDefaults = { pan: 0, unison: 1, unisonSpread: 20, mod: "none", modAmount: 2, modRatio: 1, table: "harmonics", tablePosition: 0 };
+const oscillatorDefaults = { pan: 0, unison: 1, unisonSpread: 20, skew: 0, mod: "none", modAmount: 2, modRatio: 1, table: "harmonics", tablePosition: 0 };
 
 // The starting sound: one plain sine; the other slots wait in reserve.
 const initialOscillators = withAddedFlags(
@@ -1187,6 +1188,8 @@ function App() {
       return {
         unison: unison ? randInt(unison[0], unison[1]) : 1,
         unisonSpread: unison ? randInt(unison[2], unison[3]) : 20,
+        // Now and then a narrower pulse or a leaning wave.
+        skew: chance(0.2) ? rand(-0.6, 0.6, 2) : 0,
         mod,
         modAmount: mod === "fm" ? rand(0.5, 2 + 2 * wildness, 2) : mod === "sync" ? rand(1.5, 2.5 + wildness * 1.5, 2) : 2,
         modRatio: mod === "fm" ? pick([1, 1, 2, 3, 0.5, 1.5]) : 1,
@@ -1460,6 +1463,7 @@ function App() {
           phase: 0,
           unison: randInt(1, 7),
           unisonSpread: randInt(0, 100),
+          skew: round(uniform(-0.9, 0.9), 2),
           mod,
           modAmount: mod === "sync" ? round(uniform(1, 8), 2) : round(uniform(0, 10), 2),
           modRatio: pick(fmRatios),
@@ -2425,6 +2429,7 @@ function App() {
           wave: sanitizeShape(imported.wave, fallbackOsc.wave),
           unison: Math.round(num(imported.unison, 1, 1, 7)),
           unisonSpread: num(imported.unisonSpread, 20, 0, 100),
+          skew: num(imported.skew, 0, -0.9, 0.9),
           mod: pickFrom(["none", "fm", "sync"], imported.mod, "none"),
           modAmount: num(imported.modAmount, 2, 0, 16),
           modRatio: fmRatios.includes(Number(imported.modRatio)) ? Number(imported.modRatio) : 1,
@@ -2817,6 +2822,19 @@ function App() {
               <NumberControl info="gain" label="Gain" value={osc.gain} min={0} max={0.8} step={0.01} decimals={2} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "gain", value)} />
               <NumberControl info="pan" label="Pan" value={osc.pan ?? 0} min={-1} max={1} step={0.01} decimals={2} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "pan", value)} />
             </div>
+            {osc.type !== "table" && (
+              <SliderControl
+                info="skew"
+                label="Shape"
+                value={osc.skew ?? 0}
+                min={-0.9}
+                max={0.9}
+                step={0.01}
+                decimals={2}
+                disabled={oscLocked || osc.mod === "sync"}
+                onChange={(value) => updateOscillator(osc.id, "skew", value)}
+              />
+            )}
 
             <div className="osc-subhead">Unison</div>
             <div className="param-grid">

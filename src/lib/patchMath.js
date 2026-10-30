@@ -152,6 +152,7 @@ const glossary = [
   { test: /a_n/, sym: String.raw`a_n,\ \varphi_n`, def: String.raw`\text{the strength and phase offset of harmonic } n \text{ of your drawn cycle}` },
   { test: /T_\\text|T\(\\theta\)/, sym: String.raw`T(\theta)`, def: String.raw`\text{the wavetable's wave at the current Position, blended from two neighbouring frames}` },
   { test: /F_k/, sym: String.raw`F_k,\ N`, def: String.raw`\text{frame } k \text{ of the table (one cycle each), } k = 0 \dots N-1;\ N \text{ frames in all}` },
+  { test: /\\phi\(/, sym: String.raw`\phi(\theta),\ w\circ\phi`, def: String.raw`\text{Shape: the phase warped so the half-cycle comes earlier or later; } w\circ\phi \text{ means } w(\phi(\theta))` },
   { test: /\\beta/, sym: String.raw`\beta`, def: String.raw`\text{how far Position sits between frame } k \text{ and } k+1 \text{ (0 to 1)}` },
   { test: /(^|[^_a-z])f(?![_a-z])/, sym: String.raw`f`, def: String.raw`\text{the oscillator's frequency in hertz (cycles per second)}` },
   { test: /f_m/, sym: String.raw`f_m,\ I`, def: String.raw`\text{FM: the modulator's frequency and the index, how far it swings the phase}` },
@@ -198,7 +199,8 @@ export function buildFormulaTree(sound, context, t) {
     const frequency = f0 * 2 ** osc.octave * 2 ** (osc.detune / 1200);
     const unison = Math.max(1, Math.round(osc.unison || 1));
     const isTable = osc.type === "table";
-    const wave = isTable ? String.raw`T_\text{${tableName(osc)}}` : String.raw`w_\text{${osc.type}}`;
+    const skewed = !isTable && osc.mod !== "sync" && Math.abs(osc.skew ?? 0) > 0.001;
+    const wave = isTable ? String.raw`T_\text{${tableName(osc)}}` : String.raw`w_\text{${osc.type}}${skewed ? String.raw`\circ\phi` : ""}`;
     const phase = osc.mod === "fm" && osc.modAmount > 0 ? String.raw`2\pi \!\int\! \big(f + ${n(osc.modAmount)} f_m \sin 2\pi f_m t\big)dt` : String.raw`2\pi\,${n(frequency, 2)}\,t`;
     const children = [
       { id: `osc${osc.id}-f`, title: "f", tex: String.raw`${n(f0, 2)} \cdot 2^{${osc.octave}} \cdot 2^{${osc.detune}/1200} = ${n(frequency, 2)}\ \text{Hz}` },
@@ -210,6 +212,10 @@ export function buildFormulaTree(sound, context, t) {
           }
         : { id: `osc${osc.id}-w`, title: `w_${osc.type}`, tex: String.raw`w(\theta) = ${waveSeries[osc.type] ?? waveSeries.saw}` },
     ];
+    if (skewed) {
+      const middle = n((1 + osc.skew) / 2, 2);
+      children.push({ id: `osc${osc.id}-skew`, title: "shape", tex: String.raw`\theta \to \phi(\theta) = \begin{cases} \pi\theta / (2\pi \cdot ${middle}) & \theta < 2\pi \cdot ${middle} \\ \pi + \pi(\theta - 2\pi \cdot ${middle}) / (2\pi(1 - ${middle})) & \text{otherwise} \end{cases}` });
+    }
     if (unison > 1) children.push({ id: `osc${osc.id}-u`, title: "unison", tex: String.raw`${unison}\ \text{copies},\ f_i = f \cdot 2^{${n(osc.unisonSpread ?? 20, 0)}(i/${unison - 1} - 1/2)/1200}` });
     if (osc.mod === "fm") children.push({ id: `osc${osc.id}-fm`, title: "FM", tex: String.raw`f_m = ${n(osc.modRatio || 1)} f,\ \ \text{index } I = ${n(osc.modAmount)}` });
     if (osc.mod === "sync") children.push({ id: `osc${osc.id}-sync`, title: "sync", tex: String.raw`\text{runs at } ${n(Math.max(1, osc.modAmount))} f,\ \text{restarts every } 1/f` });

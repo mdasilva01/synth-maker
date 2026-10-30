@@ -104,8 +104,12 @@ export function getHarmonicAmplitude(type, n) {
 }
 
 export function shapeToHarmonics(shape, harmonicCount, phaseDegrees) {
-  const sampleCount = 1024;
-  const samples = sampleShape(shape, sampleCount);
+  return samplesToHarmonics(sampleShape(shape, 1024), harmonicCount, phaseDegrees);
+}
+
+// Fourier coefficients of one sampled cycle (values 0..1), for a PeriodicWave.
+export function samplesToHarmonics(samples, harmonicCount, phaseDegrees = 0) {
+  const sampleCount = samples.length;
   const real = new Float32Array(harmonicCount + 1);
   const imag = new Float32Array(harmonicCount + 1);
   const phaseRadians = (phaseDegrees * Math.PI) / 180;
@@ -129,6 +133,15 @@ export function shapeToHarmonics(shape, harmonicCount, phaseDegrees) {
   }
 
   return { real, imag };
+}
+
+// Shape (skew, -0.9..0.9) moves the half-cycle point to (1 + skew) / 2,
+// stretching the first half of the cycle and squeezing the second: pulse
+// width on a square, a triangle leaning toward a saw, a bent sine.
+export function skewPhase(t, skew = 0) {
+  if (!skew) return t;
+  const middle = (1 + Math.max(-0.9, Math.min(0.9, skew))) / 2;
+  return t < middle ? (0.5 * t) / middle : 0.5 + (0.5 * (t - middle)) / (1 - middle);
 }
 
 // Value (0..1) of a built-in or drawn oscillator wave at cycle position t.
