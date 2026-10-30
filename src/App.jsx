@@ -532,6 +532,8 @@ function App() {
   // Band takes the categories' place on the left while open. It stays
   // mounted once opened, so it keeps playing while you edit a sound.
   const [bandOpen, setBandOpen] = useState(false);
+  // The band part (bass or lead) whose sound follows the synth, if any.
+  const [bandLink, setBandLink] = useState(null);
   const [bandMounted, setBandMounted] = useState(false);
   // The math panel replaces the scope on the right while open.
   const [mathOpen, setMathOpen] = useState(false);
@@ -671,7 +673,7 @@ function App() {
 
   // Loads a band part's sound into the synth to edit it (an upgraded sound
   // has the same fields as the patch).
-  function editSoundInSynth(partSound, name) {
+  function editSoundInSynth(partSound, name, part) {
     checkpoint();
     setPatch({
       ...Object.fromEntries(Object.keys(initialPatchState).filter((key) => key in partSound).map((key) => [key, partSound[key]])),
@@ -684,6 +686,7 @@ function App() {
       effectsEnabled: true,
       patchName: name,
     });
+    setBandLink(part);
     setBandOpen(false);
   }
 
@@ -3553,12 +3556,25 @@ function App() {
                 bpm={autoTempo}
                 synthSound={sound}
                 synthName={patchName}
+                linkedPart={bandLink}
                 onEditInSynth={editSoundInSynth}
+                onUnlink={() => setBandLink(null)}
                 onClose={() => setBandOpen(false)}
               />
             </Suspense>
           )}
           <div className="workspace-column" hidden={bandOpen}>
+            {bandLink && (
+              <div className="band-link-banner" role="status">
+                <span>Editing the band&apos;s {bandLink}: every change here plays in the band.</span>
+                <button type="button" className="patch-button" onClick={openBand}>
+                  Back to band
+                </button>
+                <button type="button" className="patch-button" onClick={() => setBandLink(null)} title="Keep the band part as it is now and stop following the synth">
+                  Unlink
+                </button>
+              </div>
+            )}
             {oscillatorsSection}
             {wavetableSection}
             {objectSection}

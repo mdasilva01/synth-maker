@@ -40,6 +40,8 @@ function accent(step) {
 
 function partGain(band, part) {
   if (band.mutes[part]) return 0;
+  const solos = band.solos ?? {};
+  if (Object.values(solos).some(Boolean) && !solos[part]) return 0;
   return 10 ** (((band.volumes[part] ?? 0) + partOffsetDb[part]) / 20);
 }
 
@@ -64,6 +66,11 @@ function drumGain(audioContext, mix, spec, drum) {
   return mix.drumGains.get(spec);
 }
 
+function loopFor(band) {
+  const style = bandStyles.find((item) => item.id === band.styleId) ?? bandStyles[0];
+  return buildLoop(style, { keyRoot: band.keyRoot, scale: band.scale, variation: band.variation ?? 0, octaves: band.octaves ?? {} });
+}
+
 // Starts one event at `time`; returns a voice to clean up later, if any.
 function playEvent(audioContext, mix, band, event, time) {
   const step = stepSeconds(band.bpm);
@@ -71,7 +78,7 @@ function playEvent(audioContext, mix, band, event, time) {
     const spec = band.parts.drums.kit[event.drum];
     const gain = partGain(band, "drums");
     if (!spec || gain === 0) return null;
-    return playDrum(audioContext, spec, { time, destination: mix.drumBus, gain: gain * drumGain(audioContext, mix, spec, event.drum) * accent(event.step), open: event.open });
+    return playDrum(audioContext, spec, { time, destination: mix.drumBus, gain: gain * drumGain(audioContext, mix, spec, event.drum) * accent(event.step) * (event.velocity ?? 1), open: event.open, midi: spec.midi ?? 60 });
   }
 
   const part = band.parts[event.part];
@@ -85,7 +92,7 @@ function playEvent(audioContext, mix, band, event, time) {
     destination: mix.buses[event.part].input,
     outputGain: voiceOutputGain * getCalibratedGain(part.calibration, frequency) * gain,
     sharedEffects: true,
-    velocity: accent(event.step),
+    velocity: accent(event.step) * (event.velocity ?? 1),
   });
   const stopTime = releaseVoiceAt(voice, time + event.length * step * 0.93, clamp(sound.release ?? 0.2, 0.045, 2.5));
   return { voice, stopTime };
@@ -122,8 +129,7 @@ export class BandPlayer {
   }
 
   loopEvents(band) {
-    const style = bandStyles.find((item) => item.id === band.styleId) ?? bandStyles[0];
-    return buildLoop(style, { keyRoot: band.keyRoot, scale: band.scale });
+    return loopFor(band);
   }
 
   schedule() {
@@ -192,8 +198,7 @@ export async function renderBand(band, { loops = 2 } = {}) {
   const audioContext = new OfflineAudioContext(2, Math.ceil(sampleRate * duration), sampleRate);
   await loadWorklets(audioContext).catch(() => {});
   const mix = createMix(audioContext, audioContext.destination, band);
-  const style = bandStyles.find((item) => item.id === band.styleId) ?? bandStyles[0];
-  const events = buildLoop(style, { keyRoot: band.keyRoot, scale: band.scale });
+  const events = loopFor(band);
   const step = stepSeconds(band.bpm);
   for (let loop = 0; loop < loops; loop++) {
     events.forEach((event) => playEvent(audioContext, mix, band, event, loop * totalSteps * step + event.step * step));

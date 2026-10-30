@@ -2266,6 +2266,32 @@ and motion.
   gap: 6px;
 }
 
+.band-part.is-linked {
+  border-color: rgba(143, 220, 138, 0.6);
+}
+
+.band-octave {
+  align-self: flex-start;
+}
+
+/* Shown in the synth while a band part follows it. */
+.band-link-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid rgba(143, 220, 138, 0.6);
+  border-radius: 10px;
+  background: rgba(63, 143, 90, 0.18);
+  font-size: 0.8rem;
+}
+
+.band-link-banner span {
+  flex: 1;
+  min-width: 12rem;
+}
+
 /* A switch that is on but silent because a switch above it is off. */
 .toggle.held-off {
   outline: 1px dashed rgba(143, 220, 138, 0.45);

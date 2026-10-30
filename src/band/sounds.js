@@ -337,3 +337,36 @@ export function createKit(paletteId) {
   const kit = Object.fromEntries(["kick", "snare", "clap", "hat"].map((role) => [role, createDrumSpec(role, { traits, envFit: 1, octaveShift: 0, pattern: { notes: [{ midi: 36 }] } })]));
   return { kit, name: `${kit.kick.noun}, ${kit.snare.noun}, ${kit.hat.noun}` };
 }
+
+// A small change to a sound: the filter, envelope, detune and levels each
+// move a little, so the part keeps its character. Works on synth sounds too.
+export function varySound(sound) {
+  const next = JSON.parse(JSON.stringify(sound));
+  const scale = (value, octaves, min, max) => (typeof value === "number" ? clamp(value * 2 ** rand(-octaves, octaves), min, max) : value);
+  next.filterCutoff = scale(next.filterCutoff, 0.35, 40, 20000);
+  next.filterResonance = scale(next.filterResonance, 0.25, 0.1, 30);
+  next.attack = scale(next.attack, 0.3, 0.001, 4);
+  next.decay = scale(next.decay, 0.3, 0.005, 4);
+  next.release = scale(next.release, 0.3, 0.01, 6);
+  if (typeof next.sustain === "number") next.sustain = clamp(next.sustain + rand(-0.1, 0.1), 0, 1);
+  next.oscillators = (next.oscillators ?? []).map((osc) =>
+    osc.enabled ? { ...osc, detune: clamp((osc.detune ?? 0) + rand(-4, 4), -100, 100), gain: clamp((osc.gain ?? 0.3) * 2 ** rand(-0.25, 0.25), 0, 1) } : osc,
+  );
+  return next;
+}
+
+// The same nudge for a kit: each drum's tuning-free numbers move up to about
+// 12%, keeping its name and the kick's key.
+const fixedDrumKeys = new Set(["midi", "end", "crushBits", "crushHold", "bursts", "level"]);
+const unitDrumKeys = new Set(["metal", "shape", "sub", "air", "crack", "width"]);
+export function varyKit({ kit }) {
+  const next = Object.fromEntries(
+    Object.entries(kit).map(([role, spec]) => [
+      role,
+      Object.fromEntries(Object.entries(spec).map(([key, value]) => [key, typeof value === "number" && !fixedDrumKeys.has(key) ? (unitDrumKeys.has(key) ? clamp(value * rand(0.88, 1.12), 0, 1) : value * rand(0.88, 1.12)) : value])),
+    ]),
+  );
+  // The kick's sweep start is relative to its (fixed) end note.
+  if (next.kick) next.kick.start = Math.max(next.kick.start, next.kick.end * 2);
+  return { kit: next, name: `${next.kick.noun}, ${next.snare.noun}, ${next.hat.noun}` };
+}

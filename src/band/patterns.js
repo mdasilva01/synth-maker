@@ -100,27 +100,68 @@ function scaleNote(rootMidi, scale, degree) {
   return rootMidi + 12 * Math.floor(degree / steps.length) + steps[((degree % steps.length) + steps.length) % steps.length];
 }
 
-// Every event of one loop: { part, step, length, midi } for bass and lead,
-// { part: "drums", step, drum, open } for drums.
-export function buildLoop(style, { keyRoot, scale }) {
+// A small seeded random generator, so one variation number always gives the
+// same loop.
+function seeded(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Neighbouring chord tones a lead note can move to.
+const leadNeighbours = { 0: [2, 4], 2: [0, 4], 4: [2, 7], 7: [4, 9] };
+
+// Every event of one loop: { part, step, length, midi, velocity } for bass and
+// lead, { part: "drums", step, drum, open, velocity } for drums.
+// `variation` 0 is the style as written; any other number makes small,
+// repeatable changes to it: ghost hats, a pickup kick, a fill on the last
+// bar, bass octave jumps and lead notes moved to a neighbouring chord tone.
+// `octaves` moves bass and lead up or down whole octaves.
+export function buildLoop(style, { keyRoot, scale, variation = 0, octaves = {} }) {
   const events = [];
+  const random = seeded(variation);
+  const varied = (p) => variation !== 0 && random() < p;
   const rootFor = (octave) => keyRoot + 12 * (octave + 1);
+  const lastBar = (bars - 1) * stepsPerBar;
 
   Object.entries(style.drums).forEach(([drum, pattern]) => {
     for (let bar = 0; bar < bars; bar++) {
       const steps = pattern.length > stepsPerBar ? pattern.slice(bar * stepsPerBar, (bar + 1) * stepsPerBar) : pattern;
       [...steps].forEach((mark, step) => {
-        if (mark === "x" || mark === "o") events.push({ part: "drums", step: bar * stepsPerBar + step, drum, open: mark === "o" });
+        const at = bar * stepsPerBar + step;
+        if (mark === "x" || mark === "o") {
+          // Now and then a hat drops out.
+          if (drum === "hat" && step % 4 !== 0 && varied(0.06)) return;
+          events.push({ part: "drums", step: at, drum, open: mark === "o", velocity: 1 });
+        } else if (drum === "hat" && step % 2 === 1 && varied(0.12)) {
+          events.push({ part: "drums", step: at, drum, open: false, velocity: 0.55 });
+        }
       });
     }
   });
+  if (style.drums.kick && varied(0.5)) events.push({ part: "drums", step: stepsPerBar * (1 + Math.floor(random() * 3)) - 2, drum: "kick", open: false, velocity: 0.75 });
+  const fillDrum = style.drums.snare ? "snare" : style.drums.clap ? "clap" : null;
+  if (fillDrum && varied(0.6)) {
+    [13, 14, 15].filter(() => random() < 0.6).forEach((step, index) => events.push({ part: "drums", step: lastBar + step, drum: fillDrum, open: false, velocity: 0.5 + index * 0.12 }));
+  }
 
+  // Bass jumps are decided once per pattern note, so every bar keeps the same
+  // groove.
+  const bassTones = style.bass.map(([, , tone]) => (tone === 0 && varied(0.15) ? 7 : tone === 0 && varied(0.08) ? 4 : tone));
   style.progression.forEach((chordDegree, bar) => {
-    style.bass.forEach(([step, length, tone]) => {
-      events.push({ part: "bass", step: bar * stepsPerBar + step, length, midi: scaleNote(rootFor(2), scale, chordDegree + tone) });
+    style.bass.forEach(([step, length], index) => {
+      events.push({ part: "bass", step: bar * stepsPerBar + step, length, midi: scaleNote(rootFor(2 + (octaves.bass ?? 0)), scale, chordDegree + bassTones[index]), velocity: 1 });
     });
-    style.lead[bar].forEach(([step, length, tone]) => {
-      events.push({ part: "lead", step: bar * stepsPerBar + step, length, midi: scaleNote(rootFor(4), scale, chordDegree + tone) });
+    style.lead[bar].forEach(([step, length, tone], index) => {
+      // The last note of the loop stays put so it still resolves.
+      const last = bar === bars - 1 && index === style.lead[bar].length - 1;
+      const moved = !last && leadNeighbours[tone] && varied(0.18) ? leadNeighbours[tone][Math.floor(random() * 2)] : tone;
+      events.push({ part: "lead", step: bar * stepsPerBar + step, length, midi: scaleNote(rootFor(4 + (octaves.lead ?? 0)), scale, chordDegree + moved), velocity: 1 });
     });
   });
 
