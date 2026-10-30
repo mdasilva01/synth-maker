@@ -4,3 +4,4 @@
 // physical models) go in their own file here and get imported below.
 import "./bitcrusher.js";
 import "./sync-oscillator.js";
+import "./modal-resonator.js";

@@ -4,6 +4,7 @@ import { createDriveCurve } from "../lib/dsp.js";
 import { createDefaultWave, getShaperTiming, mapShaperValues, sampleShape, shapeToHarmonics } from "../lib/shapes.js";
 import { isWorkletReady, loadWorklets } from "./worklets.js";
 import { getModSource, getModTarget } from "../lib/modMatrix.js";
+import { getMalletSeconds, getModalSpectrum } from "../lib/modal.js";
 
 export const noiseRequiredTypes = ["hat", "cymbal", "clap"];
 const drumPitchDrop = {
@@ -484,6 +485,7 @@ export function getPatchInputGain({
   magnitudeAt,
   sustainLevel,
   driveAmount,
+  modalLevel = 0,
 }) {
   const nyquist = 22050;
   let filteredPower = 0;
@@ -503,6 +505,12 @@ export function getPatchInputGain({
     for (let k = 1; k <= 64; k++) passed += magnitudeAt((k / 64) * 20000) ** 2;
     const noiseScale = noiseRequiredTypes.includes(type) ? 2.6 : 1;
     filteredPower += (effectiveNoiseLevel * effectiveNoiseLevel * noiseScale * passed) / 64 / 3;
+  }
+
+  if (modalLevel > 0) {
+    // A struck object averages roughly a third of its peak over the note.
+    const modalAmplitude = modalLevel * 0.35 * magnitudeAt(baseFrequency);
+    filteredPower += (modalAmplitude * modalAmplitude) / 2;
   }
 
   const estimatedLevel = Math.sqrt(filteredPower);
@@ -862,6 +870,7 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
     lfoTarget,
     lfo2Rate,
     lfo2Wave,
+    modal,
     modMatrix,
     noiseEnabled,
     noiseLevel,
@@ -935,6 +944,7 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
     magnitudeAt,
     sustainLevel: sustain,
     driveAmount: drive,
+    modalLevel: modal?.enabled ? modal.level : 0,
   });
 
   const ampGain = audioContext.createGain();
@@ -1097,6 +1107,34 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
       });
     }
   });
+
+  // --- Struck object (modal synthesis): one resonator bank per voice. Harder
+  // playing also means a harder mallet.
+  if (modal?.enabled && modal.level > 0 && isWorkletReady(audioContext)) {
+    const modes = getModalSpectrum(modal);
+    const node = new AudioWorkletNode(audioContext, "fourier-modal", {
+      numberOfInputs: 0,
+      numberOfOutputs: 1,
+      outputChannelCount: [1],
+      processorOptions: {
+        modes,
+        malletSeconds: getMalletSeconds(modal.hardness * (0.6 + 0.4 * clamp(velocity, 0, 1))),
+        startTime: now,
+      },
+    });
+    const frequency = node.parameters.get("frequency");
+    schedulePitch(frequency, baseFrequency);
+    node.start = () => {};
+    node.stop = (when) => node.port.postMessage({ stop: when });
+    const modalGain = audioContext.createGain();
+    modalGain.gain.setValueAtTime(modal.level, now);
+    node.connect(modalGain);
+    modalGain.connect(ampGain);
+    sources.push(node);
+    nodes.push(modalGain);
+    pitchTargets.push({ param: frequency, ratio: 1 });
+    detuneTargets.push(node.parameters.get("detune"));
+  }
 
   if (lfoTarget === "pitch") connectLfo(detuneTargets, lfoDepth);
 
