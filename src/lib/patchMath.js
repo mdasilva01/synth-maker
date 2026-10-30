@@ -117,9 +117,9 @@ function filterFormula(type, cutoff, resonance) {
   if (type === "formant") return String.raw`H = \sum_{i=1}^{3} \ell_i\,\text{BP}(F_i, Q = ${n(4 + resonance * 1.4, 1)})`;
   if (type === "comb") return String.raw`y(t) = 0.6\big(x(t) + y_d\big),\ y_d = x(t - D) + ${n(clamp(resonance / 19, 0, 0.95))}\,y_d(t - D)`;
   const q = type === "bandpass" ? n(resonance, 2) : n(10 ** (resonance / 20), 2);
-  const core = String.raw`\sqrt{(1-x^2)^2 + (x/${q})^2}`;
-  const top = type === "highpass" ? "x^2" : type === "bandpass" ? `x/${q}` : type === "notch" ? "|1-x^2|" : "1";
-  return String.raw`|H(f)| = \frac{${top}}{${core}},\ \ x = \frac{f}{c}`;
+  const core = String.raw`\sqrt{(1-x^2)^2 + (x/Q)^2}`;
+  const top = type === "highpass" ? "x^2" : type === "bandpass" ? "x/Q" : type === "notch" ? "|1-x^2|" : "1";
+  return String.raw`|H(f)| = \frac{${top}}{${core}},\ \ x = \frac{f}{c},\ Q = ${q}`;
 }
 
 function routeTerm(route, sound) {
@@ -169,6 +169,7 @@ const glossary = [
   { test: /c\(t\)/, sym: String.raw`c(t)`, def: String.raw`\text{the cutoff in hertz at time } t\text{, following the note's pitch by half an octave per octave}` },
   { test: /\\log_2/, sym: String.raw`\log_2`, def: String.raw`\text{how many doublings: } \log_2 x = y \iff 2^y = x` },
   { test: /H(_\d)?[ =(]|\|H/, sym: String.raw`H(f),\ |H(f)|`, def: String.raw`\text{the filter's response: how much it scales frequency } f \text{ (1 passes, 0 removes)}` },
+  { test: /x = \\frac\{f\}\{c\}/, sym: String.raw`x = f/c`, def: String.raw`\text{inside a filter's formula: the frequency as a multiple of the cutoff (1 at the cutoff), not the sound } x(t)` },
   { test: /Q/, sym: String.raw`Q`, def: String.raw`\text{resonance: how sharp the peak at the cutoff is; } Q = 0.707 \text{ is flat}` },
   { test: /\\text\{BP\}/, sym: String.raw`\text{BP}(F, Q)`, def: String.raw`\text{a band-pass: passes a band around } F\text{, narrower as } Q \text{ rises}` },
   { test: /\\ell_i|F_i/, sym: String.raw`F_i,\ \ell_i`, def: String.raw`\text{formant } i\text{: the vowel's resonant frequency and its level}` },

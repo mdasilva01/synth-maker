@@ -2439,3 +2439,10 @@ and motion.
 .brand-hero svg {
   filter: drop-shadow(0 0 calc(var(--level) * 4px) rgba(240, 138, 36, 0.6));
 }
+
+/* A unit after a number field (Swing %, Humanize %). */
+.unit-suffix {
+  margin-left: -2px;
+  color: var(--muted);
+  font-size: 0.78rem;
+}

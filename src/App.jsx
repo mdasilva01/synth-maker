@@ -3802,12 +3802,14 @@ function App() {
                   <InfoTip id="swing" value={autoSwing}>Swing</InfoTip>
                 </span>
                 <NumberField value={Math.round(autoSwing * 100)} min={0} max={100} step={1} decimals={0} onChange={(value) => setAutoSwing(value / 100)} ariaLabel="Swing in percent" />
+                <span className="unit-suffix">%</span>
               </label>
               <label className="select-label" title="Small random timing and loudness changes, as a player would make. Also used by Band">
                 <span className="new-sound-label">
                   <InfoTip id="humanize">Humanize</InfoTip>
                 </span>
                 <NumberField value={Math.round(autoHumanize * 100)} min={0} max={100} step={1} decimals={0} onChange={(value) => setAutoHumanize(value / 100)} ariaLabel="Humanize in percent" />
+                <span className="unit-suffix">%</span>
               </label>
               <span className="autoplay-note">{autoPlayMode && autoNote ? `♪ ${autoNote}` : ""}</span>
             </div>
