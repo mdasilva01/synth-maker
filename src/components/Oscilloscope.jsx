@@ -48,6 +48,14 @@ export function Oscilloscope({ analyserRef }) {
     let level = 0;
     let lockedPeriod = 0;
     let pitch = 0.4; // where the gradient sits on the color scale (0..1)
+    // Smoothing for sudden period changes (new notes, glides, moments with
+    // no clear period): the window length eases toward its target on a log
+    // scale, and each point moves partway toward its new value per frame.
+    let shownSpan = 0;
+    let shownSamples = null;
+    // A coarse copy of the last drawn window, for choosing the trigger point.
+    const matchPoints = 64;
+    let lastShape = null;
     const root = document.documentElement;
     // Drawn in the scope's real pixels (the viewBox follows its size), so the
     // wave is never stretched or squashed to fit.
@@ -90,26 +98,55 @@ export function Oscilloscope({ analyserRef }) {
           // Show the newest complete cycles, starting on a rising zero crossing.
           span = lockedPeriod * cycles;
           const searchFrom = Math.floor(data.length - 1 - span - lockedPeriod);
+          // Waves with several zero crossings per cycle (and noise) would
+          // trigger on a different one each frame, so the cycle jumped about.
+          // Of the rising crossings in one period, take the one whose window
+          // best matches the last frame.
+          const shapeAt = (from) => {
+            const shape = new Float32Array(matchPoints);
+            for (let k = 0; k < matchPoints; k++) shape[k] = data[Math.min(data.length - 1, Math.round(from + (k / (matchPoints - 1)) * span))];
+            return shape;
+          };
           start = searchFrom;
+          let bestScore = Infinity;
           for (let i = searchFrom + 1; i < searchFrom + lockedPeriod; i++) {
-            if (data[i - 1] < 0 && data[i] >= 0) {
+            if (!(data[i - 1] < 0 && data[i] >= 0)) continue;
+            if (!lastShape) {
               start = i;
               break;
             }
+            let score = 0;
+            for (let k = 0; k < matchPoints; k++) score += Math.abs(data[Math.min(data.length - 1, Math.round(i + (k / (matchPoints - 1)) * span))] - lastShape[k]);
+            if (score < bestScore) {
+              bestScore = score;
+              start = i;
+            }
           }
+          lastShape = shapeAt(start);
           pitchHz = sampleRate / lockedPeriod;
+        } else {
+          lastShape = null;
         }
+
+        shownSpan = shownSpan > 0 ? shownSpan * (span / shownSpan) ** 0.35 : span;
+        const drawSpan = Math.min(shownSpan, data.length - 2);
+        const drawStart = clamp(start, 0, data.length - 2 - drawSpan);
 
         // About one point per 2 px, the full height at +-1.
         const pointCount = Math.max(64, Math.round(width / 2));
+        if (!shownSamples || shownSamples.length !== pointCount + 1) shownSamples = null;
+        const nextSamples = new Float32Array(pointCount + 1);
         const tracePoints = [];
         for (let i = 0; i <= pointCount; i++) {
-          const position = start + (i / pointCount) * span;
+          const position = drawStart + (i / pointCount) * drawSpan;
           const index = Math.floor(position);
           const fraction = position - index;
-          const sample = data[index] + ((data[Math.min(index + 1, data.length - 1)] ?? 0) - data[index]) * fraction;
+          let sample = data[index] + ((data[Math.min(index + 1, data.length - 1)] ?? 0) - data[index]) * fraction;
+          if (shownSamples) sample = shownSamples[i] + (sample - shownSamples[i]) * 0.5;
+          nextSamples[i] = sample;
           tracePoints.push({ x: (i / pointCount) * width, y: clamp(height / 2 - sample * height * 0.45, 2, height - 2) });
         }
+        shownSamples = nextSamples;
 
         path = pointsToPath(tracePoints);
       }
