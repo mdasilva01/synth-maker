@@ -24,7 +24,7 @@ export const modalShapes = [
 // stiffness: stretches string overtones upward.
 export const modalMaterials = [
   { id: "wood", label: "Wood", decay: 0.9, damping: 1.15, stiffness: 0.0004, note: "short, warm, upper modes vanish quickly" },
-  { id: "metal", label: "Metal", decay: 5, damping: 0.35, stiffness: 0.0012, note: "long ringing with bright, lasting overtones" },
+  { id: "metal", label: "Metal", decay: 2.4, damping: 0.8, stiffness: 0.0012, note: "bright, tight strike with a ringing body; overtones fade fast" },
   { id: "glass", label: "Glass", decay: 2.6, damping: 0.55, stiffness: 0.0008, note: "clear and pure with a glassy shimmer" },
   { id: "ceramic", label: "Ceramic", decay: 1.4, damping: 0.8, stiffness: 0.0006, note: "dry clink between wood and glass" },
   { id: "skin", label: "Skin", decay: 0.6, damping: 0.9, stiffness: 0, note: "soft, damped, drum-head thud" },
