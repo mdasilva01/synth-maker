@@ -21,9 +21,12 @@ import {
   RotateCcw,
   Undo2,
   Redo2,
+  Grid3x3,
 } from "lucide-react";
 import "./App.css";
 import { usePatchHistory } from "./state/usePatchHistory.js";
+import { createDefaultModMatrix, getModSource, getModTarget, sanitizeModMatrix, lfo2Waves } from "./lib/modMatrix.js";
+import { ModMatrixPanel } from "./components/ModMatrixPanel.jsx";
 import { NumberControl, SliderControl } from "./components/Controls.jsx";
 import { Section } from "./components/Section.jsx";
 import { audioBufferToWav } from "./audio/wav.js";
@@ -297,6 +300,9 @@ const initialPatchState = {
   synthDensity: "layered",
   synthRegister: "mid",
   patchName: "Synthpop Lead",
+  modMatrix: createDefaultModMatrix(),
+  lfo2Rate: 2,
+  lfo2Wave: "triangle",
 };
 
 function clamp(value, min, max) {
@@ -401,7 +407,7 @@ function App() {
     chorusDepthMs, delayTime, delayFeedback, delayMix, distortionType, bitcrushBits, bitcrushAmount,
     ringModRate, ringModMix, toneCutoff, toneResonance, reverbDecay, reverbMix, noiseEnabled, chorusEnabled,
     delayEnabled, bitcrushEnabled, ringModEnabled, reverbEnabled, randomizeMode, synthType, synthCharacter,
-    synthMotion, synthSpace, synthTransient, synthDensity, synthRegister, patchName,
+    synthMotion, synthSpace, synthTransient, synthDensity, synthRegister, patchName, modMatrix, lfo2Rate, lfo2Wave,
   } = patch;
   const {
     setOscillators, setShapers, setAttack, setDecay, setSustain, setRelease, setFilterType, setFilterCutoff,
@@ -413,7 +419,7 @@ function App() {
     setBitcrushAmount, setRingModRate, setRingModMix, setToneCutoff, setToneResonance, setReverbDecay,
     setReverbMix, setNoiseEnabled, setChorusEnabled, setDelayEnabled, setBitcrushEnabled, setRingModEnabled,
     setReverbEnabled, setRandomizeMode, setSynthType, setSynthCharacter, setSynthMotion, setSynthSpace,
-    setSynthTransient, setSynthDensity, setSynthRegister, setPatchName,
+    setSynthTransient, setSynthDensity, setSynthRegister, setPatchName, setModMatrix, setLfo2Rate, setLfo2Wave,
   } = setters;
   const [openSections, setOpenSections] = useState(["oscillators", "shapers", "effects"]);
   const shapersRef = useRef(shapers);
@@ -1241,6 +1247,9 @@ function App() {
     synthType,
     toneCutoff,
     toneResonance,
+    modMatrix,
+    lfo2Rate,
+    lfo2Wave,
   };
 
   // Held notes share the loudness budget: each voice is scaled by 1/sqrt(N),
@@ -1614,6 +1623,10 @@ function App() {
         rate: lfoRate,
         depth: lfoDepth,
       },
+      modulation: {
+        matrix: modMatrix,
+        lfo2: { rate: lfo2Rate, wave: lfo2Wave },
+      },
       modifiers: {
         noiseLevel,
         drive,
@@ -1740,6 +1753,11 @@ function App() {
     setLfoTarget(lfoTargets.includes(importedLfo.target) ? importedLfo.target : "off");
     setLfoRate(clamp(Number(importedLfo.rate ?? lfoRate), 0.05, 12));
     setLfoDepth(clamp(Number(importedLfo.depth ?? lfoDepth), 0, 4000));
+
+    const modulation = patch.modulation || {};
+    setModMatrix(sanitizeModMatrix(modulation.matrix));
+    setLfo2Rate(clamp(Number(modulation.lfo2?.rate ?? 2), 0.05, 20));
+    setLfo2Wave(lfo2Waves.includes(modulation.lfo2?.wave) ? modulation.lfo2.wave : "triangle");
 
     setNoiseLevel(clamp(Number(modifiers.noiseLevel ?? noiseLevel), 0, 0.3));
     setDrive(clamp(Number(modifiers.drive ?? drive), 0, 1));
@@ -2498,6 +2516,30 @@ function App() {
               <NumberControl label="Rate" value={lfoRate} min={0.05} max={12} step={0.01} unit="Hz" decimals={2} locked={isLocked("lfoRate") || isLocked("group-lfo")} onToggleLock={() => toggleLock("lfoRate")} onChange={setLfoRate} />
               <NumberControl label="Depth" value={lfoDepth} min={0} max={lfoTarget === "pitch" ? 1200 : 4000} step={1} decimals={0} locked={isLocked("lfoDepth") || isLocked("group-lfo")} onToggleLock={() => toggleLock("lfoDepth")} onChange={setLfoDepth} />
             </div>
+          </Section>
+
+          <Section
+            title="Mod matrix"
+            icon={<Grid3x3 size={15} />}
+            summary={
+              modMatrix.length === 0
+                ? "No routes"
+                : modMatrix.map((slot) => `${getModSource(slot.source)?.label} → ${getModTarget(slot.target)?.label}`).join(" · ")
+            }
+            open={isSectionOpen("matrix")}
+            onToggle={() => toggleSection("matrix")}
+            className={isLocked("group-matrix") ? "frozen" : ""}
+            actions={<GroupLockButton locked={isLocked("group-matrix")} label="Mod matrix" onToggle={() => toggleLock("group-matrix")} />}
+          >
+            <ModMatrixPanel
+              slots={modMatrix}
+              onChange={setModMatrix}
+              lfo2Rate={lfo2Rate}
+              lfo2Wave={lfo2Wave}
+              onLfo2RateChange={setLfo2Rate}
+              onLfo2WaveChange={setLfo2Wave}
+              disabled={isLocked("group-matrix")}
+            />
           </Section>
 
           <Section

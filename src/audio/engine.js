@@ -3,6 +3,7 @@
 import { createDriveCurve } from "../lib/dsp.js";
 import { createDefaultWave, getShaperTiming, mapShaperValues, sampleShape, shapeToHarmonics } from "../lib/shapes.js";
 import { isWorkletReady, loadWorklets } from "./worklets.js";
+import { getModSource, getModTarget } from "../lib/modMatrix.js";
 
 export const noiseRequiredTypes = ["hat", "cymbal", "clap"];
 const drumPitchDrop = {
@@ -712,12 +713,119 @@ function createFilterStage(audioContext, { type, cutoff, resonance, vowel, baseF
   };
 }
 
+// Builds a voice's mod matrix. Each source is created once per voice (live
+// controllers come in through one gain per voice, so a released voice can be
+// unhooked from them), then every slot scales its source onto its target.
+// `targets` maps target ids to the AudioParams they move.
+function buildModMatrix(audioContext, slots, { now, velocity, baseFrequency, lfoRate, lfo2Rate, lfo2Wave, tempoEpoch, filterEnvelope, controllers, targets }) {
+  const sources = [];
+  const nodes = [];
+  const controllerLinks = [];
+  const ampNodes = [];
+  const sourceNodes = {};
+  let env2 = null;
+
+  function constant(value) {
+    const node = audioContext.createConstantSource();
+    node.offset.setValueAtTime(value, now);
+    node.start(now);
+    sources.push(node);
+    return node;
+  }
+
+  function getSource(id) {
+    if (sourceNodes[id]) return sourceNodes[id];
+    let node;
+
+    if (id === "lfo" || id === "lfo2") {
+      node = audioContext.createOscillator();
+      if (id === "lfo") {
+        node.setPeriodicWave(createSyncedSineWave(audioContext, getSyncedPhase(now - (tempoEpoch || 0), lfoRate)));
+        node.frequency.setValueAtTime(lfoRate, now);
+      } else {
+        node.type = lfo2Wave || "triangle";
+        node.frequency.setValueAtTime(lfo2Rate || 2, now);
+      }
+      node.start(now);
+      sources.push(node);
+    } else if (id === "env2") {
+      // The filter envelope's shape, normalized to 0..1.
+      const { attack, decay, sustain } = filterEnvelope;
+      node = constant(0);
+      node.offset.linearRampToValueAtTime(1, now + Math.max(attack, 0.002));
+      node.offset.linearRampToValueAtTime(sustain, now + Math.max(attack, 0.002) + Math.max(decay, 0.001));
+      env2 = node;
+    } else if (id === "velocity") {
+      node = constant(clamp(velocity, 0, 1));
+    } else if (id === "keytrack") {
+      node = constant(clamp(Math.log2(baseFrequency / keytrackReferenceHz) / 4, -1, 1));
+    } else if (id === "random") {
+      node = constant(Math.random() * 2 - 1);
+    } else if (controllers?.[id]) {
+      node = audioContext.createGain();
+      controllers[id].connect(node);
+      controllerLinks.push([controllers[id], node]);
+      nodes.push(node);
+    } else {
+      // No live controller (offline renders): it rests at zero.
+      node = constant(0);
+    }
+
+    sourceNodes[id] = node;
+    return node;
+  }
+
+  slots.forEach(({ source: sourceId, target: targetId, amount }) => {
+    const source = getModSource(sourceId);
+    const target = getModTarget(targetId);
+    if (!source || !target || Math.abs(amount) < 0.001) return;
+
+    if (targetId === "amp") {
+      // gain = 1 - |amount| x (how far the source is from its loud end), so
+      // full amount silences the note at the quiet end and leaves the loud end
+      // untouched. Bipolar sources are mapped to 0..1 first.
+      const strength = Math.abs(amount);
+      const scale = (source.bipolar ? strength / 2 : strength) * Math.sign(amount);
+      const base = amount >= 0 ? 1 - strength + (source.bipolar ? strength / 2 : 0) : 1 - (source.bipolar ? strength / 2 : 0);
+      const ampNode = audioContext.createGain();
+      const depth = audioContext.createGain();
+      ampNode.gain.setValueAtTime(base, now);
+      depth.gain.setValueAtTime(scale, now);
+      getSource(sourceId).connect(depth);
+      depth.connect(ampNode.gain);
+      ampNodes.push(ampNode);
+      nodes.push(ampNode, depth);
+      return;
+    }
+
+    const params = targets[targetId] || [];
+    if (params.length === 0) return;
+    const depth = audioContext.createGain();
+    depth.gain.setValueAtTime(amount * target.range, now);
+    getSource(sourceId).connect(depth);
+    params.forEach((param) => depth.connect(param));
+    nodes.push(depth);
+  });
+
+  function release(time, releaseSeconds) {
+    if (!env2) return;
+    const param = env2.offset;
+    if (typeof param.cancelAndHoldAtTime === "function") param.cancelAndHoldAtTime(time);
+    else param.cancelScheduledValues(time);
+    param.setTargetAtTime(0, time, Math.max(releaseSeconds, 0.01) / 4);
+  }
+
+  return { sources, nodes, controllerLinks, ampNodes, release };
+}
+
 const maxOscillatorSources = 40;
 
 // Builds one voice's full audio graph. Shared by live notes, sample export
 // and loudness calibration so they always sound identical. `glideFrom`
 // starts every oscillator at another note's pitch and slides into this one.
-export function buildVoice(audioContext, sound, { baseFrequency, now, destination, outputGain, glideFrom = null, glideTime = 0, reverbSend = null, perVoiceCompressor = true, light = false }) {
+// `velocity` (0..1) and `controllers` (shared mod wheel, aftertouch and pitch
+// bend nodes from live MIDI) only matter to the mod matrix and pitch bend.
+export function buildVoice(audioContext, sound, { baseFrequency, now, destination, outputGain, glideFrom = null, glideTime = 0, reverbSend = null, perVoiceCompressor = true, light = false, velocity = 1, controllers = null }) {
   const {
     attack,
     bitcrushAmount,
@@ -752,6 +860,9 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
     lfoDepth,
     lfoRate,
     lfoTarget,
+    lfo2Rate,
+    lfo2Wave,
+    modMatrix,
     noiseEnabled,
     noiseLevel,
     oscillators,
@@ -861,7 +972,9 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
   const pitchTargets = [];
   const detuneTargets = [];
   const morphBuses = [];
-  const morphShaperActive = shapers.some((shaper) => shaper.enabled && shaper.depth > 0 && shaper.target === "morph");
+  const modSlots = (modMatrix || []).filter((slot) => Math.abs(slot.amount) > 0.001);
+  const morphShaperActive =
+    shapers.some((shaper) => shaper.enabled && shaper.depth > 0 && shaper.target === "morph") || modSlots.some((slot) => slot.target === "morph");
   const gliding = glideFrom !== null && glideTime > 0;
 
   function schedulePitch(param, frequency) {
@@ -1063,6 +1176,38 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
     }
   });
 
+  const matrix = buildModMatrix(audioContext, modSlots, {
+    now,
+    velocity,
+    baseFrequency,
+    lfoRate,
+    lfo2Rate,
+    lfo2Wave,
+    tempoEpoch,
+    filterEnvelope: { attack: filterAttack, decay: filterDecay, sustain: filterSustain },
+    controllers,
+    targets: {
+      pitch: detuneTargets,
+      filter: filterStage1.detuneParams,
+      filter2: filterStage2?.detuneParams ?? [],
+      pan: [voicePanner.pan],
+      morph: morphBuses,
+    },
+  });
+  sources.push(...matrix.sources);
+  nodes.push(...matrix.nodes);
+  ampMods.push(...matrix.ampNodes);
+  const controllerLinks = [...matrix.controllerLinks];
+
+  // Live pitch bend (in cents) reaches every oscillator through one per-voice node.
+  if (controllers?.pitchBend) {
+    const bendIn = audioContext.createGain();
+    controllers.pitchBend.connect(bendIn);
+    detuneTargets.forEach((param) => bendIn.connect(param));
+    controllerLinks.push([controllers.pitchBend, bendIn]);
+    nodes.push(bendIn);
+  }
+
   // --- Wiring: envelope -> (filter drive) -> filter stage(s) -> drive -> effects.
   connectChain([ampGain, ...ampMods, patchGain]);
 
@@ -1245,9 +1390,10 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
       else param.cancelScheduledValues(time);
       param.setTargetAtTime(baseCutoff, time, Math.max(filterRelease, 0.01) / 4);
     });
+    matrix.release(time, filterRelease);
   }
 
-  return { sources, lfos, lfoGains, nodes, ampGain, outputNode: outputLeveler.output, setPitch, releaseFilter };
+  return { sources, lfos, lfoGains, nodes, controllerLinks, ampGain, outputNode: outputLeveler.output, setPitch, releaseFilter };
 }
 
 // Starts a voice's release at `time` (amp + filter envelopes) and stops its

@@ -1545,3 +1545,76 @@ and motion.
   font-size: 0.7rem;
   line-height: 1.4;
 }
+
+/* Mod matrix */
+.mod-matrix {
+  display: grid;
+  gap: 8px;
+}
+
+.mod-slot {
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+
+.mod-slot-route {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.mod-slot-route select {
+  min-width: 0;
+  width: 100%;
+}
+
+.mod-slot-arrow {
+  color: var(--accent);
+}
+
+.mod-slot-remove {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.mod-slot-remove:hover:not(:disabled) {
+  color: var(--text);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.patch-button.mod-add {
+  justify-self: start;
+  padding: 5px 10px;
+  font-size: 0.76rem;
+}
+
+.mod-lfo2 {
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.mod-lfo2.unused {
+  opacity: 0.6;
+}
+
+.mod-lfo2-label {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
