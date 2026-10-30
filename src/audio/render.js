@@ -9,6 +9,7 @@ import {
   getEffectsSettings,
   loadBitcrusherModule,
   measureGatedRmsDb,
+  measureLoudnessDb,
   releaseVoiceAt,
   voiceOutputGain,
 } from "./engine.js";
@@ -61,14 +62,16 @@ export async function renderSound(sound, { baseFrequency, durationSeconds = 2.5,
 }
 
 // Per-pitch loudness corrections for a sound (see getCalibratedGain).
-export async function measureSoundCalibration(sound, { perVoiceCompressor = true, light = false } = {}) {
+// `weighting: "k"` measures loudness as heard (see measureLoudnessDb);
+// "rms" is the plain level song mode was balanced with.
+export async function measureSoundCalibration(sound, { perVoiceCompressor = true, light = false, weighting = "rms" } = {}) {
   // Long enough to reach the sustain stage, short enough to stay cheap.
   const durationSeconds = clamp(Math.max(sound.attack, 0.006) + sound.decay + 0.35, 0.5, 1.6);
   const calibration = [];
 
   for (const midi of calibrationMidiNotes) {
     const rendered = await renderSound(sound, { baseFrequency: midiToFrequency(midi), durationSeconds, measure: true, perVoiceCompressor, light });
-    const measured = measureGatedRmsDb(rendered);
+    const measured = weighting === "k" ? measureLoudnessDb(rendered) : measureGatedRmsDb(rendered);
     // Rendered at the live output gain; read as if at unity, as before.
     calibration.push({ midi, db: getCalibrationCorrectionDb(measured === null ? null : measured - 20 * Math.log10(voiceOutputGain)) });
   }

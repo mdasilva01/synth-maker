@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import JSZip from "jszip";
 import {
   Waves,
@@ -404,6 +404,12 @@ function PowerToggle({ on, onToggle, disabled = false, label }) {
       {on ? "On" : "Off"}
     </button>
   );
+}
+
+// The most resonance the randomizer gives a filter at this cutoff: full
+// range up to 2.5 kHz, tapering (on a log scale) to 3 by 9 kHz.
+function maxResonanceAt(cutoff) {
+  return clamp(18 - (15 * Math.log2(Math.max(cutoff, 1) / 2500)) / Math.log2(9000 / 2500), 3, 18);
 }
 
 // How hard each note plays: the bar's first beat strongest, other beats a
@@ -1103,8 +1109,9 @@ function App() {
       if (secondFilter) {
         const cleanup = chance(0.6);
         setFilter2Type(cleanup ? "highpass" : pick(["bandpass", "notch", "lowpass"]));
-        setFilter2Cutoff(cleanup ? randInt(60, type === "bass" || type === "kick" ? 120 : 400) : randInt(400, 6000));
-        setFilter2Resonance(rand(0.5, cleanup ? 2 : 8, 1));
+        const filter2Cutoff = cleanup ? randInt(60, type === "bass" || type === "kick" ? 120 : 400) : randInt(400, 6000);
+        setFilter2Cutoff(filter2Cutoff);
+        setFilter2Resonance(Math.min(rand(0.5, cleanup ? 2 : 8, 1), maxResonanceAt(filter2Cutoff)));
         setFilter2Routing(chance(0.75) ? "serial" : "parallel");
       }
     }
@@ -1128,9 +1135,14 @@ function App() {
     setIfUnlocked(setSustain, clamp(rand(...typeProfile.sustain) * transientProfile.sustain, 0, 1), "group-envelope");
     setIfUnlocked(setRelease, clamp(rand(...typeProfile.release) * transientProfile.release, 0.01, 2), "group-envelope");
 
-    const nextCutoff = isLocked("group-filter") ? filterCutoff : randInt(Math.min(...scaledCutoff), Math.max(...scaledCutoff));
+    // Guard against piercing sounds: pitched types don't get a narrow
+    // bandpass up high (thin and whistly), and resonance shrinks as the
+    // cutoff rises, since a resonant peak at 5-10 kHz is where ears hurt.
+    const thinBandpass = !isPercussiveType && nextFilterType === "bandpass";
+    const rolledCutoff = randInt(Math.min(...scaledCutoff), Math.max(...scaledCutoff));
+    const nextCutoff = isLocked("group-filter") ? filterCutoff : thinBandpass ? Math.min(rolledCutoff, 2800) : rolledCutoff;
     setIfUnlocked(setFilterCutoff, nextCutoff, "group-filter");
-    setIfUnlocked(setFilterResonance, clamp(rand(typeProfile.resonance[0], mode === "clean" ? Math.min(typeProfile.resonance[1], 4.8) : typeProfile.resonance[1], 1) + characterProfile.resonanceAdd, 0.1, 18), "group-filter");
+    setIfUnlocked(setFilterResonance, clamp(rand(typeProfile.resonance[0], mode === "clean" ? Math.min(typeProfile.resonance[1], 4.8) : typeProfile.resonance[1], 1) + characterProfile.resonanceAdd, 0.1, maxResonanceAt(nextCutoff)), "group-filter");
 
     const allowedMotionTargets = motionProfile.targets.filter((target) => typeProfile.lfoTargets.includes(target) || target === "off");
     const nextTarget = pick(allowedMotionTargets.length > 0 ? allowedMotionTargets : ["off"]);
@@ -1177,9 +1189,10 @@ function App() {
     setIfUnlocked(setBitcrushAmount, effectOn.bitcrush ? rand(0.08, profile.crushMax, 2) : 0, "group-crush");
     setIfUnlocked(setRingModRatio, ringRateToRatio(randInt(20, 360)), "group-ring");
     setIfUnlocked(setRingModMix, effectOn.ring ? rand(0.04, profile.ringMax, 2) : 0, "group-ring");
-    setIfUnlocked(setToneCutoff, clamp(Math.round(randInt(type === "bass" || type === "kick" ? 800 : mode === "industrial" ? 1200 : 2800, 12000) * characterProfile.toneScale), 400, 16000), "group-texture");
+    const nextToneCutoff = clamp(Math.round(randInt(type === "bass" || type === "kick" ? 800 : mode === "industrial" ? 1200 : 2800, 12000) * characterProfile.toneScale), 400, 16000);
+    setIfUnlocked(setToneCutoff, nextToneCutoff, "group-texture");
 
-    setIfUnlocked(setToneResonance, rand(0.2, mode === "industrial" ? 6.5 : 4.2, 1), "group-texture");
+    setIfUnlocked(setToneResonance, Math.min(rand(0.2, mode === "industrial" ? 6.5 : 4.2, 1), maxResonanceAt(nextToneCutoff)), "group-texture");
 
     setIfUnlocked(setReverbDecay, rand(...spaceProfile.reverbDecay, 2), "group-reverb");
     setIfUnlocked(setReverbMix, effectOn.reverb ? rand(...spaceProfile.reverbMix, 2) : 0, "group-reverb");
@@ -1226,6 +1239,9 @@ function App() {
       );
     }
   }
+
+  // Gain reduction of the master limiter in dB, for the output meter.
+  const getLimiting = useCallback(() => masterBusRef.current?.limiter.reduction ?? 0, []);
 
   function getAudioContext() {
     if (!audioContextRef.current) {
@@ -1848,7 +1864,7 @@ function App() {
   }
 
   function measureLevelCalibration() {
-    return measureSoundCalibration(sound);
+    return measureSoundCalibration(sound, { weighting: "k" });
   }
 
   function getExportNotes() {
@@ -2585,7 +2601,7 @@ function App() {
 
         <div className="workspace-column">
           <div className="visual-panel">
-            <Oscilloscope analyserRef={outputAnalyserRef} />
+            <Oscilloscope analyserRef={outputAnalyserRef} getLimiting={getLimiting} />
           </div>
 
           <Section

@@ -326,7 +326,7 @@ export function createMasterBus(audioContext, destination, { ottEnabled = false,
   dry.gain.value = 1 - (ottEnabled ? clamp(ottDepth, 0, 1) : 0) * 0.6;
   wet.gain.value = ottEnabled ? clamp(ottDepth, 0, 1) : 0;
 
-  return { input, makeup, setOtt };
+  return { input, makeup, setOtt, limiter };
 }
 
 // Each voice levels itself, so patches stay consistent in loudness without
@@ -365,6 +365,57 @@ export const calibrationMidiNotes = [24, 48, 72, 96];
 const calibrationTargetDb = -10;
 const calibrationStrength = 0.8;
 const calibrationMaxDb = 12;
+
+// K-weighting (ITU-R BS.1770, the curve behind LUFS): a +4 dB shelf above
+// ~1.7 kHz, where hearing is most sensitive, and a gentle cut below ~40 Hz.
+// Plain RMS treats a thin, bright sound as quiet, so leveling boosted it far
+// past how loud it actually sounds.
+function kWeight(data, sampleRate) {
+  const shelf = (() => {
+    const gain = 3.999843853973347;
+    const q = 0.7071752369554196;
+    const w0 = (2 * Math.PI * 1681.974450955533) / sampleRate;
+    const a = 10 ** (gain / 40);
+    const alpha = Math.sin(w0) / (2 * q);
+    const cos = Math.cos(w0);
+    const root = 2 * Math.sqrt(a) * alpha;
+    return {
+      b: [a * (a + 1 + (a - 1) * cos + root), -2 * a * (a - 1 + (a + 1) * cos), a * (a + 1 + (a - 1) * cos - root)],
+      a: [a + 1 - (a - 1) * cos + root, 2 * (a - 1 - (a + 1) * cos), a + 1 - (a - 1) * cos - root],
+    };
+  })();
+  const highpass = (() => {
+    const w0 = (2 * Math.PI * 38.13547087613982) / sampleRate;
+    const alpha = Math.sin(w0) / (2 * 0.5003270373253953);
+    const cos = Math.cos(w0);
+    return { b: [(1 + cos) / 2, -(1 + cos), (1 + cos) / 2], a: [1 + alpha, -2 * cos, 1 - alpha] };
+  })();
+  let out = data;
+  [shelf, highpass].forEach(({ b, a }) => {
+    const next = new Float32Array(out.length);
+    let x1 = 0;
+    let x2 = 0;
+    let y1 = 0;
+    let y2 = 0;
+    for (let i = 0; i < out.length; i++) {
+      const x = out[i];
+      const y = (b[0] * x + b[1] * x1 + b[2] * x2 - a[1] * y1 - a[2] * y2) / a[0];
+      next[i] = y;
+      x2 = x1;
+      x1 = x;
+      y2 = y1;
+      y1 = y;
+    }
+    out = next;
+  });
+  return out;
+}
+
+// Gated level in dB with K-weighting, i.e. close to how loud it sounds.
+export function measureLoudnessDb(buffer) {
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => kWeight(buffer.getChannelData(c), buffer.sampleRate));
+  return measureGatedRmsDb({ numberOfChannels: channels.length, getChannelData: (c) => channels[c] });
+}
 
 export function measureGatedRmsDb(buffer) {
   let peak = 0;

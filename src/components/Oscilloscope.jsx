@@ -22,18 +22,23 @@ const depthY = -9;
 // --level CSS variable (0..1) so the rest of the page can react to sound.
 // When the signal repeats, the trace is locked to the repeating portion:
 // it starts on a rising zero crossing and shows exactly one cycle.
-export function Oscilloscope({ analyserRef }) {
+// `getLimiting` returns the master limiter's gain reduction in dB (<= 0).
+export function Oscilloscope({ analyserRef, getLimiting }) {
   const glowPathRef = useRef(null);
   const tracePathRef = useRef(null);
   const backPathRef = useRef(null);
   const faceRefs = useRef([]);
   const readoutRef = useRef(null);
+  const meterFillRef = useRef(null);
+  const meterTextRef = useRef(null);
+  const limitRef = useRef(null);
 
   useEffect(() => {
     let frameId;
     let data;
     let level = 0;
     let lockedPeriod = 0;
+    let peakHold = 0;
     const root = document.documentElement;
 
     function draw() {
@@ -52,6 +57,10 @@ export function Oscilloscope({ analyserRef }) {
         let sumSquares = 0;
         for (let i = recentStart; i < data.length; i++) sumSquares += data[i] * data[i];
         rms = Math.sqrt(sumSquares / scopeFreeRunSamples);
+        let peak = 0;
+        for (let i = recentStart; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]));
+        // Peak meter: jumps up, falls back at about 20 dB per second.
+        peakHold = Math.max(peak, peakHold * 0.962);
 
         const sampleRate = analyser.context.sampleRate;
         const period = detectPeriod(data, sampleRate);
@@ -98,6 +107,13 @@ export function Oscilloscope({ analyserRef }) {
       backPathRef.current?.setAttribute("d", pointsToPath(tracePoints, depthX, depthY));
       ribbonFaces(tracePoints, depthX, depthY).forEach((d, i) => faceRefs.current[i]?.setAttribute("d", d));
       if (readoutRef.current && readoutRef.current.textContent !== readout) readoutRef.current.textContent = readout;
+      const peakDb = peakHold > 1e-5 ? 20 * Math.log10(peakHold) : -Infinity;
+      if (meterFillRef.current) meterFillRef.current.style.width = `${clamp((peakDb + 48) / 48, 0, 1) * 100}%`;
+      if (meterTextRef.current) {
+        const text = Number.isFinite(peakDb) && peakDb > -60 ? `${peakDb.toFixed(1)} dB` : "−∞ dB";
+        if (meterTextRef.current.textContent !== text) meterTextRef.current.textContent = text;
+      }
+      limitRef.current?.classList.toggle("on", (getLimiting?.() ?? 0) < -1);
       frameId = requestAnimationFrame(draw);
     }
 
@@ -106,7 +122,7 @@ export function Oscilloscope({ analyserRef }) {
       cancelAnimationFrame(frameId);
       root.style.removeProperty("--level");
     };
-  }, [analyserRef]);
+  }, [analyserRef, getLimiting]);
 
   return (
     <div className="scope">
@@ -118,6 +134,13 @@ export function Oscilloscope({ analyserRef }) {
         </div>
         <span ref={readoutRef} className="scope-readout" />
         <div className="scope-label">OSCILLOSCOPE · AUDIO OUTPUT</div>
+      </div>
+      <div className="scope-meter" title="Output peak level. LIMIT lights when the master limiter is turning the sound down to stop clipping.">
+        <div className="scope-meter-bar">
+          <div ref={meterFillRef} className="scope-meter-fill" />
+        </div>
+        <span ref={meterTextRef} className="scope-meter-text">−∞ dB</span>
+        <span ref={limitRef} className="scope-limit">LIMIT</span>
       </div>
 
       <div className="scope-screen">

@@ -2044,3 +2044,48 @@ and motion.
 .ribbon-face.shade-3 {
   fill-opacity: 0.34;
 }
+
+/* Output meter under the scope: peak level and a limiter light. */
+.scope-meter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 8px;
+  font-size: 0.66rem;
+  color: var(--muted);
+}
+
+.scope-meter-bar {
+  flex: 1;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.scope-meter-fill {
+  width: 0;
+  height: 100%;
+  background: linear-gradient(90deg, var(--green) 0%, var(--accent) 70%, var(--pink) 100%);
+  background-size: 100cqw 100%;
+}
+
+.scope-meter-text {
+  min-width: 52px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.scope-limit {
+  padding: 1px 5px;
+  border-radius: 4px;
+  opacity: 0.35;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.scope-limit.on {
+  opacity: 1;
+  color: #05111c;
+  background: var(--pink);
+}
