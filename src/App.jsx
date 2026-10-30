@@ -2579,8 +2579,9 @@ function App() {
     .filter(([enabled]) => enabled)
     .map(([, name]) => name);
 
-  // The 3D wavetable view, while any Table oscillator is on.
-  const tableOscillators = oscillators.filter((osc) => osc.added && osc.enabled && osc.type === "table");
+  // The 3D wavetable view, while any Table oscillator is in the list. Its
+  // On/Off switches the oscillator it shows.
+  const tableOscillators = oscillators.filter((osc) => osc.added && osc.type === "table");
   const shownTableOsc = tableOscillators.find((osc) => osc.id === wavetableOscId) ?? tableOscillators[0];
   const wavetableSection = shownTableOsc ? (
     <Section
@@ -2590,6 +2591,15 @@ function App() {
       summary={`Osc ${shownTableOsc.id} · ${tableLabel(shownTableOsc)} · position ${Math.round((shownTableOsc.tablePosition ?? 0) * 100)}%`}
       open={isSectionOpen("wavetable")}
       onToggle={() => toggleSection("wavetable")}
+      enabled={shownTableOsc.enabled}
+      actions={
+        <PowerToggle
+          on={shownTableOsc.enabled}
+          onToggle={() => updateOscillator(shownTableOsc.id, "enabled", !shownTableOsc.enabled)}
+          disabled={isLocked("group-oscillators") || isLocked(`osc-${shownTableOsc.id}`)}
+          label={`Osc ${shownTableOsc.id}`}
+        />
+      }
     >
       {tableOscillators.length > 1 && (
         <div className="segmented">
