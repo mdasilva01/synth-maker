@@ -42,6 +42,7 @@ import {
   getSourceInfo,
   lfoWaves,
   maxEnvelopes,
+  maxLfos,
   maxRoutes,
   migrateLegacyModulation,
   modTargets,
@@ -1417,7 +1418,9 @@ function App() {
 
     if (unlocked("group-voice")) {
       setVoiceMode(pick(voiceModes));
-      setGlideTime(round(logUniform(0.005, 1), 3));
+      // Log scale from 1 ms, snapped to the slider's 5 ms steps, so the
+      // shortest glides land on 0 (no glide): about 13% of rolls.
+      setGlideTime(round(Math.round(logUniform(0.001, 1) / 0.005) * 0.005, 3));
     }
     if (unlocked("group-envelope")) {
       setAttack(round(logUniform(0.001, 1), 3));
@@ -1442,12 +1445,18 @@ function App() {
     }
 
     if (unlocked("group-modulators") && unlocked("group-routing")) {
+      // As many LFOs and envelopes as the panel allows (each count equally
+      // likely), and 0-2 routes from every source, modulators and playing
+      // sources alike. If that's more than the route limit, a random subset
+      // is kept.
       let next = { modulators: [], routes: [] };
       const addRoutes = (id) => {
-        const target = pick(modTargets);
-        next.routes.push({ source: id, target: target.id, amount: round(uniform(-target.range, target.range), target.decimals) });
+        for (let i = randInt(0, 2); i > 0; i--) {
+          const target = pick(modTargets);
+          next.routes.push({ source: id, target: target.id, amount: round(uniform(-target.range, target.range), target.decimals) });
+        }
       };
-      for (let i = randInt(0, 3); i > 0; i--) {
+      for (let i = randInt(0, maxLfos); i > 0; i--) {
         const id = nextModulatorId(next.modulators, "lfo");
         const wave = pick(lfoWaves).id;
         next.modulators.push(
@@ -1463,7 +1472,7 @@ function App() {
         );
         addRoutes(id);
       }
-      for (let i = randInt(0, 3); i > 0; i--) {
+      for (let i = randInt(0, maxEnvelopes); i > 0; i--) {
         const id = nextModulatorId(next.modulators, "env");
         next.modulators.push(
           createEnvelope(id, {
@@ -1482,9 +1491,12 @@ function App() {
         );
         addRoutes(id);
       }
-      builtinSources.forEach((source) => {
-        if (coin()) addRoutes(source.id);
-      });
+      builtinSources.forEach((source) => addRoutes(source.id));
+      // Shuffle so the route limit drops a random subset, not the last ones.
+      for (let i = next.routes.length - 1; i > 0; i--) {
+        const j = randInt(0, i);
+        [next.routes[i], next.routes[j]] = [next.routes[j], next.routes[i]];
+      }
       setModulation(sanitizeModulation(next));
     }
 
