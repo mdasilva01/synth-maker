@@ -100,7 +100,7 @@ export default function BandPanel({ hidden, getAudioContext, getDestination, bpm
       const link = document.createElement("a");
       const style = bandStyles.find((item) => item.id === styleId)?.label ?? "band";
       link.href = url;
-      link.download = `Fourier_Foundry_${style}_${keyNames[keyRoot].replace("#", "sharp")}_${scale}_${bpm}bpm.wav`;
+      link.download = `Foliage_${style}_${keyNames[keyRoot].replace("#", "sharp")}_${scale}_${bpm}bpm.wav`;
       document.body.appendChild(link);
       link.click();
       link.remove();

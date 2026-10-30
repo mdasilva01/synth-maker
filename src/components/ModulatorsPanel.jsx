@@ -42,7 +42,7 @@ function previewValues(modulator) {
 
 // The list of LFOs and envelopes. Each card edits its modulator and shows
 // where it is routed; "Route to" adds a route, which the Routing panel owns.
-// `routingDisabled` (Routing frozen) blocks anything here that would add or
+// `routingDisabled` (Routing locked) blocks anything here that would add or
 // remove routes.
 export function ModulatorsPanel({ modulation, onChange, getPlayhead, disabled = false, routingDisabled = false }) {
   const { modulators, routes } = modulation;
@@ -119,7 +119,7 @@ export function ModulatorsPanel({ modulation, onChange, getPlayhead, disabled = 
                   className="mod-slot-remove"
                   onClick={() => remove(modulator.id)}
                   disabled={disabled || (routingDisabled && ownRoutes.length > 0)}
-                  title={routingDisabled && ownRoutes.length > 0 ? `Routing is frozen, and removing ${label} would remove its routes` : `Remove ${label}`}
+                  title={routingDisabled && ownRoutes.length > 0 ? `Routing is locked, and removing ${label} would remove its routes` : `Remove ${label}`}
                   aria-label={`Remove ${label}`}
                 >
                   <X size={12} />
@@ -226,7 +226,7 @@ export function ModulatorsPanel({ modulation, onChange, getPlayhead, disabled = 
                 disabled={disabled || routingDisabled || routes.length >= maxRoutes}
                 onChange={(e) => addRoute(modulator.id, e.target.value)}
                 aria-label={`Route ${label} to`}
-                title={routingDisabled ? "Routing is frozen" : routes.length >= maxRoutes ? `All ${maxRoutes} routes are in use` : undefined}
+                title={routingDisabled ? "Routing is locked" : routes.length >= maxRoutes ? `All ${maxRoutes} routes are in use` : undefined}
               >
                 <option value="">Route to…</option>
                 {modTargets.map((target) => (

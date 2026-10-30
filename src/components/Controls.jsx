@@ -9,7 +9,7 @@ function applyStep(value, min, max, step, decimals) {
   return Number(clamp(stepped, min, max).toFixed(decimals));
 }
 
-// Linear slider + number box. `locked` disables it (its section is frozen).
+// Linear slider + number box. `locked` disables it (its section is locked).
 export function NumberControl({ locked = false, ...props }) {
   return <SliderControl {...props} disabled={locked} />;
 }

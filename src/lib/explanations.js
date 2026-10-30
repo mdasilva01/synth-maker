@@ -695,7 +695,7 @@ export const explanations = {
   newSound: {
     title: "New sound",
     short: "Randomizes the sound on bar lines while auto-play runs.",
-    interacts: "Respects every freeze and category lock.",
+    interacts: "Respects every section lock and category lock.",
   },
   band: {
     title: "Band",
@@ -722,7 +722,7 @@ export const explanations = {
   },
   chaos: {
     title: "Chaos",
-    short: "Rolls every unfrozen setting evenly across its whole range: anything can happen.",
+    short: "Rolls every unlocked setting evenly across its whole range: anything can happen.",
     math: () => String.raw`p \sim \mathcal{U}(\min,\max), \ \text{frequencies} \sim \log\mathcal{U}`,
     interacts: "Keeps at least one sound source and caps resonance at high cutoffs.",
   },

@@ -3,7 +3,7 @@ import { ExplainLine, InfoTip } from "./Explain.jsx";
 
 // A collapsible block: clicking the header toggles it. When closed, the
 // header's summary and preview describe what is inside. Controls passed as
-// `actions` (on/off, freeze) stay usable without toggling the section. A
+// `actions` (on/off, lock) stay usable without toggling the section. A
 // section that is switched off (`enabled` false) collapses to its header.
 // `info` names its explanation (src/lib/explanations.js).
 export function Section({ title, icon, summary, preview, actions, open, onToggle, enabled = true, level = 1, className = "", info, children }) {

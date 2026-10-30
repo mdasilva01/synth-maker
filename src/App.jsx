@@ -191,7 +191,7 @@ const randomizeAxisLocks = [
   { key: "macro-space", label: "Space" },
 ];
 const effectLockKeys = ["group-ott", "group-texture", "group-crush", "group-ring", "group-chorus", "group-delay", "group-reverb"];
-// Sections that show as one panel but keep separate freezes for Randomize.
+// Sections that show as one panel but keep separate locks for Randomize.
 const voiceLockKeys = ["group-voice", "group-envelope"];
 const modulationLockKeys = ["group-modulators", "group-routing"];
 const noiseFilterTypes = [["lowpass", "Low"], ["bandpass", "Band"], ["highpass", "High"]];
@@ -265,25 +265,19 @@ function withAddedFlags(oscillators) {
 // Unison copies, FM/sync modulation, and the wavetable (for Table waves).
 const oscillatorDefaults = { pan: 0, unison: 1, unisonSpread: 20, mod: "none", modAmount: 2, modRatio: 1, table: "harmonics", tablePosition: 0 };
 
-const initialOscillators = withAddedFlags([
-  { id: 1, enabled: true, type: "saw", octave: 0, detune: -8, gain: 0.26, ...oscillatorDefaults },
-  { id: 2, enabled: true, type: "saw", octave: 0, detune: 8, gain: 0.26, ...oscillatorDefaults },
-  { id: 3, enabled: true, type: "square", octave: -1, detune: 0, gain: 0.14, ...oscillatorDefaults },
-  { id: 4, enabled: false, type: "triangle", octave: 1, detune: -4, gain: 0.08, ...oscillatorDefaults },
-  { id: 5, enabled: false, type: "saw", octave: 1, detune: 14, gain: 0.07, ...oscillatorDefaults },
-  { id: 6, enabled: false, type: "sine", octave: 2, detune: -18, gain: 0.05, ...oscillatorDefaults },
-  { id: 7, enabled: false, type: "triangle", octave: -2, detune: 5, gain: 0.05, ...oscillatorDefaults },
-  { id: 8, enabled: false, type: "square", octave: 1, detune: 22, gain: 0.04, ...oscillatorDefaults },
-]);
+// The starting sound: one plain sine; the other slots wait in reserve.
+const initialOscillators = withAddedFlags(
+  Array.from({ length: 8 }, (_, index) => ({ id: index + 1, enabled: index === 0, type: "sine", octave: 0, detune: 0, gain: index === 0 ? 0.5 : 0.25, ...oscillatorDefaults }))
+);
 
 // Everything the patch store tracks (and undo/redo restores). UI state such as
 // open sections, locks and keyboard settings stays outside it.
 const initialPatchState = {
   oscillators: initialOscillators,
-  attack: 0.015,
-  decay: 0.16,
-  sustain: 0.62,
-  release: 0.42,
+  attack: 0.01,
+  decay: 0.2,
+  sustain: 0.8,
+  release: 0.3,
   // Master switches for the six categories (the Object's is modal.enabled).
   oscillatorsEnabled: true,
   voiceEnabled: true,
@@ -292,8 +286,8 @@ const initialPatchState = {
   effectsEnabled: true,
   filterEnabled: true,
   filterType: "lowpass",
-  filterCutoff: 3400,
-  filterResonance: 2.2,
+  filterCutoff: 12000,
+  filterResonance: 0.7,
   filterDrive: 0,
   filterVowel: 0,
   filter2Enabled: false,
@@ -305,21 +299,21 @@ const initialPatchState = {
   glideTime: 0.08,
   ottEnabled: false,
   ottDepth: 0.5,
-  noiseLevel: 0.025,
+  noiseLevel: 0,
   noiseFilterType: "bandpass",
   noiseColor: 2550,
   noiseResonance: 0.8,
   noiseSnap: "off",
   driveEnabled: true,
-  drive: 0.08,
-  chorusMix: 0.18,
+  drive: 0,
+  chorusMix: 0,
   chorusRate: 0.65,
   chorusDepthMs: 4,
   chorusSync: false,
   chorusDivision: "1/2",
   delayTime: 0.22,
-  delayFeedback: 0.18,
-  delayMix: 0.14,
+  delayFeedback: 0,
+  delayMix: 0,
   delaySync: false,
   delayDivision: "1/8D",
   distortionType: "softClip",
@@ -327,27 +321,24 @@ const initialPatchState = {
   bitcrushAmount: 0,
   ringModRatio: 1,
   ringModMix: 0,
-  toneCutoff: 7200,
-  toneResonance: 0.8,
+  toneCutoff: 16000,
+  toneResonance: 0.7,
   reverbDecay: 1.6,
-  reverbMix: 0.08,
-  noiseEnabled: true,
-  chorusEnabled: true,
-  delayEnabled: true,
+  reverbMix: 0,
+  noiseEnabled: false,
+  chorusEnabled: false,
+  delayEnabled: false,
   bitcrushEnabled: false,
   ringModEnabled: false,
-  reverbEnabled: true,
+  reverbEnabled: false,
   synthType: "lead",
   synthCharacter: "neutral",
   synthMotion: "subtle",
   synthSpace: "room",
-  patchName: "Synthpop Lead",
+  patchName: "Sine",
   modal: createDefaultModal(),
-  // A filter envelope, one LFO gently moving the filter, and velocity on volume.
-  modulation: {
-    modulators: [createLfo("lfo1", { rate: 0.85 }), createEnvelope("env1", { attack: 0.005, decay: 0.25, sustain: 0.4, release: 0.3 })],
-    routes: [{ source: "env1", target: "filterHz", amount: 2800 }, { source: "lfo1", target: "filterHz", amount: 350 }, ...createDefaultRoutes()],
-  },
+  // Only velocity on volume, so playing harder plays louder.
+  modulation: { modulators: [], routes: createDefaultRoutes() },
 };
 
 // Keys typed into these go to the field, not to note or undo shortcuts.
@@ -383,7 +374,7 @@ function sanitizeFileName(name) {
       .trim()
       .replace(/[^a-z0-9-_ ]/gi, "")
       .replace(/\s+/g, "_")
-      .slice(0, 48) || "Fourier_Foundry_Synth"
+      .slice(0, 48) || "Foliage_Synth"
   );
 }
 
@@ -431,6 +422,12 @@ function maxResonanceAt(cutoff) {
   return clamp(18 - (15 * Math.log2(Math.max(cutoff, 1) / 2500)) / Math.log2(9000 / 2500), 3, 18);
 }
 
+// Oscillators are numbered by their place in the list (1, 2, 3...), not by
+// their internal slot, so removing one renumbers the rest.
+function oscLabel(oscillators, osc) {
+  return `Osc ${oscillators.filter((item) => item.added).indexOf(osc) + 1}`;
+}
+
 function tableLabel(osc) {
   if (osc.table === "pair") return "morph pair";
   return (builtInTables.find((table) => table.id === osc.table) ?? builtInTables[0]).label;
@@ -449,10 +446,10 @@ function GroupLockButton({ locked, label, onToggle }) {
       type="button"
       className={`group-lock-button ${locked ? "is-locked" : ""}`}
       onClick={onToggle}
-      title={locked ? `Unfreeze ${label}` : `Freeze ${label}`}
+      title={locked ? `Unlock ${label} (Randomize and Chaos change it again)` : `Lock ${label} (Randomize and Chaos leave it alone)`}
     >
       {locked ? <Lock size={12} /> : <Unlock size={12} />}
-      {locked ? "Frozen" : "Freeze"}
+      {locked ? "Locked" : "Lock"}
     </button>
   );
 }
@@ -482,7 +479,8 @@ function App() {
     setSynthSpace, setPatchName, setModal, setModulation, setDelaySync, setDelayDivision, setChorusSync,
     setChorusDivision,
   } = setters;
-  const [openSections, setOpenSections] = useState(["oscillators", "wavetable", "object", "modulation", "effects"]);
+  // Every section starts collapsed.
+  const [openSections, setOpenSections] = useState([]);
   const modulationRef = useRef(modulation);
   const noteStartRef = useRef(0);
 
@@ -498,8 +496,8 @@ function App() {
   const [keyboardOctave, setKeyboardOctave] = useState(4);
   const [keyboardScale, setKeyboardScale] = useState("major");
   const [autoPlayMode, setAutoPlayMode] = useState(null);
-  const [autoTempo, setAutoTempo] = useState(112);
-  const [autoSwapBars, setAutoSwapBars] = useState(4);
+  const [autoTempo, setAutoTempo] = useState(120);
+  const [autoSwapBars, setAutoSwapBars] = useState(0);
   const [autoDensity, setAutoDensity] = useState("normal");
   const [autoNote, setAutoNote] = useState(null);
   const autoPlayRef = useRef({ running: false, bars: 0, timers: new Set(), voices: new Set() });
@@ -554,7 +552,7 @@ function App() {
   const activeVoicesRef = useRef([]);
   const keyboardVoicesRef = useRef({});
   const monoRef = useRef({ voice: null, held: [], lastFrequency: null, nextId: 0 });
-  const playheadTimingRef = useRef({ tempo: 112, epoch: 0 });
+  const playheadTimingRef = useRef({ tempo: 120, epoch: 0 });
   const keyboardHandlersRef = useRef({ keyDown: null, keyUp: null });
   const controllersRef = useRef(null);
   // Live MIDI: held notes by MIDI number, plus notes the sustain pedal is holding.
@@ -716,7 +714,7 @@ function App() {
   }
 
 
-  // Randomize skips values in frozen sections.
+  // Randomize skips values in locked sections.
   function setIfUnlocked(setter, value, groupKey) {
     if (!groupKey || !isLocked(groupKey)) setter(value);
   }
@@ -1190,7 +1188,7 @@ function App() {
       amount: randInt(...typeProfile.envelope),
     };
 
-    // Pre-filter drive lives in the Drive section, so only Drive's freeze holds it.
+    // Pre-filter drive lives in the Drive section, so only Drive's lock holds it.
     const filterDriveChance = ["gritty", "buzzy"].includes(character) || mode === "industrial" ? 0.5 : 0.15;
     setIfUnlocked(setFilterDrive, chance(filterDriveChance) ? rand(0.1, 0.4 + 0.3 * (wildness - 1), 2) : 0, "group-texture");
 
@@ -1326,7 +1324,7 @@ function App() {
     }
   }
 
-  // Chaos: every unfrozen setting rolled evenly across its whole range.
+  // Chaos: every unlocked setting rolled evenly across its whole range.
   // Switches are 50/50, choices equally likely, and frequencies, rates and
   // times spread on a log scale (so each octave or doubling is equally
   // likely, rather than mostly highs). Two guards stay on: at least one
@@ -1406,7 +1404,7 @@ function App() {
       setModal(nextModal);
     }
 
-    // At least one source: turn on an unfrozen oscillator if nothing sounds.
+    // At least one source: turn on an unlocked oscillator if nothing sounds.
     if (!nextOscillators.some((osc) => osc.enabled) && !nextNoise && !nextModal.enabled) {
       const free = nextOscillators.filter((osc) => oscillatorsFree && !isLocked(`osc-${osc.id}`));
       if (free.length) {
@@ -1910,7 +1908,7 @@ function App() {
   // Only the object sounds: oscillators and noise are left out of this hit,
   // while the filter, envelope and effects still apply.
   function strikeObject(strikeU, strikeV) {
-    // A frozen object still sounds when struck, but the patch doesn't change.
+    // A locked object still sounds when struck, but the patch doesn't change.
     // Otherwise only real changes are saved, so repeat strikes on the same
     // spot don't leave empty undo steps.
     const frozen = isLocked("group-object");
@@ -2218,7 +2216,7 @@ function App() {
         modulation: modulationEnabled,
         effects: effectsEnabled,
       },
-      createdWith: "Fourier Foundry",
+      createdWith: "Foliage",
       randomizer: { type: synthType, character: synthCharacter, motion: synthMotion, space: synthSpace },
       oscillators,
       envelope: { attack, decay, sustain, release },
@@ -2534,12 +2532,12 @@ function App() {
           "",
           "Included files:",
           `- ${safeName}_samples/: 88 WAV samples (one per key) with embedded root-key metadata`,
-          `- ${safeName}_patch.json: reloadable Fourier Foundry synth patch`,
+          `- ${safeName}_patch.json: reloadable Foliage synth patch`,
           `- ${safeName}.sfz: sampler mapping for SFZ-compatible tools (not Logic)`,
           `- ${safeName}_sample_map.csv: note/frequency/root-key map`,
           "",
-          "To edit this synth again, import the JSON patch back into Fourier Foundry.",
-          "This is a sampled version of your Fourier Foundry patch.",
+          "To edit this synth again, import the JSON patch back into Foliage.",
+          "This is a sampled version of your Foliage patch.",
         ].join("\n")
       );
 
@@ -2628,7 +2626,7 @@ function App() {
       info="tableKind"
       title="Wavetable"
       icon={<Layers size={15} />}
-      summary={`Osc ${shownTableOsc.id} · ${tableLabel(shownTableOsc)} · position ${Math.round((shownTableOsc.tablePosition ?? 0) * 100)}%`}
+      summary={`${oscLabel(oscillators, shownTableOsc)} · ${tableLabel(shownTableOsc)} · position ${Math.round((shownTableOsc.tablePosition ?? 0) * 100)}%`}
       open={isSectionOpen("wavetable")}
       onToggle={() => toggleSection("wavetable")}
       enabled={shownTableOsc.enabled}
@@ -2637,7 +2635,7 @@ function App() {
           on={shownTableOsc.enabled}
           onToggle={() => updateOscillator(shownTableOsc.id, "enabled", !shownTableOsc.enabled)}
           disabled={isLocked("group-oscillators") || isLocked(`osc-${shownTableOsc.id}`)}
-          label={`Osc ${shownTableOsc.id}`}
+          label={oscLabel(oscillators, shownTableOsc)}
         />
       }
     >
@@ -2645,7 +2643,7 @@ function App() {
         <div className="segmented">
           {tableOscillators.map((osc) => (
             <button key={osc.id} type="button" className={osc.id === shownTableOsc.id ? "active" : ""} onClick={() => setWavetableOscId(osc.id)}>
-              Osc {osc.id}
+              {oscLabel(oscillators, osc)}
             </button>
           ))}
         </div>
@@ -2691,7 +2689,7 @@ function App() {
             info="osc"
             key={osc.id}
             level={2}
-            title={`Osc ${osc.id}`}
+            title={oscLabel(oscillators, osc)}
             preview={<WavePreview values={oscillatorWaveSamples(osc)} />}
             summary={`${osc.type === "table" ? `table: ${tableLabel(osc)} @ ${Math.round((osc.tablePosition ?? 0) * 100)}%` : osc.type} · ${osc.octave > 0 ? "+" : ""}${osc.octave} oct · ${osc.detune > 0 ? "+" : ""}${osc.detune}¢ · ${osc.gain.toFixed(2)}${(osc.unison ?? 1) > 1 ? ` · ×${osc.unison}` : ""}${osc.mod === "fm" ? " · FM" : osc.mod === "sync" ? " · sync" : ""}`}
             open={isOpen}
@@ -2700,15 +2698,15 @@ function App() {
             className={isLocked(`osc-${osc.id}`) ? "frozen" : ""}
             actions={
               <>
-                <GroupLockButton locked={isLocked(`osc-${osc.id}`)} label={`Osc ${osc.id}`} onToggle={() => toggleLock(`osc-${osc.id}`)} />
-                <PowerToggle on={osc.enabled} onToggle={() => updateOscillator(osc.id, "enabled", !osc.enabled)} disabled={oscLocked} label={`Osc ${osc.id}`} />
+                <GroupLockButton locked={isLocked(`osc-${osc.id}`)} label={oscLabel(oscillators, osc)} onToggle={() => toggleLock(`osc-${osc.id}`)} />
+                <PowerToggle on={osc.enabled} onToggle={() => updateOscillator(osc.id, "enabled", !osc.enabled)} disabled={oscLocked} label={oscLabel(oscillators, osc)} />
                 <button
                   type="button"
                   className="mod-slot-remove"
                   onClick={() => removeOscillator(osc.id)}
                   disabled={oscLocked}
-                  title={`Remove Osc ${osc.id}`}
-                  aria-label={`Remove Osc ${osc.id}`}
+                  title={`Remove ${oscLabel(oscillators, osc)}`}
+                  aria-label={`Remove ${oscLabel(oscillators, osc)}`}
                 >
                   <X size={12} />
                 </button>
@@ -3376,7 +3374,7 @@ function App() {
           <div className="topbar-row">
             <div className="brand-inline">
               <Waves size={18} />
-              <h1>Fourier Foundry</h1>
+              <h1>Foliage</h1>
             </div>
 
             <button className="randomize-button" onClick={randomizeParameters}>
@@ -3388,7 +3386,7 @@ function App() {
               type="button"
               className="patch-button chaos-button topbar-secondary"
               onClick={chaosParameters}
-              title="Roll every unfrozen setting evenly across its whole range: switches 50/50, choices equally likely"
+              title="Roll every unlocked setting evenly across its whole range: switches 50/50, choices equally likely"
             >
               <Dices size={14} />
               Chaos

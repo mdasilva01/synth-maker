@@ -271,7 +271,7 @@ export default function ObjectViewer({ modal, getHit, onStrike, motion = 1 }) {
       renderer.domElement.classList.remove("is-aiming");
       callbacksRef.current.onStrike?.(aim[0], aim[1]);
       aim = null;
-      // Back in step with the patch (a frozen object keeps its strike point).
+      // Back in step with the patch (a locked object keeps its strike point).
       requestAnimationFrame(() => state.object && applyStrike(state, modalRef.current));
     }
     renderer.domElement.addEventListener("pointerdown", handlePointerDown);
