@@ -434,21 +434,12 @@ button {
   color: var(--accent);
 }
 
-.wave-preview .wave-line,
-.wave-preview .wave-echo {
+.wave-preview .wave-line {
   fill: none;
   stroke: var(--accent);
   stroke-width: 1.6;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
-}
-
-.wave-preview .wave-echo {
-  stroke-width: 1;
-}
-
-.wave-preview .wave-fill {
-  stroke: none;
 }
 
 .wave-preview.large {
@@ -2020,15 +2011,36 @@ and motion.
   box-shadow: 0 0 6px var(--pink);
 }
 
-/* Depth echoes behind the drawn shape and the scope trace. */
-.shape-echo {
+/* Ribbons: waves extruded back into the screen. Faces facing the light
+   (rising segments) are brighter than the ones in shadow. */
+.ribbon-back {
   fill: none;
   stroke: var(--accent);
-  stroke-width: 1.2;
+  stroke-opacity: 0.35;
+  stroke-width: 1;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
   pointer-events: none;
 }
 
-.trail-path {
-  stroke-width: 1.4;
-  filter: none;
+.ribbon-face {
+  fill: var(--accent);
+  stroke: none;
+  pointer-events: none;
+}
+
+.ribbon-face.shade-0 {
+  fill-opacity: 0.06;
+}
+
+.ribbon-face.shade-1 {
+  fill-opacity: 0.13;
+}
+
+.ribbon-face.shade-2 {
+  fill-opacity: 0.22;
+}
+
+.ribbon-face.shade-3 {
+  fill-opacity: 0.34;
 }

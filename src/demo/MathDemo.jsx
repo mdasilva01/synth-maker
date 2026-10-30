@@ -88,6 +88,44 @@ function drawGrid(ctx, width, height) {
   }
 }
 
+function tracePoints(values, width, height, scale, upTo = 1) {
+  const count = Math.max(2, Math.floor(values.length * upTo));
+  return Array.from({ length: count }, (_, i) => ({ x: (i / (values.length - 1)) * width, y: height / 2 - (values[i] / scale) * (height / 2 - 6) }));
+}
+
+function spectrumPoints(values, width, toY, upTo = 1) {
+  const binHz = sampleRate / windowSize;
+  const points = [];
+  for (let k = 1; k < values.length; k++) {
+    const hz = k * binHz;
+    if (hz >= minHz && hz <= maxHz) points.push({ x: hzToX(hz, width), y: toY(values[k]) });
+  }
+  return points.slice(0, Math.max(2, Math.floor(points.length * upTo)));
+}
+
+// The curve extruded back into the screen: one quad per segment, brighter
+// where the segment rises (facing the light).
+function drawRibbon(ctx, points, rgb, dx = 12, dy = -9) {
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const lit = (1 - (b.y - a.y) / length) / 2;
+    ctx.fillStyle = `rgba(${rgb},${0.05 + lit * 0.3})`;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.lineTo(b.x + dx, b.y + dy);
+    ctx.lineTo(a.x + dx, a.y + dy);
+    ctx.fill();
+  }
+  ctx.strokeStyle = `rgba(${rgb},0.35)`;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x + dx, p.y + dy) : ctx.lineTo(p.x + dx, p.y + dy)));
+  ctx.stroke();
+}
+
 function tracePath(ctx, values, width, height, scale, upTo = 1) {
   const count = Math.max(2, Math.floor(values.length * upTo));
   ctx.beginPath();
@@ -219,15 +257,7 @@ export default function MathDemo() {
         ctx.lineWidth = 1.5;
         tracePath(ctx, previous, width, height, scale);
       }
-      // Depth echoes: the same trace stepped back into the screen.
-      [3, 2, 1].forEach((step) => {
-        ctx.save();
-        ctx.translate(step * 7, -step * 5);
-        ctx.strokeStyle = `rgba(105,230,255,${0.3 - step * 0.08})`;
-        ctx.lineWidth = 1;
-        tracePath(ctx, view, width, height, scale, build ? build.progress : 1);
-        ctx.restore();
-      });
+      drawRibbon(ctx, tracePoints(view, width, height, scale, build ? build.progress : 1), "105,230,255");
       ctx.strokeStyle = "#69e6ff";
       ctx.lineWidth = 2;
       ctx.shadowColor = "rgba(105,230,255,0.6)";
@@ -276,13 +306,7 @@ export default function MathDemo() {
         ctx.lineWidth = 1;
         plot(previousSpectrum, "rgba(255,255,255,0.18)");
       }
-      [2, 1].forEach((step) => {
-        ctx.save();
-        ctx.translate(step * 7, -step * 5);
-        ctx.lineWidth = 1;
-        plot(spectrum, `rgba(255,95,210,${0.28 - step * 0.09})`, build ? build.progress : 1);
-        ctx.restore();
-      });
+      drawRibbon(ctx, spectrumPoints(spectrum, width, toY, build ? build.progress : 1), "255,95,210");
       ctx.lineWidth = 1.6;
       plot(spectrum, "#ff5fd2", build ? build.progress : 1);
       // Filter response overlay on the filter and tone stages.

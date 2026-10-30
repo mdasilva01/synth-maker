@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { MAX_SHAPE_POINTS, buildPreset, evaluateShape, samplesToPath, shapePresets } from "../lib/shapes.js";
+import { useEffect, useRef, useState } from "react";
+import { MAX_SHAPE_POINTS, buildPreset, evaluateShape, pointsToPath, ribbonFaces, samplesToPoints, shapePresets } from "../lib/shapes.js";
 
 const WIDTH = 320;
 const HEIGHT = 128;
@@ -13,6 +13,16 @@ function toPx(point) {
   return { px: point.x * WIDTH, py: PAD + (1 - point.y) * (HEIGHT - PAD * 2) };
 }
 
+// The drawn curve as points, with steps expanded into corners.
+function curvePoints(shape) {
+  const points = [];
+  shape.points.map(toPx).forEach((point, i) => {
+    if (i > 0 && shape.curve === "step") points.push({ x: point.px, y: points[points.length - 1].y });
+    points.push({ x: point.px, y: point.py });
+  });
+  return points;
+}
+
 function curvePath(shape) {
   const [first, ...rest] = shape.points.map(toPx);
   let path = `M${first.px} ${first.py}`;
@@ -24,27 +34,24 @@ function curvePath(shape) {
   return path;
 }
 
-// Depth echoes: faint copies of a curve stepped up and to the right, so a
-// flat line reads as a ribbon receding into the screen. Cheap: just paths.
-const echoSteps = [3, 2, 1];
+// A wave drawn as a ribbon with depth: the bright front edge, a dim back
+// edge, and shaded faces between them (see ribbonFaces).
+export function Ribbon({ points, dx, dy }) {
+  return (
+    <g className="ribbon">
+      <path className="ribbon-back" d={pointsToPath(points, dx, dy)} />
+      {ribbonFaces(points, dx, dy).map((d, shade) => d && <path key={shade} className={`ribbon-face shade-${shade}`} d={d} />)}
+    </g>
+  );
+}
 
 export function WavePreview({ values, className = "wave-preview", width = 48, height = 18 }) {
-  const gradientId = useId();
-  const path = samplesToPath(values, width, height, 2);
-  const depth = Math.max(0.9, height * 0.045);
+  const points = samplesToPoints(values, width, height, 2);
+  const depth = height * 0.1;
   return (
     <svg className={className} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
-      <defs>
-        <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0%" stopColor="currentColor" stopOpacity="0.28" />
-          <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path className="wave-fill" d={`${path} L${width - 2} ${height} L2 ${height} Z`} fill={`url(#${CSS.escape(gradientId)})`} />
-      {echoSteps.map((step) => (
-        <path key={step} className="wave-echo" d={path} transform={`translate(${step * depth * 0.9} ${-step * depth})`} style={{ opacity: 0.34 - step * 0.09 }} />
-      ))}
-      <path className="wave-line" d={path} />
+      <Ribbon points={points} dx={depth * 1.3} dy={-depth} />
+      <path className="wave-line" d={pointsToPath(points)} />
     </svg>
   );
 }
@@ -173,9 +180,7 @@ export function ShapeEditor({ shape, onChange, bipolar = false, disabled = false
         ))}
         <line className="shape-baseline" x1={0} x2={WIDTH} y1={baselineY} y2={baselineY} />
         <path className="shape-fill" d={`${path} L${WIDTH} ${baselineY} L0 ${baselineY} Z`} />
-        {echoSteps.map((step) => (
-          <path key={step} className="shape-echo" d={path} transform={`translate(${step * 4} ${-step * 3})`} style={{ opacity: 0.3 - step * 0.08 }} />
-        ))}
+        <Ribbon points={curvePoints(shape)} dx={9} dy={-7} />
         <path className="shape-line" d={path} />
         <line ref={playheadLineRef} className="shape-playhead" y1={0} y2={HEIGHT} style={{ opacity: 0 }} />
         <circle ref={playheadDotRef} className="shape-playhead-dot" r={4} style={{ opacity: 0 }} />

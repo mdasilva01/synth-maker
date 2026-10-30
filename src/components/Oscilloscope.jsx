@@ -1,17 +1,22 @@
 import { useEffect, useRef } from "react";
 import { detectPeriod } from "../lib/dsp.js";
+import { pointsToPath, ribbonFaces } from "../lib/shapes.js";
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
 const flatScopePath = "M 0,110 L 720,110";
+const flatScopePoints = [
+  { x: 0, y: 110 },
+  { x: 720, y: 110 },
+];
 const scopePoints = 280;
 const scopeCycles = 1;
 const scopeFreeRunSamples = 2048;
-// Older traces drawn behind the live one, stepped back into the screen.
-const trailCount = 4;
-const trailEvery = 4; // frames between trail snapshots
+// The trace is drawn as a ribbon pushed back by this much (see ribbonFaces).
+const depthX = 12;
+const depthY = -9;
 
 // Draws the output waveform and publishes a smoothed output level as the
 // --level CSS variable (0..1) so the rest of the page can react to sound.
@@ -20,7 +25,8 @@ const trailEvery = 4; // frames between trail snapshots
 export function Oscilloscope({ analyserRef }) {
   const glowPathRef = useRef(null);
   const tracePathRef = useRef(null);
-  const trailRefs = useRef([]);
+  const backPathRef = useRef(null);
+  const faceRefs = useRef([]);
   const readoutRef = useRef(null);
 
   useEffect(() => {
@@ -28,13 +34,12 @@ export function Oscilloscope({ analyserRef }) {
     let data;
     let level = 0;
     let lockedPeriod = 0;
-    let frameCount = 0;
-    const trail = [];
     const root = document.documentElement;
 
     function draw() {
       const analyser = analyserRef.current;
       let path = flatScopePath;
+      let tracePoints = flatScopePoints;
       let rms = 0;
       let readout = "";
 
@@ -71,16 +76,16 @@ export function Oscilloscope({ analyserRef }) {
           readout = `${Math.round(sampleRate / lockedPeriod)} Hz · 1 cycle`;
         }
 
-        const points = [];
+        tracePoints = [];
         for (let i = 0; i <= scopePoints; i++) {
           const position = start + (i / scopePoints) * span;
           const index = Math.floor(position);
           const fraction = position - index;
           const sample = data[index] + ((data[Math.min(index + 1, data.length - 1)] ?? 0) - data[index]) * fraction;
-          points.push(`${((i / scopePoints) * 720).toFixed(1)},${clamp(110 - sample * 86, 4, 216).toFixed(1)}`);
+          tracePoints.push({ x: (i / scopePoints) * 720, y: clamp(110 - sample * 86, 4, 216) });
         }
 
-        path = `M ${points.join(" L ")}`;
+        path = pointsToPath(tracePoints);
       }
 
       // Fast attack, slower release so the glow breathes rather than flickers.
@@ -90,12 +95,8 @@ export function Oscilloscope({ analyserRef }) {
 
       glowPathRef.current?.setAttribute("d", path);
       tracePathRef.current?.setAttribute("d", path);
-      frameCount++;
-      if (frameCount % trailEvery === 0) {
-        trail.unshift(path);
-        trail.length = Math.min(trail.length, trailCount);
-        trail.forEach((d, i) => trailRefs.current[i]?.setAttribute("d", d));
-      }
+      backPathRef.current?.setAttribute("d", pointsToPath(tracePoints, depthX, depthY));
+      ribbonFaces(tracePoints, depthX, depthY).forEach((d, i) => faceRefs.current[i]?.setAttribute("d", d));
       if (readoutRef.current && readoutRef.current.textContent !== readout) readoutRef.current.textContent = readout;
       frameId = requestAnimationFrame(draw);
     }
@@ -137,16 +138,12 @@ export function Oscilloscope({ analyserRef }) {
           ))}
 
           <line x1="0" x2="720" y1="110" y2="110" className="axis" />
-          {Array.from({ length: trailCount }, (_, i) => (
-            <path
-              key={i}
-              ref={(node) => (trailRefs.current[i] = node)}
-              d={flatScopePath}
-              className="wave-path trail-path"
-              transform={`translate(${(i + 1) * 9} ${-(i + 1) * 7})`}
-              style={{ opacity: 0.32 - i * 0.07 }}
-            />
-          ))}
+          <g className="ribbon">
+            <path ref={backPathRef} className="ribbon-back" d="" />
+            {[0, 1, 2, 3].map((shade) => (
+              <path key={shade} ref={(node) => (faceRefs.current[shade] = node)} className={`ribbon-face shade-${shade}`} d="" />
+            ))}
+          </g>
           <path ref={glowPathRef} d={flatScopePath} className="wave-path glow-path" />
           <path ref={tracePathRef} d={flatScopePath} className="wave-path" />
         </svg>
