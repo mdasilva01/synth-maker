@@ -1121,6 +1121,10 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
 
   const ampGain = audioContext.createGain();
   const patchGain = audioContext.createGain();
+  // Every sound source (oscillators, object, noise) meets here before the
+  // envelope; a unity gain, so the math panel can listen to the raw mix.
+  const sourceBus = audioContext.createGain();
+  sourceBus.connect(ampGain);
   const filterStage1 = filterOn ? createFilterStage(audioContext, { ...stage1Settings, keytrackCents, now }) : createBypassStage(audioContext);
   const filterStage2 = filter2Enabled ? createFilterStage(audioContext, { ...stage2Settings, keytrackCents, now }) : null;
   const filterOut = audioContext.createGain();
@@ -1194,7 +1198,7 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
     const useMorph = (oscSpec.morph || 0) > 0.001 || morphShaperActive;
     const oscGain = audioContext.createGain();
     oscGain.gain.setValueAtTime(oscSpec.gain / Math.sqrt(copies), now);
-    oscGain.connect(ampGain);
+    oscGain.connect(sourceBus);
     nodes.push(oscGain);
 
     // Morph crossfade: A gets (1 - m), B gets m, where m = base morph plus any morph shaper.
@@ -1296,7 +1300,7 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
     const modalGain = audioContext.createGain();
     modalGain.gain.setValueAtTime(modal.level, now);
     node.connect(modalGain);
-    modalGain.connect(ampGain);
+    modalGain.connect(sourceBus);
     sources.push(node);
     nodes.push(modalGain);
     pitchTargets.push({ param: frequency, ratio: 1 });
@@ -1315,7 +1319,7 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
 
     noiseSource.connect(noiseGain);
     noiseGain.connect(noiseTone);
-    noiseTone.connect(ampGain);
+    noiseTone.connect(sourceBus);
     noiseSource.start(now, Math.random() * 2.2);
 
     sources.push(noiseSource);
@@ -1452,6 +1456,7 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
   };
 
   signal = addDrive(filterOut);
+  const driveOut = signal;
 
   if (effectiveBitcrushAmount > 0.001) stage(createBitcrusher(audioContext, bitcrushBits, effectiveBitcrushAmount, keytrackHz));
 
@@ -1530,6 +1535,9 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
     }
   }
 
+  // The signal after drive, crush, ring and tone: the end of the note's own
+  // processing, before the shared effects.
+  const toneOut = signal;
   stage(voicePanner);
   voicePanner.connect(outputLeveler.input);
 
@@ -1558,7 +1566,9 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
     modulationNodes.release(time);
   }
 
-  return { sources, lfos, lfoGains, nodes, controllerLinks, ampGain, outputNode: outputLeveler.output, setPitch, releaseFilter };
+  // Points along the chain the math panel listens to.
+  const taps = { source: sourceBus, envelope: patchGain, filter: filterOut, drive: driveOut, tone: toneOut };
+  return { sources, lfos, lfoGains, nodes: [...nodes, sourceBus], controllerLinks, ampGain, outputNode: outputLeveler.output, setPitch, releaseFilter, taps };
 }
 
 // Starts a voice's release at `time` (amp + filter envelopes) and stops its

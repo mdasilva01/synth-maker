@@ -252,3 +252,40 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Formulas typeset with KaTeX; long ones scroll inside their row. */
+.fx-main {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.fx-main .fx-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fx-tex {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 2px 0;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+
+.fx-top .tex {
+  display: block;
+  overflow-x: auto;
+  font-size: 1rem;
+}
+
+.fx-note {
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+.fx-value {
+  align-self: flex-start;
+  margin-left: 0;
+}

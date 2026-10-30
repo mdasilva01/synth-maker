@@ -78,3 +78,34 @@ export async function measureSoundCalibration(sound, { perVoiceCompressor = true
 
   return calibration;
 }
+
+// One note through the real engine with every stage recorded: one channel per
+// tap (source mix, envelope, filter, drive, tone; see buildVoice's `taps`),
+// each mixed to mono. For the math panel. The note is held until `noteOff`.
+export const stageTapIds = ["source", "envelope", "filter", "drive", "tone"];
+
+export async function renderStageTaps(sound, { baseFrequency, durationSeconds = 1.8, noteOff = 0.8, velocity = 1 }) {
+  const sampleRate = 44100;
+  const audioContext = new OfflineAudioContext(stageTapIds.length, Math.ceil(sampleRate * durationSeconds), sampleRate);
+  await loadBitcrusherModule(audioContext).catch(() => {});
+
+  // The voice's own output goes nowhere; only the taps are recorded.
+  const sink = audioContext.createGain();
+  const voice = buildVoice(audioContext, sound, { baseFrequency, now: 0, destination: sink, outputGain: 1, velocity, sharedEffects: true, perVoiceCompressor: false });
+  const merger = audioContext.createChannelMerger(stageTapIds.length);
+  stageTapIds.forEach((id, index) => {
+    const mono = audioContext.createGain();
+    mono.channelCount = 1;
+    mono.channelCountMode = "explicit";
+    mono.channelInterpretation = "speakers";
+    voice.taps[id].connect(mono);
+    mono.connect(merger, 0, index);
+  });
+  // One stage per channel, kept apart (no speaker up/down-mixing).
+  audioContext.destination.channelInterpretation = "discrete";
+  merger.connect(audioContext.destination);
+  releaseVoiceAt(voice, noteOff, clamp(sound.release, 0.045, 2.5));
+
+  const rendered = await audioContext.startRendering();
+  return Object.fromEntries(stageTapIds.map((id, index) => [id, rendered.getChannelData(index)]));
+}

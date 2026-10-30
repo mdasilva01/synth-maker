@@ -1,26 +1,90 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import katex from "katex";
+import "katex/dist/katex.min.css";
 import { ArrowLeft, ChevronRight, Hammer, Play, Square, Volume2 } from "lucide-react";
-import {
-  ampEnvelope,
-  biquadMagnitude,
-  cutoffAt,
-  demoPatch,
-  driveAmountFactor,
-  filterEnvelope,
-  getWave,
-  inputGain,
-  keytrackCents,
-  lfoValue,
-  oscillatorFrequency,
-  periodStart,
-  renderStages,
-  sampleRate,
-  spectrumDb,
-  stageIds,
-  timelineEnd,
-  velocityGain,
-  windowSize,
-} from "./signal.js";
+import { renderStageTaps, stageTapIds } from "../audio/render.js";
+import { createEnvelope, createLfo } from "../lib/modulation.js";
+import { createDefaultModal } from "../lib/modal.js";
+import { ampAt, buildFormulaTree, cutoffAt, lowestPeriod, noteOffTime, timelineEnd } from "./patchMath.js";
+import { biquadMagnitude, sampleRate, spectrumDb, windowSize } from "./signal.js";
+
+// Explains the sound currently open in the synth (shared through
+// localStorage by App.jsx), or the default patch when there is none.
+const storageKey = "ff-current-sound";
+
+const oscillatorDefaults = { added: true, pan: 0, unison: 1, unisonSpread: 20, mod: "none", modAmount: 2, modRatio: 1, morph: 0, morphType: "square", phase: 0 };
+const defaultSound = {
+  version: 3,
+  oscillators: [
+    { id: 1, enabled: true, type: "saw", octave: 0, detune: -8, gain: 0.26, ...oscillatorDefaults },
+    { id: 2, enabled: true, type: "saw", octave: 0, detune: 8, gain: 0.26, ...oscillatorDefaults },
+    { id: 3, enabled: true, type: "square", octave: -1, detune: 0, gain: 0.14, ...oscillatorDefaults },
+  ],
+  attack: 0.015,
+  decay: 0.16,
+  sustain: 0.62,
+  release: 0.42,
+  filterEnabled: true,
+  filterType: "lowpass",
+  filterCutoff: 3400,
+  filterResonance: 2.2,
+  filterDrive: 0,
+  filterVowel: 0,
+  filter2Enabled: false,
+  filter2Type: "highpass",
+  filter2Cutoff: 180,
+  filter2Resonance: 0.7,
+  filter2Routing: "serial",
+  modal: createDefaultModal(),
+  modulation: {
+    modulators: [createLfo("lfo1", { rate: 0.85 }), createEnvelope("env1", { attack: 0.005, decay: 0.25, sustain: 0.4, release: 0.3 })],
+    routes: [
+      { source: "env1", target: "filterHz", amount: 2800 },
+      { source: "lfo1", target: "filterHz", amount: 350 },
+      { source: "velocity", target: "amp", amount: 60 },
+    ],
+  },
+  noiseEnabled: true,
+  noiseLevel: 0.025,
+  noiseFilterType: "bandpass",
+  noiseColor: 2550,
+  noiseResonance: 0.8,
+  noiseSnap: "off",
+  driveEnabled: true,
+  drive: 0.08,
+  distortionType: "softClip",
+  toneCutoff: 7200,
+  toneResonance: 0.8,
+  bitcrushEnabled: false,
+  bitcrushBits: 12,
+  bitcrushAmount: 0,
+  ringModEnabled: false,
+  ringModRatio: 1,
+  ringModMix: 0,
+  chorusEnabled: true,
+  chorusMix: 0.18,
+  chorusRate: 0.65,
+  chorusDepthMs: 4,
+  delayEnabled: true,
+  delayMix: 0.14,
+  delayTime: 0.22,
+  delayFeedback: 0.18,
+  reverbEnabled: true,
+  reverbMix: 0.08,
+  reverbDecay: 1.6,
+  tempo: 112,
+  tempoEpoch: 0,
+};
+
+function readShared() {
+  try {
+    const shared = JSON.parse(localStorage.getItem(storageKey) || "null");
+    if (shared?.sound?.oscillators) return { name: shared.name || "Current sound", sound: shared.sound, live: true };
+  } catch {
+    // Unreadable or blocked storage: fall back to the default patch.
+  }
+  return { name: "Synthpop Lead (default)", sound: defaultSound, live: false };
+}
 
 const notes = [
   ["C2", 65.41],
@@ -31,31 +95,43 @@ const notes = [
 ];
 
 const stageInfo = {
-  osc: { label: "1 · Oscillators", note: "Three waves added together. The two saws are 16 cents apart, so they drift in and out of phase: that slow beating is what makes the sound wide." },
-  env: { label: "2 · Envelope", note: "The whole mix is scaled by the amp envelope, the velocity route and the input gain. Same shape, different size." },
-  filter: { label: "3 · Filter", note: "A resonant lowpass. Harmonics above the cutoff are cut by 12 dB per octave, and the ones near it are boosted by the resonance." },
-  drive: { label: "4 · Drive", note: "Each sample goes through tanh: small values pass almost unchanged, large ones are rounded off. That rounding adds new odd harmonics." },
-  tone: { label: "5 · Tone", note: "A gentle lowpass after the drive that softens the fizz the drive added." },
+  source: { label: "1 · Sources", note: "Every oscillator, the noise and the object added together, before anything shapes them." },
+  envelope: { label: "2 · Envelope", note: "The mix scaled by the amp envelope, any routes to Volume, and the input gain that sets the level the drive sees." },
+  filter: { label: "3 · Filter", note: "Filter 1 (and Filter 2 if on). Harmonics are cut or boosted by the filter's response at each frequency." },
+  drive: { label: "4 · Drive", note: "Each sample goes through the drive curve: small values pass, big ones are bent, which adds new harmonics." },
+  tone: { label: "5 · Crush · ring · tone", note: "The rest of the note's own chain: bitcrush, ring mod and the tone lowpass, if they're on." },
 };
 
 const fmt = (value, digits = 2) => Number(value).toFixed(digits);
 
-function Formula({ id, stage, title, expr, value, children, selected, onSelect, defaultOpen = false }) {
-  const [open, setOpen] = useState(defaultOpen);
-  const hasChildren = Boolean(children);
+function TeX({ tex, className = "" }) {
+  const html = useMemo(() => katex.renderToString(tex, { throwOnError: false, output: "html" }), [tex]);
+  return <span className={`tex ${className}`} dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+function Formula({ node, selected, onSelect, depth = 0 }) {
+  const [open, setOpen] = useState(depth === 0 && (node.stage === "source" || node.stage === "filter"));
+  const hasChildren = Boolean(node.children?.length);
   return (
-    <div className={`fx-node ${stage && selected === stage ? "is-selected" : ""}`} data-id={id}>
+    <div className={`fx-node ${node.stage && selected === node.stage ? "is-selected" : ""}`}>
       <div className="fx-row">
         <button type="button" className={`fx-toggle ${open ? "open" : ""}`} onClick={() => setOpen((v) => !v)} disabled={!hasChildren} aria-label={open ? "Collapse" : "Expand"}>
           {hasChildren && <ChevronRight size={13} />}
         </button>
-        <button type="button" className="fx-main" onClick={() => stage && onSelect(stage)}>
-          <span className="fx-title">{title}</span>
-          <span className="fx-expr">{expr}</span>
-          {value !== undefined && <span className="fx-value">{value}</span>}
+        <button type="button" className="fx-main" onClick={() => node.stage && onSelect(node.stage)}>
+          <span className="fx-title">{node.title}</span>
+          {node.note && <span className="fx-note">{node.note}</span>}
+          {node.value !== undefined && <span className="fx-value">{node.value}</span>}
+          <TeX tex={node.tex} className="fx-tex" />
         </button>
       </div>
-      {open && hasChildren && <div className="fx-children">{children}</div>}
+      {open && hasChildren && (
+        <div className="fx-children">
+          {node.children.map((child) => (
+            <Formula key={child.id} node={child} selected={selected} onSelect={onSelect} depth={depth + 1} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -106,34 +182,53 @@ const maxHz = 16000;
 const hzToX = (hz, width) => (Math.log(hz / minHz) / Math.log(maxHz / minHz)) * width;
 
 export default function MathDemo() {
+  const [shared, setShared] = useState(readShared);
   const [noteIndex, setNoteIndex] = useState(2);
   const [velocity, setVelocity] = useState(1);
   const [time, setTime] = useState(0.35);
-  const [cutoff, setCutoff] = useState(demoPatch.filter.cutoff);
-  const [drive, setDrive] = useState(demoPatch.drive);
   const [stage, setStage] = useState("filter");
   const [build, setBuild] = useState(null); // { index, progress } while the build animation runs
   const [timelapse, setTimelapse] = useState(false);
+  const [taps, setTaps] = useState(null);
   const audioRef = useRef(null);
 
-  const patch = useMemo(() => ({ ...demoPatch, filter: { ...demoPatch.filter, cutoff }, drive }), [cutoff, drive]);
+  const { sound, name, live } = shared;
   const [noteName, f0] = notes[noteIndex];
-  const render = useMemo(() => renderStages(patch, { f0, t: time, velocity, phaseTime: periodStart(time, patch, f0) }), [patch, f0, time, velocity]);
+  const context = useMemo(() => ({ baseFrequency: f0, velocity }), [f0, velocity]);
 
-  const shownStage = build ? stageIds[build.index] : stage;
-  const previousStage = build && build.index > 0 ? stageIds[build.index - 1] : null;
-  const signal = render.stages[shownStage];
+  // Follow edits made in the synth's tab.
+  useEffect(() => {
+    const onStorage = (event) => {
+      if (event.key === storageKey) setShared(readShared());
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  // Record the whole note once, every stage at a time, through the engine.
+  useEffect(() => {
+    let cancelled = false;
+    renderStageTaps(sound, { baseFrequency: f0, durationSeconds: timelineEnd + 0.1, noteOff: noteOffTime, velocity }).then((result) => {
+      if (!cancelled) setTaps(result);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [sound, f0, velocity]);
+
+  // The window shown at `time`, starting on a whole period of the lowest
+  // oscillator so the wave holds still from frame to frame.
+  const period = lowestPeriod(sound, f0);
+  const windowStart = Math.round((Math.floor(time / period) * period) * sampleRate);
+  const shownStage = build ? stageTapIds[build.index] : stage;
+  const previousStage = build && build.index > 0 ? stageTapIds[build.index - 1] : null;
+  const slice = (id) => (taps ? taps[id].subarray(windowStart, windowStart + windowSize) : new Float32Array(windowSize));
+  const signal = slice(shownStage);
+  const previousSignal = previousStage ? slice(previousStage) : null;
   const spectrum = useMemo(() => spectrumDb(signal), [signal]);
-  const previousSpectrum = useMemo(() => (previousStage ? spectrumDb(render.stages[previousStage]) : null), [render, previousStage]);
-
-  const a = ampEnvelope(time, patch);
-  const e1 = filterEnvelope(time, patch);
-  const lfo = lfoValue(time, patch);
-  const kc = keytrackCents(f0);
-  const c = cutoffAt(time, patch, f0);
-  const gain = inputGain(patch, f0);
-  const vel = velocityGain(velocity, patch);
-  const amount = driveAmountFactor(drive);
+  const previousSpectrum = useMemo(() => (previousSignal ? spectrumDb(previousSignal) : null), [previousSignal]);
+  const tree = useMemo(() => buildFormulaTree(sound, context, time), [sound, context, time]);
+  const c = cutoffAt(time, sound, context);
 
   // --- Animations ------------------------------------------------------------
   useEffect(() => {
@@ -141,7 +236,7 @@ export default function MathDemo() {
     const frame = requestAnimationFrame(() => {
       const progress = build.progress + 0.012;
       if (progress < 1) setBuild({ ...build, progress });
-      else if (build.index < stageIds.length - 1) setBuild({ index: build.index + 1, progress: 0 });
+      else if (build.index < stageTapIds.length - 1) setBuild({ index: build.index + 1, progress: 0 });
       else {
         setBuild(null);
         setStage("tone");
@@ -155,7 +250,7 @@ export default function MathDemo() {
     let last = performance.now();
     let frame;
     const tick = (now) => {
-      // Half speed, so the envelope and filter sweep are easy to follow.
+      // Half speed, so the envelope and filter sweeps are easy to follow.
       const dt = ((now - last) / 1000) * 0.5;
       last = now;
       let stopped = false;
@@ -183,24 +278,20 @@ export default function MathDemo() {
     setTimelapse(true);
   }
 
-  // Plays the selected stage as a held tone frozen at the current time.
+  // Plays the selected stage: the whole recorded note at that point in the chain.
   function hearStage() {
-    const context = audioRef.current || new AudioContext();
-    audioRef.current = context;
-    const long = renderStages(patch, { f0, t: time, velocity, length: 4096 + sampleRate });
-    const data = long.stages[stage];
+    if (!taps) return;
+    const audioContext = audioRef.current || new AudioContext();
+    audioRef.current = audioContext;
+    const data = taps[stage];
     let peak = 0;
     data.forEach((value) => (peak = Math.max(peak, Math.abs(value))));
-    const buffer = context.createBuffer(1, data.length, sampleRate);
+    const buffer = audioContext.createBuffer(1, data.length, sampleRate);
     const channel = buffer.getChannelData(0);
-    const fade = 2000;
-    for (let i = 0; i < data.length; i++) {
-      const edge = Math.min(1, i / fade, (data.length - 1 - i) / fade);
-      channel[i] = (data[i] / Math.max(peak, 1e-6)) * 0.3 * edge;
-    }
-    const source = context.createBufferSource();
+    for (let i = 0; i < data.length; i++) channel[i] = (data[i] / Math.max(peak, 1e-6)) * 0.35;
+    const source = audioContext.createBufferSource();
     source.buffer = buffer;
-    source.connect(context.destination);
+    source.connect(audioContext.destination);
     source.start();
   }
 
@@ -211,7 +302,7 @@ export default function MathDemo() {
     (ctx, width, height) => {
       drawGrid(ctx, width, height);
       const view = signal.subarray(0, Math.min(windowSize, periodSamples));
-      const previous = previousStage ? render.stages[previousStage].subarray(0, view.length) : null;
+      const previous = previousSignal ? previousSignal.subarray(0, view.length) : null;
       let scale = 0;
       [view, previous].forEach((values) => values?.forEach((value) => (scale = Math.max(scale, Math.abs(value)))));
       scale = Math.max(scale, 1e-4);
@@ -222,15 +313,15 @@ export default function MathDemo() {
       }
       ctx.strokeStyle = "#8fdc8a";
       ctx.lineWidth = 2;
-      ctx.shadowColor = "rgba(143, 220, 138,0.6)";
+      ctx.shadowColor = "rgba(143,220,138,0.6)";
       ctx.shadowBlur = 8;
       tracePath(ctx, view, width, height, scale, build ? build.progress : 1);
       ctx.shadowBlur = 0;
       ctx.fillStyle = "rgba(255,255,255,0.45)";
       ctx.font = "11px Inter, sans-serif";
-      ctx.fillText(`peak ${fmt(scale, 3)}`, 8, 14);
+      ctx.fillText(taps ? `peak ${fmt(scale, 3)}` : "rendering…", 8, 14);
     },
-    [signal, previousStage, build, periodSamples]
+    [signal, previousSignal, build, periodSamples, taps]
   );
 
   const spectrumRef = useCanvas(
@@ -239,10 +330,9 @@ export default function MathDemo() {
       const binHz = sampleRate / windowSize;
       const floor = -90;
       const toY = (db) => height - ((Math.max(floor, db) - floor) / -floor) * (height - 4);
-      // Harmonic positions of the played note.
       ctx.strokeStyle = "rgba(255,255,255,0.05)";
-      for (let n = 1; n * f0 < maxHz; n++) {
-        const x = hzToX(n * f0, width);
+      for (let k = 1; k * f0 < maxHz; k++) {
+        const x = hzToX(k * f0, width);
         ctx.beginPath();
         ctx.moveTo(x, 0);
         ctx.lineTo(x, height);
@@ -270,16 +360,20 @@ export default function MathDemo() {
       }
       ctx.lineWidth = 1.6;
       plot(spectrum, "#f0b65a", build ? build.progress : 1);
-      // Filter response overlay on the filter and tone stages.
-      if (shownStage === "filter" || shownStage === "tone") {
-        const fc = shownStage === "filter" ? c : patch.tone.cutoff;
-        const q = shownStage === "filter" ? patch.filter.resonance : patch.tone.resonance;
-        ctx.strokeStyle = "rgba(207, 232, 111,0.8)";
+      // The filter's response, where it has a simple cutoff.
+      const curve =
+        shownStage === "filter" && sound.filterEnabled !== false && ["lowpass", "highpass", "bandpass"].includes(sound.filterType)
+          ? [sound.filterType, c, sound.filterResonance]
+          : shownStage === "tone" && sound.driveEnabled !== false && sound.toneCutoff < 15500
+            ? ["lowpass", sound.toneCutoff, sound.toneResonance]
+            : null;
+      if (curve) {
+        ctx.strokeStyle = "rgba(207,232,111,0.8)";
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
         for (let x = 0; x <= width; x += 2) {
           const hz = minHz * (maxHz / minHz) ** (x / width);
-          const db = 20 * Math.log10(biquadMagnitude("lowpass", fc, q, hz));
+          const db = 20 * Math.log10(Math.max(1e-6, biquadMagnitude(curve[0], curve[1], curve[2], hz)));
           const y = height * 0.25 - (db / 60) * height;
           if (x === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
@@ -291,7 +385,7 @@ export default function MathDemo() {
       ctx.font = "11px Inter, sans-serif";
       [100, 1000, 10000].forEach((hz) => ctx.fillText(hz >= 1000 ? `${hz / 1000}k` : `${hz}`, hzToX(hz, width) + 3, height - 4));
     },
-    [spectrum, previousSpectrum, build, shownStage, c, f0]
+    [spectrum, previousSpectrum, build, shownStage, c, f0, sound]
   );
 
   const timelineRef = useCanvas(
@@ -300,14 +394,13 @@ export default function MathDemo() {
       ctx.strokeStyle = "rgba(255,255,255,0.12)";
       ctx.setLineDash([3, 4]);
       ctx.beginPath();
-      ctx.moveTo(xOf(patch.noteOff), 0);
-      ctx.lineTo(xOf(patch.noteOff), height);
+      ctx.moveTo(xOf(noteOffTime), 0);
+      ctx.lineTo(xOf(noteOffTime), height);
       ctx.stroke();
       ctx.setLineDash([]);
-      const maxCutoff = 8000;
       const series = [
-        ["#8fdc8a", (t) => ampEnvelope(t, patch)],
-        ["#cfe86f", (t) => Math.min(1, cutoffAt(t, patch, f0) / maxCutoff)],
+        ["#8fdc8a", (t) => ampAt(t, sound)],
+        ["#cfe86f", (t) => Math.min(1, cutoffAt(t, sound, context) / 10000)],
       ];
       series.forEach(([color, fn]) => {
         ctx.strokeStyle = color;
@@ -328,29 +421,10 @@ export default function MathDemo() {
       ctx.stroke();
       ctx.fillStyle = "rgba(255,255,255,0.45)";
       ctx.font = "11px Inter, sans-serif";
-      ctx.fillText("note off", xOf(patch.noteOff) + 4, 12);
+      ctx.fillText("note off", xOf(noteOffTime) + 4, 12);
     },
-    [patch, f0, time]
+    [sound, context, time]
   );
-
-  const oscillatorNodes = patch.oscillators.map((osc) => {
-    const frequency = oscillatorFrequency(f0, osc);
-    const scale = getWave(osc.type).scale;
-    return (
-      <Formula
-        key={osc.id}
-        id={`osc${osc.id}`}
-        title={`osc${osc.id}(τ)`}
-        expr={`${osc.gain} · ${osc.type}(2π · ${fmt(frequency)} Hz · τ)`}
-        selected={stage}
-        onSelect={setStage}
-      >
-        <Formula id={`freq${osc.id}`} title="frequency" expr={`${fmt(f0)} · 2^${osc.octave} · 2^(${osc.detune}/1200)`} value={`${fmt(frequency)} Hz`} />
-        {osc.type === "saw" && <Formula id={`wave${osc.id}`} title="saw(θ)" expr="−(2/π) · Σₙ₌₁⁶⁴ sin(nθ) / n" value={`× ${fmt(scale, 3)} to peak 1`} />}
-        {osc.type === "square" && <Formula id={`wave${osc.id}`} title="square(θ)" expr="(4/π) · Σ odd n ≤ 63 · sin(nθ) / n" value={`× ${fmt(scale, 3)} to peak 1`} />}
-      </Formula>
-    );
-  });
 
   return (
     <main className="math-demo">
@@ -361,7 +435,9 @@ export default function MathDemo() {
         </a>
         <div>
           <h1>Inside this sound</h1>
-          <p>Demo · Synthpop Lead · every stage computed with the engine’s own formulas</p>
+          <p>
+            {name} · {live ? "follows your edits in the synth" : "open Math from the synth to see your own sound"} · graphs recorded from the engine
+          </p>
         </div>
       </header>
 
@@ -369,9 +445,9 @@ export default function MathDemo() {
         <label>
           Note
           <select value={noteIndex} onChange={(e) => setNoteIndex(Number(e.target.value))}>
-            {notes.map(([name], index) => (
-              <option key={name} value={index}>
-                {name}
+            {notes.map(([label], index) => (
+              <option key={label} value={index}>
+                {label}
               </option>
             ))}
           </select>
@@ -380,71 +456,35 @@ export default function MathDemo() {
           Velocity <b>{fmt(velocity)}</b>
           <input type="range" min={0} max={1} step={0.01} value={velocity} onChange={(e) => setVelocity(Number(e.target.value))} />
         </label>
-        <label>
-          Cutoff <b>{Math.round(cutoff)} Hz</b>
-          <input type="range" min={200} max={9000} step={10} value={cutoff} onChange={(e) => setCutoff(Number(e.target.value))} />
-        </label>
-        <label>
-          Drive <b>{fmt(drive)}</b>
-          <input type="range" min={0} max={1} step={0.01} value={drive} onChange={(e) => setDrive(Number(e.target.value))} />
-        </label>
       </section>
 
       <div className="md-body">
         <section className="md-tree" aria-label="Formula">
           <div className="fx-top">
-            out(t) = <span className={shownStage === "tone" ? "hot" : ""}>Tone</span>(<span className={shownStage === "drive" ? "hot" : ""}>Drive</span>(
-            <span className={shownStage === "filter" ? "hot" : ""}>Filter</span>
-            <sub>c(t)</sub>(<span className={shownStage === "env" ? "hot" : ""}>Env(t)</span> · <span className={shownStage === "osc" ? "hot" : ""}>Σ osc</span>)))
+            <TeX tex={tree.top} />
           </div>
-
-          <Formula id="osc" stage="osc" title="Σ osc(τ)" expr="osc1 + osc2 + osc3" selected={shownStage} onSelect={setStage} defaultOpen>
-            {oscillatorNodes}
-          </Formula>
-
-          <Formula id="env" stage="env" title="Env(t)" expr="a(t) · vel · G" value={fmt(a * vel * gain, 3)} selected={shownStage} onSelect={setStage}>
-            <Formula
-              id="a"
-              title="a(t)"
-              expr={`ADSR: A ${patch.amp.attack}s ↗ 1, D ${patch.amp.decay}s ↘ ${patch.amp.sustain}, R ${patch.amp.release}s after note off`}
-              value={fmt(a, 3)}
-            />
-            <Formula id="vel" title="vel" expr={`1 − 0.6 + 0.6 · velocity  (route: Velocity → Volume ${patch.velocityAmount}%)`} value={fmt(vel, 3)} />
-            <Formula id="g" title="G" expr="input gain: brings the filtered level to ≈ 0.45 for the drive" value={fmt(gain, 3)} />
-          </Formula>
-
-          <Formula id="filter" stage="filter" title="Filter" expr="|H(f)| = 1 / √((1 − x²)² + (x / Q)²),  x = f / c(t)" selected={shownStage} onSelect={setStage} defaultOpen>
-            <Formula id="c" title="c(t)" expr={`(${Math.round(cutoff)} + ${patch.env1.amount} · e₁(t) + ${patch.lfo1.amount} · lfo₁(t)) · 2^(k/1200)`} value={`${Math.round(c)} Hz`}>
-              <Formula id="e1" title="e₁(t)" expr={`Env 1 ADSR: A ${patch.env1.attack}s, D ${patch.env1.decay}s, S ${patch.env1.sustain}, R ${patch.env1.release}s`} value={fmt(e1, 3)} />
-              <Formula id="lfo" title="lfo₁(t)" expr={`sin(2π · ${patch.lfo1.rate} Hz · t)`} value={fmt(lfo, 3)} />
-              <Formula id="k" title="k" expr={`key tracking: 600 · log₂(${fmt(f0)} / 261.63)`} value={`${fmt(kc, 0)} ¢`} />
-            </Formula>
-            <Formula id="q" title="Q" expr={`10^(${patch.filter.resonance} / 20)`} value={fmt(10 ** (patch.filter.resonance / 20), 3)} />
-          </Formula>
-
-          <Formula id="drive" stage="drive" title="Drive" expr={`y = tanh(${fmt(amount)} · x) / tanh(${fmt(amount)})`} selected={shownStage} onSelect={setStage}>
-            <Formula id="amount" title="amount" expr={`1 + 64 · drive = 1 + 64 · ${fmt(drive)}`} value={fmt(amount)} />
-            <Formula id="dc" title="then" expr="12 Hz highpass removes any DC offset" />
-          </Formula>
-
-          <Formula id="tone" stage="tone" title="Tone" expr={`lowpass at ${patch.tone.cutoff} Hz, Q = 10^(${patch.tone.resonance}/20)`} selected={shownStage} onSelect={setStage} />
-
-          <p className="fx-after">Then (shared by all notes, not graphed): chorus → delay → reverb → master.</p>
+          {tree.nodes.map((node) => (
+            <Formula key={node.id} node={node} selected={shownStage} onSelect={setStage} />
+          ))}
+          <p className="fx-after">
+            Then, shared by all notes (not graphed): {tree.shared.length ? tree.shared.join(" → ") : "no chorus, delay or reverb"} → master.
+            {tree.modulators.length > 0 && ` Modulators: ${tree.modulators.join(", ")} (LFOs shown starting at phase 0).`}
+          </p>
         </section>
 
         <section className="md-view">
           <div className="md-stage-head">
             <h2>{stageInfo[shownStage].label}</h2>
             <div className="md-actions">
-              <button type="button" className="patch-button" onClick={() => setBuild({ index: 0, progress: 0 })} disabled={Boolean(build)}>
+              <button type="button" className="patch-button" onClick={() => setBuild({ index: 0, progress: 0 })} disabled={Boolean(build) || !taps}>
                 <Hammer size={14} />
                 Build it
               </button>
-              <button type="button" className="patch-button" onClick={startTimelapse}>
+              <button type="button" className="patch-button" onClick={startTimelapse} disabled={!taps}>
                 {timelapse ? <Square size={13} /> : <Play size={13} />}
                 Time-lapse
               </button>
-              <button type="button" className="patch-button" onClick={hearStage}>
+              <button type="button" className="patch-button" onClick={hearStage} disabled={!taps}>
                 <Volume2 size={14} />
                 Hear stage
               </button>
@@ -453,7 +493,9 @@ export default function MathDemo() {
           <p className="md-note">{stageInfo[shownStage].note}</p>
 
           <div className="md-plot">
-            <span className="md-plot-label">Waveform · {cycles} cycles of {noteName}</span>
+            <span className="md-plot-label">
+              Waveform · {cycles} cycles of {noteName}
+            </span>
             <canvas ref={waveRef} className="md-canvas" />
           </div>
           <div className="md-plot">

@@ -1651,6 +1651,20 @@ function App() {
   useEffect(() => {
     soundRef.current = sound;
   });
+  // The Math page (math-demo.html, another tab) explains the current sound:
+  // it reads it from here and follows changes through the storage event.
+  const sharedSoundKey = JSON.stringify({ name: patchName, sound });
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem("ff-current-sound", sharedSoundKey);
+      } catch {
+        // Storage can be blocked (private windows); the Math page falls back to its default patch.
+      }
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [sharedSoundKey]);
+
   const effectsKey = JSON.stringify(getEffectsSettings(sound));
   useEffect(() => {
     effectsBusRef.current?.update(JSON.parse(effectsKey));
@@ -3361,7 +3375,7 @@ function App() {
               Explain
             </button>
 
-            <a className="patch-button song-link topbar-secondary" href="./math-demo.html" title="Demo: the math behind the default sound, stage by stage">
+            <a className="patch-button song-link topbar-secondary" href="./math-demo.html" target="_blank" rel="noopener" title="The math behind your current sound, stage by stage (opens in a new tab and follows your edits)">
               <Sigma size={14} />
               Math
             </a>
