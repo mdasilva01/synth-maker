@@ -19,7 +19,6 @@ export const maxEnvelopes = 6;
 export const maxRoutes = 16;
 
 export const builtinSources = [
-  { id: "filterEnv", label: "Filter env", bipolar: false, note: "the Filter section's envelope, 0 to 1" },
   { id: "velocity", label: "Velocity", bipolar: false, note: "how hard the note was played (on-screen keys play at full velocity)" },
   { id: "modwheel", label: "Mod wheel", bipolar: false, note: "MIDI CC1" },
   { id: "aftertouch", label: "Aftertouch", bipolar: false, note: "MIDI channel pressure" },
@@ -87,9 +86,14 @@ export function getModulatorLabel(id) {
   return `${match[1] === "lfo" ? "LFO" : "Env"} ${match[2]}`;
 }
 
+// The old Filter section envelope. Routes from it are only read from older
+// patches, which upgradeSound (lib/upgrade.js) turns into an envelope.
+const legacyFilterEnvSource = { id: "filterEnv", label: "Filter env", bipolar: false };
+
 export function getSourceInfo(id, modulators) {
   const builtin = builtinSources.find((source) => source.id === id);
   if (builtin) return builtin;
+  if (id === legacyFilterEnvSource.id) return legacyFilterEnvSource;
   const modulator = modulators.find((item) => item.id === id);
   if (!modulator) return null;
   return { id, label: getModulatorLabel(id), bipolar: modulator.polarity === "bipolar" };

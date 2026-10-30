@@ -43,7 +43,7 @@ export function oscillatorMixSamples(oscillators) {
   for (let i = 0; i < COUNT; i++) {
     const t = (i / (COUNT - 1)) * 2;
     signed[i] = active.reduce((sum, osc) => {
-      const position = (t * 2 ** osc.octave + osc.phase / 360) % 1;
+      const position = (t * 2 ** osc.octave + (osc.phase ?? 0) / 360) % 1;
       return sum + osc.gain * (waveValueAt(osc.type, osc.wave, position) * 2 - 1);
     }, 0);
   }
@@ -168,18 +168,6 @@ export function filterResponseSamples({ stage1, stage2 = null, routing = "serial
   return values.map((value) => Math.min(1, value * scale));
 }
 
-// A pitch line sliding between two notes, for the Voice section.
-export function glideSamples(mode, glideTime) {
-  if (mode === "poly") return Float32Array.from({ length: COUNT }, (_, i) => (i < COUNT / 2 ? 0.3 : 0.7));
-  const slide = Math.max(0.04, Math.min(0.9, glideTime * 1.6));
-  return Float32Array.from({ length: COUNT }, (_, i) => {
-    const x = i / (COUNT - 1);
-    if (x < 0.3) return 0.3;
-    if (x > 0.3 + slide * 0.7) return 0.7;
-    return 0.3 + 0.4 * ((x - 0.3) / (slide * 0.7));
-  });
-}
-
 // A sine squashed the way OTT squashes: quiet parts lifted, peaks flattened.
 export function ottSamples({ ottEnabled, ottDepth }) {
   if (!ottEnabled) return flat();
@@ -197,7 +185,7 @@ export function ottSamples({ ottEnabled, ottDepth }) {
 export function morphedWaveSamples(osc, waveValueAt, count = COUNT) {
   const m = osc.morph || 0;
   return Float32Array.from({ length: count }, (_, i) => {
-    const t = (i / (count - 1) + osc.phase / 360) % 1;
+    const t = (i / (count - 1) + (osc.phase ?? 0) / 360) % 1;
     return (1 - m) * waveValueAt(osc.type, osc.wave, t) + m * waveValueAt(osc.morphType || "square", osc.morphWave, t);
   });
 }

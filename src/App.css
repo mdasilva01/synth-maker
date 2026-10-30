@@ -1071,6 +1071,19 @@ select:disabled {
   font-size: 0.72rem;
 }
 
+/* Tempo field styled like the dock's menus. */
+.tempo-label input {
+  width: 58px;
+  border: 0;
+  border-radius: 10px;
+  padding: 6px 8px;
+  color: #05111c;
+  background: var(--accent);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
 .keyboard-dock .keyboard {
   flex: 1;
   padding: 0;
@@ -1880,6 +1893,11 @@ and motion.
   }
 
   .autoplay-note:empty {
+    display: none;
+  }
+
+  /* Phones keep one control row: tempo shows with the auto-play panel. */
+  .keyboard-dock:not(.autoplay-open) .tempo-label {
     display: none;
   }
 

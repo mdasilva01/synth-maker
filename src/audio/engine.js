@@ -3,16 +3,10 @@
 import { createDriveCurve } from "../lib/dsp.js";
 import { createDefaultWave, sampleShape, shapeToHarmonics } from "../lib/shapes.js";
 import { isWorkletReady, loadWorklets } from "./worklets.js";
-import { divisionSeconds, getCurveLength, getLfoRate, getSourceInfo, migrateLegacyModulation, sampleLfo } from "../lib/modulation.js";
+import { divisionSeconds, getCurveLength, getLfoRate, getSourceInfo, sampleLfo } from "../lib/modulation.js";
 import { getMalletSeconds, getModalSpectrum } from "../lib/modal.js";
+import { upgradeSound } from "../lib/upgrade.js";
 
-export const noiseRequiredTypes = ["hat", "cymbal", "clap"];
-const drumPitchDrop = {
-  kick: { start: 3.2, end: 0.82, time: 0.09 },
-  tom: { start: 1.85, end: 0.92, time: 0.16 },
-  perc: { start: 1.45, end: 0.95, time: 0.07 },
-  rim: { start: 1.25, end: 1, time: 0.025 },
-};
 const sharedNoiseBuffers = new WeakMap();
 const sharedReverbImpulses = new WeakMap();
 
@@ -48,17 +42,6 @@ export function octaveToMultiplier(octave) {
 
 export function getOscillatorFrequency(baseFrequency, oscillator) {
   return baseFrequency * octaveToMultiplier(oscillator.octave) * centsToMultiplier(oscillator.detune);
-}
-
-export function getOscillatorPan(space, index, total) {
-  if (total <= 1) return 0;
-
-  const scatteredPattern = [-0.76, 0.72, -0.42, 0.38, -0.9, 0.88, -0.18, 0.16];
-  const widePattern = [-0.32, 0.32, -0.18, 0.18, -0.46, 0.46, -0.08, 0.08];
-
-  if (space === "scattered") return scatteredPattern[index % scatteredPattern.length];
-  if (space === "wide") return widePattern[index % widePattern.length];
-  return 0;
 }
 
 const periodicWaveCache = new WeakMap();
@@ -146,15 +129,6 @@ export function getKeytrackedHoldRate(sampleRate, reduction, referenceHz) {
   return clamp((multiple * referenceHz) / sampleRate, 0.0005, 1);
 }
 
-// Above ~20 Hz ring mod is heard as pitch, so the rate is treated as its value
-// at middle C and scales with the note, snapped to a half-integer multiple of
-// the note so its sidebands land on harmonics instead of off-key tones.
-// Below that it stays a fixed tremolo.
-export function getKeytrackedRingRate(ringModRate, referenceHz) {
-  if (ringModRate < 20) return ringModRate;
-  const ratio = Math.max(0.5, Math.round((ringModRate / keytrackReferenceHz) * 2) / 2);
-  return ratio * referenceHz;
-}
 
 export function createBitcrusher(audioContext, bits = 12, reduction = 1, referenceHz = keytrackReferenceHz) {
   const safeReduction = clamp(reduction, 0, 1);
@@ -462,7 +436,7 @@ export function getFilterMagnitude(filterType, cutoff, q, frequency) {
 export function getPatchInputGain({
   enabledOscillators,
   effectiveNoiseLevel,
-  type,
+  noiseLed = false,
   baseFrequency,
   magnitudeAt,
   sustainLevel,
@@ -485,7 +459,7 @@ export function getPatchInputGain({
     // White noise: average the filter's power response over linear frequency.
     let passed = 0;
     for (let k = 1; k <= 64; k++) passed += magnitudeAt((k / 64) * 20000) ** 2;
-    const noiseScale = noiseRequiredTypes.includes(type) ? 2.6 : 1;
+    const noiseScale = noiseLed ? 2.6 : 1;
     filteredPower += (effectiveNoiseLevel * effectiveNoiseLevel * noiseScale * passed) / 64 / 3;
   }
 
@@ -496,38 +470,23 @@ export function getPatchInputGain({
   }
 
   const estimatedLevel = Math.sqrt(filteredPower);
-  const envelopeCompensation = noiseRequiredTypes.includes(type)
+  const envelopeCompensation = noiseLed
     ? 1.25
     : clamp(0.72 / Math.max(sustainLevel, 0.18), 0.85, 2.4);
   const driveCompensation = clamp(1 - driveAmount * 0.38, 0.68, 1);
-  const targetLevel = noiseRequiredTypes.includes(type) ? 0.42 : 0.45;
+  const targetLevel = noiseLed ? 0.42 : 0.45;
 
   return clamp((targetLevel / Math.max(estimatedLevel, 0.004)) * envelopeCompensation * driveCompensation, 0.3, 60);
 }
 
-export function configureNoiseToneFilter(filter, type, cutoff, now) {
-  if (type === "kick" || type === "tom" || type === "bass") {
-    filter.type = "lowpass";
-    filter.frequency.setValueAtTime(clamp(cutoff * 0.85, 180, 2600), now);
-    filter.Q.setValueAtTime(0.7, now);
-    return;
-  }
-
-  if (noiseRequiredTypes.includes(type)) {
-    filter.type = type === "snare" || type === "clap" ? "bandpass" : "highpass";
-    filter.frequency.setValueAtTime(
-      type === "snare" ? 3300 : type === "clap" ? 5200 : 6200,
-      now
-    );
-    filter.Q.setValueAtTime(type === "hat" || type === "cymbal" ? 0.9 : 1.8, now);
-    return;
-  }
-
-  filter.type = "bandpass";
-  filter.frequency.setValueAtTime(clamp(cutoff * 0.75, 650, 5200), now);
-  filter.Q.setValueAtTime(0.8, now);
+export function configureNoiseToneFilter(filter, { noiseFilterType = "bandpass", noiseColor = 2500, noiseResonance = 0.8 }, now) {
+  filter.type = noiseFilterType;
+  filter.frequency.setValueAtTime(clamp(noiseColor, 40, 18000), now);
+  filter.Q.setValueAtTime(noiseResonance, now);
 }
 
+// A short filtered noise burst on top of the note: one crack ("snare") or
+// three quick claps ("clap").
 export function addCrispPercussionTransient({
   audioContext,
   now,
@@ -578,21 +537,6 @@ export function addCrispPercussionTransient({
 
   sources?.push(transientSource);
   nodes?.push(transientGain, transientHighpass, transientPeak);
-}
-
-export function scheduleOscillatorFrequency(frequencyParam, frequency, type, now) {
-  const pitchDrop = drumPitchDrop[type];
-
-  if (!pitchDrop) {
-    frequencyParam.setValueAtTime(frequency, now);
-    return;
-  }
-
-  frequencyParam.setValueAtTime(frequency * pitchDrop.start, now);
-  frequencyParam.exponentialRampToValueAtTime(
-    Math.max(frequency * pitchDrop.end, 20),
-    now + pitchDrop.time
-  );
 }
 
 // Vowel formants (F1, F2, F3 in Hz) for the formant filter; the vowel
@@ -704,11 +648,11 @@ function createFilterStage(audioContext, { type, cutoff, resonance, vowel, baseF
 }
 
 // Builds a voice's modulation: one signal per source that some route uses
-// (modulators, the filter envelope, velocity, live controllers...), then one
+// (modulators, velocity, live controllers...), then one
 // gain per route scaling that signal onto its target. Live controllers come in
 // through a per-voice gain so a released voice can be unhooked from them.
 // `targets` maps target ids to the AudioParams they move.
-function buildModulation(audioContext, { modulators, routes }, { now, tempo, tempoEpoch, velocity, baseFrequency, filterCutoff, filterEnvelope, controllers, targets }) {
+function buildModulation(audioContext, { modulators, routes }, { now, tempo, tempoEpoch, velocity, baseFrequency, filterCutoff, controllers, targets }) {
   const sources = [];
   const nodes = [];
   const controllerLinks = [];
@@ -774,7 +718,6 @@ function buildModulation(audioContext, { modulators, routes }, { now, tempo, tem
     let node;
 
     if (modulator) node = createModulatorNode(modulator);
-    else if (id === "filterEnv") node = adsr({ ...filterEnvelope }, (y) => y);
     else if (id === "velocity") node = constant(clamp(velocity, 0, 1));
     else if (id === "keytrack") node = constant(clamp(Math.log2(baseFrequency / keytrackReferenceHz) / 4, -1, 1));
     else if (id === "random") node = constant(Math.random() * 2 - 1);
@@ -851,11 +794,11 @@ function buildModulation(audioContext, { modulators, routes }, { now, tempo, tem
   });
 
   // Note release: ADSR envelopes fall back to rest; drawn ones keep holding.
-  function release(time, filterRelease) {
+  function release(time) {
     envelopes.forEach(({ param, rest, release: releaseSeconds }) => {
       if (typeof param.cancelAndHoldAtTime === "function") param.cancelAndHoldAtTime(time);
       else param.cancelScheduledValues(time);
-      param.setTargetAtTime(rest, time, Math.max(releaseSeconds ?? filterRelease, 0.01) / 4);
+      param.setTargetAtTime(rest, time, Math.max(releaseSeconds, 0.01) / 4);
     });
   }
 
@@ -1013,7 +956,9 @@ function getMorphClampCurve() {
 // starts every oscillator at another note's pitch and slides into this one.
 // `velocity` (0..1) and `controllers` (shared mod wheel, aftertouch and pitch
 // bend nodes from live MIDI) only matter to the mod matrix and pitch bend.
-export function buildVoice(audioContext, sound, { baseFrequency, now, destination, outputGain, glideFrom = null, glideTime = 0, reverbSend = null, perVoiceCompressor = true, light = false, velocity = 1, controllers = null, sharedEffects = false }) {
+export function buildVoice(audioContext, rawSound, { baseFrequency, now, destination, outputGain, glideFrom = null, glideTime = 0, reverbSend = null, perVoiceCompressor = true, light = false, velocity = 1, controllers = null, sharedEffects = false }) {
+  // Older sounds (song mode, old patches) are converted first.
+  const sound = upgradeSound(rawSound);
   const {
     attack,
     bitcrushAmount,
@@ -1033,35 +978,29 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
     delaySync,
     delayDivision,
     distortionType,
+    filterDrive,
     drive,
     filter2Cutoff,
     filter2Enabled,
     filter2Resonance,
     filter2Routing,
     filter2Type,
-    filterAttack,
     filterCutoff,
-    filterDecay,
-    filterDrive,
-    filterEnvelopeAmount,
-    filterRelease,
     filterResonance,
-    filterSustain,
     filterType,
     filterVowel,
     modal,
     noiseEnabled,
     noiseLevel,
+    noiseSnap,
     oscillators,
     reverbDecay,
     reverbEnabled,
     reverbMix,
     ringModEnabled,
     ringModMix,
-    ringModRate,
+    ringModRatio,
     sustain,
-    synthSpace,
-    synthType,
     tempo,
     tempoEpoch,
     toneCutoff,
@@ -1088,7 +1027,14 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
   // --- Filter stages (and the input-gain estimate that depends on them).
   const stage1Settings = { type: filterType, cutoff: filterCutoff, resonance: filterResonance, vowel: filterVowel ?? 0, baseFrequency };
   const stage2Settings = { type: filter2Type, cutoff: filter2Cutoff, resonance: filter2Resonance, vowel: 0, baseFrequency };
-  const settledCutoff = clamp(filterCutoff + filterEnvelopeAmount * filterSustain, 20, 18000) * 2 ** (0.5 * Math.log2(baseFrequency / keytrackReferenceHz));
+  const modulation = sound.modulation;
+  // Where ADSR envelopes on Filter 1 (Hz) hold the cutoff while the note sustains.
+  const sustainShift = modulation.routes.reduce((sum, route) => {
+    const modulator = route.target === "filterHz" && modulation.modulators.find((item) => item.id === route.source);
+    if (!modulator || modulator.kind !== "env" || modulator.style !== "adsr") return sum;
+    return sum + route.amount * (modulator.polarity === "bipolar" ? modulator.sustain * 2 - 1 : modulator.sustain);
+  }, 0);
+  const settledCutoff = clamp(filterCutoff + sustainShift, 20, 18000) * 2 ** (0.5 * Math.log2(baseFrequency / keytrackReferenceHz));
   const keytracked2 = filter2Cutoff * 2 ** (0.5 * Math.log2(baseFrequency / keytrackReferenceHz));
   const magnitudeAt = (frequency) => {
     const first = getStageMagnitude({ ...stage1Settings, cutoff: settledCutoff }, frequency);
@@ -1099,7 +1045,9 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
   const patchInputGain = getPatchInputGain({
     enabledOscillators,
     effectiveNoiseLevel,
-    type: synthType,
+    // Bright noise sounds (hats, cymbals, claps) are mostly noise, so the noise
+    // counts for more and the target level is a little lower.
+    noiseLed: (effectiveNoiseLevel > 0 && sound.noiseFilterType === "highpass") || noiseSnap === "clap",
     baseFrequency,
     magnitudeAt,
     sustainLevel: sustain,
@@ -1119,18 +1067,6 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
 
   nodes.push(ampGain, patchGain, ...filterStage1.nodes, ...(filterStage2?.nodes ?? []), filterOut, ...outputLeveler.nodes);
 
-  // Filter envelope (its own ADSR) on the stages that have a cutoff in Hz.
-  const baseCutoff = clamp(filterCutoff, 20, 18000);
-  const peakCutoff = clamp(filterCutoff + filterEnvelopeAmount, 20, 18000);
-  const sustainCutoff = clamp(filterCutoff + filterEnvelopeAmount * filterSustain, 20, 18000);
-  const filterEnvAttack = Math.max(filterAttack, 0.002);
-  filterStage1.frequencyParams.forEach((param) => {
-    param.cancelScheduledValues(now);
-    param.setValueAtTime(baseCutoff, now);
-    param.linearRampToValueAtTime(peakCutoff, now + filterEnvAttack);
-    param.linearRampToValueAtTime(sustainCutoff, now + filterEnvAttack + Math.max(filterDecay, 0.001));
-  });
-
   ampGain.gain.cancelScheduledValues(now);
   ampGain.gain.setValueAtTime(0, now);
   ampGain.gain.linearRampToValueAtTime(1, now + envelopeAttack);
@@ -1143,8 +1079,6 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
   const pitchTargets = [];
   const detuneTargets = [];
   const morphBuses = [];
-  // Song-mode sounds and older patches still describe modulation the old way.
-  const modulation = sound.modulation ?? migrateLegacyModulation(sound);
   const morphShaperActive = modulation.routes.some((route) => route.target === "morph" && Math.abs(route.amount) > 1e-4);
   const gliding = glideFrom !== null && glideTime > 0;
 
@@ -1153,7 +1087,7 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
       param.setValueAtTime(Math.max(1, glideFrom * (frequency / baseFrequency)), now);
       param.exponentialRampToValueAtTime(Math.max(1, frequency), now + glideTime);
     } else {
-      scheduleOscillatorFrequency(param, frequency, synthType, now);
+      param.setValueAtTime(frequency, now);
     }
   }
 
@@ -1175,7 +1109,7 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
     }
 
     const oscillator = audioContext.createOscillator();
-    oscillator.setPeriodicWave(createPhaseShiftedPeriodicWave(audioContext, waveType, oscSpec.phase, drawnWave));
+    oscillator.setPeriodicWave(createPhaseShiftedPeriodicWave(audioContext, waveType, oscSpec.phase ?? 0, drawnWave));
     schedulePitch(oscillator.frequency, frequency);
     return { node: oscillator, frequency: oscillator.frequency, detune: oscillator.detune };
   }
@@ -1188,11 +1122,11 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
   }, 0);
   const unisonScale = requestedSources > maxOscillatorSources ? maxOscillatorSources / requestedSources : 1;
 
-  enabledOscillators.forEach((oscSpec, index) => {
+  enabledOscillators.forEach((oscSpec) => {
     const copies = Math.max(1, Math.floor(clamp(Math.round(oscSpec.unison || 1), 1, 7) * unisonScale));
     const spread = oscSpec.unisonSpread ?? 20;
     const oscFrequency = getOscillatorFrequency(baseFrequency, oscSpec);
-    const basePan = getOscillatorPan(synthSpace, index, enabledOscillators.length);
+    const basePan = clamp(oscSpec.pan ?? 0, -1, 1);
     const useMorph = (oscSpec.morph || 0) > 0.001 || morphShaperActive;
     const oscGain = audioContext.createGain();
     oscGain.gain.setValueAtTime(oscSpec.gain / Math.sqrt(copies), now);
@@ -1313,7 +1247,7 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
     noiseSource.buffer = getSharedNoiseBuffer(audioContext, 3);
     noiseSource.loop = true;
     noiseGain.gain.setValueAtTime(effectiveNoiseLevel, now);
-    configureNoiseToneFilter(noiseTone, synthType, filterCutoff, now);
+    configureNoiseToneFilter(noiseTone, sound, now);
 
     noiseSource.connect(noiseGain);
     noiseGain.connect(noiseTone);
@@ -1327,7 +1261,7 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
   addCrispPercussionTransient({
     audioContext,
     now,
-    type: synthType,
+    type: noiseSnap,
     destination: patchGain,
     sources,
     nodes,
@@ -1341,7 +1275,6 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
     velocity,
     baseFrequency,
     filterCutoff,
-    filterEnvelope: { attack: filterAttack, decay: filterDecay, sustain: filterSustain, release: filterRelease },
     controllers,
     targets: {
       pitch: detuneTargets,
@@ -1371,6 +1304,33 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
   // --- Wiring: envelope -> (filter drive) -> filter stage(s) -> drive -> effects.
   connectChain([ampGain, ...ampMods, patchGain]);
 
+  // Drive stage after the filter (plus a DC blocker for asymmetric curves).
+  // Skipped when there is no drive and nothing modulates it.
+  const driveActive = drive > 0.02 || driveMods.length > 0 || distortionType !== "softClip";
+  function addDrive(input) {
+    connectChain([input, ...driveMods]);
+    let output = driveMods.length > 0 ? driveMods[driveMods.length - 1] : input;
+    if (!driveActive) return output;
+    const driveNode = audioContext.createWaveShaper();
+    driveNode.curve = createDriveCurve(drive, distortionType);
+    // `light` voices (many notes at once, e.g. songs) trade a little aliasing
+    // headroom for half the oversampling cost.
+    driveNode.oversample = light ? "2x" : "4x";
+    output.connect(driveNode);
+    output = driveNode;
+    nodes.push(driveNode);
+    if (!light || distortionType === "asymmetric") {
+      // DC blocker for asymmetric curves.
+      const dcBlocker = audioContext.createBiquadFilter();
+      dcBlocker.type = "highpass";
+      dcBlocker.frequency.setValueAtTime(12, now);
+      dcBlocker.Q.setValueAtTime(0.707, now);
+      output.connect(dcBlocker);
+      output = dcBlocker;
+      nodes.push(dcBlocker);
+    }
+    return output;
+  }
   let filterInput = patchGain;
   if ((filterDrive || 0) > 0.001) {
     const filterDriveNode = audioContext.createWaveShaper();
@@ -1427,31 +1387,15 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
     nodes.push(sum);
   };
 
-  connectChain([filterOut, ...driveMods]);
-  if (driveMods.length > 0) signal = driveMods[driveMods.length - 1];
-
-  // Drive (plus a DC blocker for asymmetric curves). Skipped when there is
-  // no drive and nothing modulates it.
-  if (drive > 0.02 || driveMods.length > 0 || distortionType !== "softClip") {
-    const driveNode = stage(audioContext.createWaveShaper());
-    driveNode.curve = createDriveCurve(drive, distortionType);
-    // `light` voices (many notes at once, e.g. songs) trade a little aliasing
-    // headroom for half the oversampling cost.
-    driveNode.oversample = light ? "2x" : "4x";
-    if (!light || distortionType === "asymmetric") {
-      const dcBlocker = stage(audioContext.createBiquadFilter());
-      dcBlocker.type = "highpass";
-      dcBlocker.frequency.setValueAtTime(12, now);
-      dcBlocker.Q.setValueAtTime(0.707, now);
-    }
-  }
+  signal = addDrive(filterOut);
 
   if (effectiveBitcrushAmount > 0.001) stage(createBitcrusher(audioContext, bitcrushBits, effectiveBitcrushAmount, keytrackHz));
 
   if (effectiveRingModMix > 0.001) {
     const ringOsc = audioContext.createOscillator();
     ringOsc.type = "sine";
-    ringOsc.frequency.setValueAtTime(getKeytrackedRingRate(ringModRate, keytrackHz), now);
+    // A multiple of the note, so the sidebands land on its harmonics.
+    ringOsc.frequency.setValueAtTime(clamp(ringModRatio ?? 0.5, 0.5, 8) * keytrackHz, now);
     ringOsc.start(now);
     sources.push(ringOsc);
     mixInto((input) => {
@@ -1545,14 +1489,9 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
     });
   }
 
-  // Filter envelope release, run alongside the amp release.
+  // Envelope release, run alongside the amp release.
   function releaseFilter(time) {
-    filterStage1.frequencyParams.forEach((param) => {
-      if (typeof param.cancelAndHoldAtTime === "function") param.cancelAndHoldAtTime(time);
-      else param.cancelScheduledValues(time);
-      param.setTargetAtTime(baseCutoff, time, Math.max(filterRelease, 0.01) / 4);
-    });
-    modulationNodes.release(time, filterRelease);
+    modulationNodes.release(time);
   }
 
   return { sources, lfos, lfoGains, nodes, controllerLinks, ampGain, outputNode: outputLeveler.output, setPitch, releaseFilter };

@@ -3,7 +3,6 @@ import JSZip from "jszip";
 import {
   Waves,
   Keyboard,
-  Sparkles,
   Layers,
   Filter,
   SlidersHorizontal,
@@ -20,7 +19,8 @@ import {
   RotateCcw,
   Undo2,
   Redo2,
-  Grid3x3,
+  Plus,
+  X,
   Cable,
   Box,
   MoreHorizontal,
@@ -30,12 +30,15 @@ import { usePatchHistory } from "./state/usePatchHistory.js";
 import {
   builtinSources,
   createDefaultRoutes,
+  createEnvelope,
   createLfo,
   getCurveLength,
   getLfoRate,
   getModTarget,
   getModulatorLabel,
   getSourceInfo,
+  maxEnvelopes,
+  maxRoutes,
   migrateLegacyModulation,
   readModulation,
   sanitizeModulation,
@@ -62,7 +65,6 @@ import {
   getDistortionLabel,
   getSyncedPhase,
   loadBitcrusherModule,
-  noiseRequiredTypes,
   releaseVoiceAt,
   voiceOutputGain,
 } from "./audio/engine.js";
@@ -72,7 +74,6 @@ import {
   delaySamples,
   effectsChainSamples,
   filterResponseSamples,
-  glideSamples,
   industrialSamples,
   morphedWaveSamples,
   ottSamples,
@@ -91,6 +92,7 @@ import {
   sanitizeShape,
   waveValueAt,
 } from "./lib/shapes.js";
+import { addFilterEnvelope, addPitchDrop, getSpacePan, getTypeNoiseColor, getTypeNoiseSnap, noiseHeavyTypes, ringRateToRatio, soundVersion, upgradeSound } from "./lib/upgrade.js";
 
 const waveTypes = ["sine", "saw", "square", "triangle", "draw"];
 const filterTypes = ["lowpass", "highpass", "bandpass", "formant", "comb"];
@@ -170,23 +172,25 @@ const registerOptions = [
   { id: "spread", label: "Spread", note: "spreads layers across low, mid, and high octaves" },
 ];
 const randomizeAxisLocks = [
-  { key: "macro-quality", label: "Quality" },
   { key: "macro-type", label: "Type" },
   { key: "macro-character", label: "Character" },
   { key: "macro-motion", label: "Motion" },
   { key: "macro-space", label: "Space" },
-  { key: "macro-transient", label: "Transient" },
-  { key: "macro-density", label: "Density" },
-  { key: "macro-register", label: "Register" },
 ];
-const effectLockKeys = ["group-ott", "group-texture", "group-industrial", "group-chorus", "group-delay", "group-reverb"];
-const presetModules = import.meta.glob("../synth-jsons/*.json", { eager: true });
+const effectLockKeys = ["group-ott", "group-texture", "group-crush", "group-ring", "group-chorus", "group-delay", "group-reverb"];
+// Sections that show as one panel but keep separate freezes for Randomize.
+const voiceLockKeys = ["group-voice", "group-envelope"];
+const modulationLockKeys = ["group-modulators", "group-routing"];
+const noiseFilterTypes = [["lowpass", "Low"], ["bandpass", "Band"], ["highpass", "High"]];
+const noiseSnaps = [["off", "Off"], ["snare", "Snare"], ["clap", "Clap"]];
+const ringRatios = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8];
 
 const chromaticNotes = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const rootOptions = ["C", "D", "E", "F", "G", "A", "B"];
 const maxLiveVoices = 10;
 // The Reset button's starting point: a single plain sine and nothing else.
 const initPatch = {
+  version: 3,
   name: "Init",
   oscillators: Array.from({ length: 8 }, (_, index) => ({
     enabled: index === 0,
@@ -194,7 +198,7 @@ const initPatch = {
     octave: 0,
     detune: 0,
     gain: index === 0 ? 0.5 : 0.2,
-    phase: 0,
+    pan: 0,
     unison: 1,
     unisonSpread: 20,
     mod: "none",
@@ -208,21 +212,20 @@ const initPatch = {
     type: "lowpass",
     cutoff: 12000,
     resonance: 0.7,
-    envelopeAmount: 0,
-    envelope: { attack: 0.005, decay: 0.25, sustain: 0.4, release: 0.3 },
     drive: 0,
     vowel: 0,
     filter2: { enabled: false, type: "highpass", cutoff: 180, resonance: 0.7, routing: "serial" },
   },
   voice: { mode: "poly", glide: 0.08 },
-  lfo: { target: "off", rate: 1, depth: 0 },
+  modulation: { version: 2, modulators: [], routes: createDefaultRoutes() },
   modifiers: {
     noiseLevel: 0,
+    noise: { filterType: "bandpass", color: 2500, resonance: 0.8, snap: "off" },
     drive: 0,
     distortionType: "softClip",
     bitcrushBits: 16,
     bitcrushAmount: 0,
-    ringModRate: 48,
+    ringModRatio: 1,
     ringModMix: 0,
     toneCutoff: 16000,
     toneResonance: 0.7,
@@ -240,17 +243,17 @@ const initPatch = {
 };
 
 // Unison copies, FM/sync modulation, and the morph partner wave.
-const oscillatorDefaults = { unison: 1, unisonSpread: 20, mod: "none", modAmount: 2, modRatio: 1, morph: 0, morphType: "square" };
+const oscillatorDefaults = { pan: 0, unison: 1, unisonSpread: 20, mod: "none", modAmount: 2, modRatio: 1, morph: 0, morphType: "square" };
 
 const initialOscillators = [
-  { id: 1, enabled: true, type: "saw", octave: 0, detune: -8, gain: 0.26, phase: 0, ...oscillatorDefaults },
-  { id: 2, enabled: true, type: "saw", octave: 0, detune: 8, gain: 0.26, phase: 18, ...oscillatorDefaults },
-  { id: 3, enabled: true, type: "square", octave: -1, detune: 0, gain: 0.14, phase: 0, ...oscillatorDefaults },
-  { id: 4, enabled: false, type: "triangle", octave: 1, detune: -4, gain: 0.08, phase: 90, ...oscillatorDefaults },
-  { id: 5, enabled: false, type: "saw", octave: 1, detune: 14, gain: 0.07, phase: 180, ...oscillatorDefaults },
-  { id: 6, enabled: false, type: "sine", octave: 2, detune: -18, gain: 0.05, phase: 270, ...oscillatorDefaults },
-  { id: 7, enabled: false, type: "triangle", octave: -2, detune: 5, gain: 0.05, phase: 45, ...oscillatorDefaults },
-  { id: 8, enabled: false, type: "square", octave: 1, detune: 22, gain: 0.04, phase: 135, ...oscillatorDefaults },
+  { id: 1, enabled: true, type: "saw", octave: 0, detune: -8, gain: 0.26, ...oscillatorDefaults },
+  { id: 2, enabled: true, type: "saw", octave: 0, detune: 8, gain: 0.26, ...oscillatorDefaults },
+  { id: 3, enabled: true, type: "square", octave: -1, detune: 0, gain: 0.14, ...oscillatorDefaults },
+  { id: 4, enabled: false, type: "triangle", octave: 1, detune: -4, gain: 0.08, ...oscillatorDefaults },
+  { id: 5, enabled: false, type: "saw", octave: 1, detune: 14, gain: 0.07, ...oscillatorDefaults },
+  { id: 6, enabled: false, type: "sine", octave: 2, detune: -18, gain: 0.05, ...oscillatorDefaults },
+  { id: 7, enabled: false, type: "triangle", octave: -2, detune: 5, gain: 0.05, ...oscillatorDefaults },
+  { id: 8, enabled: false, type: "square", octave: 1, detune: 22, gain: 0.04, ...oscillatorDefaults },
 ];
 
 // Everything the patch store tracks (and undo/redo restores). UI state such as
@@ -264,11 +267,6 @@ const initialPatchState = {
   filterType: "lowpass",
   filterCutoff: 3400,
   filterResonance: 2.2,
-  filterEnvelopeAmount: 2800,
-  filterAttack: 0.005,
-  filterDecay: 0.25,
-  filterSustain: 0.4,
-  filterRelease: 0.3,
   filterDrive: 0,
   filterVowel: 0,
   filter2Enabled: false,
@@ -281,6 +279,10 @@ const initialPatchState = {
   ottEnabled: false,
   ottDepth: 0.5,
   noiseLevel: 0.025,
+  noiseFilterType: "bandpass",
+  noiseColor: 2550,
+  noiseResonance: 0.8,
+  noiseSnap: "off",
   drive: 0.08,
   chorusMix: 0.18,
   chorusRate: 0.65,
@@ -295,7 +297,7 @@ const initialPatchState = {
   distortionType: "softClip",
   bitcrushBits: 12,
   bitcrushAmount: 0,
-  ringModRate: 48,
+  ringModRatio: 1,
   ringModMix: 0,
   toneCutoff: 7200,
   toneResonance: 0.8,
@@ -307,20 +309,16 @@ const initialPatchState = {
   bitcrushEnabled: false,
   ringModEnabled: false,
   reverbEnabled: true,
-  randomizeMode: "balanced",
   synthType: "lead",
   synthCharacter: "neutral",
   synthMotion: "subtle",
   synthSpace: "room",
-  synthTransient: "punch",
-  synthDensity: "layered",
-  synthRegister: "mid",
   patchName: "Synthpop Lead",
   modal: createDefaultModal(),
-  // One LFO gently moving the filter, and velocity on volume.
+  // A filter envelope, one LFO gently moving the filter, and velocity on volume.
   modulation: {
-    modulators: [createLfo("lfo1", { rate: 0.85 })],
-    routes: [{ source: "lfo1", target: "filterHz", amount: 350 }, ...createDefaultRoutes()],
+    modulators: [createLfo("lfo1", { rate: 0.85 }), createEnvelope("env1", { attack: 0.005, decay: 0.25, sustain: 0.4, release: 0.3 })],
+    routes: [{ source: "env1", target: "filterHz", amount: 2800 }, { source: "lfo1", target: "filterHz", amount: 350 }, ...createDefaultRoutes()],
   },
 };
 
@@ -350,29 +348,6 @@ function randInt(min, max) {
 function pick(array) {
   return array[Math.floor(Math.random() * array.length)];
 }
-
-function labelFromPresetPath(path) {
-  return path
-    .split("/")
-    .pop()
-    .replace(/\.json$/i, "")
-    .split(/[-_]+/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
-}
-
-const builtInPresets = Object.entries(presetModules)
-  .map(([path, module]) => {
-    const patch = module.default || module;
-
-    return {
-      id: path,
-      label: labelFromPresetPath(path),
-      patch,
-    };
-  })
-  .sort((a, b) => a.label.localeCompare(b.label));
 
 function sanitizeFileName(name) {
   return (
@@ -428,31 +403,29 @@ function GroupLockButton({ locked, label, onToggle }) {
 }
 
 function App() {
-  const { patch, setters, checkpoint, undo, redo, canUndo, canRedo } = usePatchHistory(initialPatchState);
+  const { patch, setters, setPatch, checkpoint, undo, redo, canUndo, canRedo } = usePatchHistory(initialPatchState);
   const {
-    oscillators, attack, decay, sustain, release, filterType, filterCutoff, filterResonance,
-    filterEnvelopeAmount, filterAttack, filterDecay, filterSustain, filterRelease, filterDrive, filterVowel,
+    oscillators, attack, decay, sustain, release, filterType, filterCutoff, filterResonance, filterDrive, filterVowel,
     filter2Enabled, filter2Type, filter2Cutoff, filter2Resonance, filter2Routing, voiceMode, glideTime,
-    ottEnabled, ottDepth, noiseLevel, drive, chorusMix, chorusRate, chorusDepthMs, delayTime, delayFeedback,
-    delayMix, distortionType, bitcrushBits, bitcrushAmount, ringModRate, ringModMix, toneCutoff,
-    toneResonance, reverbDecay, reverbMix, noiseEnabled, chorusEnabled, delayEnabled, bitcrushEnabled,
-    ringModEnabled, reverbEnabled, randomizeMode, synthType, synthCharacter, synthMotion, synthSpace,
-    synthTransient, synthDensity, synthRegister, patchName, modal, modulation, delaySync, delayDivision,
-    chorusSync, chorusDivision,
+    ottEnabled, ottDepth, noiseLevel, noiseFilterType, noiseColor, noiseResonance, noiseSnap, drive,
+    chorusMix, chorusRate, chorusDepthMs, delayTime, delayFeedback, delayMix, distortionType,
+    bitcrushBits, bitcrushAmount, ringModRatio, ringModMix, toneCutoff, toneResonance, reverbDecay, reverbMix, noiseEnabled,
+    chorusEnabled, delayEnabled, bitcrushEnabled, ringModEnabled, reverbEnabled, synthType, synthCharacter,
+    synthMotion, synthSpace, patchName, modal, modulation, delaySync, delayDivision, chorusSync, chorusDivision,
   } = patch;
   const {
     setOscillators, setAttack, setDecay, setSustain, setRelease, setFilterType, setFilterCutoff,
-    setFilterResonance, setFilterEnvelopeAmount, setFilterAttack, setFilterDecay, setFilterSustain,
-    setFilterRelease, setFilterDrive, setFilterVowel, setFilter2Enabled, setFilter2Type, setFilter2Cutoff,
+    setFilterResonance, setFilterDrive, setFilterVowel, setFilter2Enabled, setFilter2Type, setFilter2Cutoff,
     setFilter2Resonance, setFilter2Routing, setVoiceMode, setGlideTime, setOttEnabled, setOttDepth,
-    setNoiseLevel, setDrive, setChorusMix, setChorusRate, setChorusDepthMs, setDelayTime, setDelayFeedback,
-    setDelayMix, setDistortionType, setBitcrushBits, setBitcrushAmount, setRingModRate, setRingModMix,
-    setToneCutoff, setToneResonance, setReverbDecay, setReverbMix, setNoiseEnabled, setChorusEnabled,
-    setDelayEnabled, setBitcrushEnabled, setRingModEnabled, setReverbEnabled, setRandomizeMode, setSynthType,
-    setSynthCharacter, setSynthMotion, setSynthSpace, setSynthTransient, setSynthDensity, setSynthRegister,
-    setPatchName, setModal, setModulation, setDelaySync, setDelayDivision, setChorusSync, setChorusDivision,
+    setNoiseLevel, setNoiseFilterType, setNoiseColor, setNoiseResonance, setNoiseSnap, setDrive,
+    setChorusMix, setChorusRate, setChorusDepthMs, setDelayTime, setDelayFeedback,
+    setDelayMix, setDistortionType, setBitcrushBits, setBitcrushAmount, setRingModRatio, setRingModMix,
+    setToneCutoff, setToneResonance, setReverbDecay, setReverbMix, setNoiseEnabled, setChorusEnabled, setDelayEnabled,
+    setBitcrushEnabled, setRingModEnabled, setReverbEnabled, setSynthType, setSynthCharacter, setSynthMotion,
+    setSynthSpace, setPatchName, setModal, setModulation, setDelaySync, setDelayDivision, setChorusSync,
+    setChorusDivision,
   } = setters;
-  const [openSections, setOpenSections] = useState(["oscillators", "object", "modulators", "routing", "effects"]);
+  const [openSections, setOpenSections] = useState(["oscillators", "object", "modulation", "effects"]);
   const modulationRef = useRef(modulation);
   const noteStartRef = useRef(0);
 
@@ -484,7 +457,6 @@ function App() {
   const [topbarMenuOpen, setTopbarMenuOpen] = useState(false);
   // Phones show auto-play controls only when opened (or while playing).
   const [autoplayPanelOpen, setAutoplayPanelOpen] = useState(false);
-  const [selectedPresetId, setSelectedPresetId] = useState("");
 
   const keyboardRef = useRef(null);
   const appRef = useRef(null);
@@ -536,18 +508,12 @@ function App() {
 
   const keyboardNotes = useMemo(() => getScaleKeyboard(keyboardRoot, keyboardOctave, keyboardScale), [keyboardRoot, keyboardOctave, keyboardScale]);
 
-  // Undo/redo move through whole patch states; the preset menu no longer
-  // describes the result, so it resets to None.
   function undoPatch() {
-    if (!canUndo) return;
-    undo();
-    setSelectedPresetId("");
+    if (canUndo) undo();
   }
 
   function redoPatch() {
-    if (!canRedo) return;
-    redo();
-    setSelectedPresetId("");
+    if (canRedo) redo();
   }
 
   const undoShortcutRef = useRef(null);
@@ -606,6 +572,21 @@ function App() {
     );
   }
 
+  function addFilterEnvelopeModulator() {
+    if (isLocked("group-modulators") || isLocked("group-routing")) return;
+    setModulation((current) => sanitizeModulation(addFilterEnvelope(current, { attack: 0.005, decay: 0.25, sustain: 0.4, release: 0.3, amount: 2000 }).modulation));
+    setOpenSections((current) => (current.includes("modulation") ? current : [...current, "modulation"]));
+  }
+
+  // Turns on the first free oscillator slot.
+  function addOscillator() {
+    if (isLocked("group-oscillators")) return;
+    const slot = oscillators.find((osc) => !osc.enabled && !isLocked(`osc-${osc.id}`));
+    if (!slot) return;
+    updateOscillator(slot.id, "enabled", true);
+    setOpenSections((current) => [...current, `osc-${slot.id}`]);
+  }
+
   function selectOscillatorWave(id, type) {
     if (isLocked(`osc-${id}`) || isLocked("group-oscillators")) return;
 
@@ -638,7 +619,6 @@ function App() {
 
   function randomizeParameters() {
     checkpoint();
-    setSelectedPresetId("");
     const app = appRef.current;
     if (app) {
       app.classList.remove("is-randomizing");
@@ -646,32 +626,24 @@ function App() {
       app.classList.add("is-randomizing");
     }
 
-    // With every section frozen, the categories stay too: Type and Space
-    // shape the sound directly (drum pitch drops, panning), so re-rolling
-    // them would still change a fully frozen patch.
-    const sectionFrozen = (key) => isLocked(key) || (key === "group-noise" && isLocked("group-oscillators"));
-    const everythingFrozen =
-      (isLocked("group-oscillators") || oscillators.every((osc) => isLocked(`osc-${osc.id}`))) &&
-      ["group-noise", "group-object", "group-modulators", "group-routing", "group-voice", "group-envelope", "group-filter", ...effectLockKeys].every(sectionFrozen);
-    const shouldRollAxis = (axis) => !everythingFrozen && !isLocked(`macro-${axis}`);
-    const mode = shouldRollAxis("quality") ? pick(randomizeModes).id : randomizeMode;
+    // The four categories steer the roll and can be locked. Quality,
+    // transient, density and register vary the result too, but are picked
+    // fresh every time.
+    const shouldRollAxis = (axis) => !isLocked(`macro-${axis}`);
+    const mode = pick(randomizeModes).id;
     const type = shouldRollAxis("type") ? pick(synthTypeOptions).id : synthType;
     const character = shouldRollAxis("character") ? pick(characterOptions).id : synthCharacter;
     const motion = shouldRollAxis("motion") ? pick(motionOptions).id : synthMotion;
     const space = shouldRollAxis("space") ? pick(spaceOptions).id : synthSpace;
-    const transient = shouldRollAxis("transient") ? pick(transientOptions).id : synthTransient;
-    const density = shouldRollAxis("density") ? pick(densityOptions).id : synthDensity;
-    const register = shouldRollAxis("register") ? pick(registerOptions).id : synthRegister;
+    const transient = pick(transientOptions).id;
+    const density = pick(densityOptions).id;
+    const register = pick(registerOptions).id;
     const chance = (p) => Math.random() < p;
 
-    if (shouldRollAxis("quality")) setRandomizeMode(mode);
     if (shouldRollAxis("type")) setSynthType(type);
     if (shouldRollAxis("character")) setSynthCharacter(character);
     if (shouldRollAxis("motion")) setSynthMotion(motion);
     if (shouldRollAxis("space")) setSynthSpace(space);
-    if (shouldRollAxis("transient")) setSynthTransient(transient);
-    if (shouldRollAxis("density")) setSynthDensity(density);
-    if (shouldRollAxis("register")) setSynthRegister(register);
     const motionProfiles = {
       still: { targets: ["off"], rate: [0.05, 0.4], pitchDepth: [0, 8], filterDepth: [0, 80] },
       subtle: { targets: ["off", "filter", "pitch"], rate: [0.05, 1.4], pitchDepth: [2, 18], filterDepth: [60, 550] },
@@ -916,7 +888,7 @@ function App() {
       return clamp(baseOctave + registerProfile.shift + wideShift, -2, 2);
     };
     const biasedChance = (alreadyOn, key) => {
-      const noiseRequired = noiseRequiredTypes.includes(type);
+      const noiseRequired = noiseHeavyTypes.includes(type);
       const base =
         key === "noise" && !noiseRequired
           ? alreadyOn
@@ -943,7 +915,7 @@ function App() {
       reverb: biasedChance(profile.reverb, "reverb"),
     };
 
-    if (noiseRequiredTypes.includes(type)) {
+    if (noiseHeavyTypes.includes(type)) {
       effectOn.noise = true;
     }
 
@@ -1032,10 +1004,12 @@ function App() {
     const oscillatorLocked = (osc) => isLocked("group-oscillators") || isLocked(`osc-${osc.id}`);
     const layerOn = oscillators.map((osc, index) => (oscillatorLocked(osc) ? osc.enabled : shouldEnableLayer(index)));
     if (!layerOn.some(Boolean) && !effectOn.noise) {
-      if (noiseRequiredTypes.includes(type) || isLocked("group-oscillators")) effectOn.noise = true;
+      if (noiseHeavyTypes.includes(type) || isLocked("group-oscillators")) effectOn.noise = true;
       else layerOn[oscillators.findIndex((osc) => !oscillatorLocked(osc))] = true;
     }
 
+    // Wide and Scattered spaces spread the oscillators across the stereo field.
+    const enabledCount = layerOn.filter(Boolean).length;
     if (!isLocked("group-oscillators")) {
       setOscillators((current) =>
         current.map((osc, index) => {
@@ -1053,26 +1027,23 @@ function App() {
             octave: applyRegisterOctave(baseOctave, index),
             detune: randInt(-detuneRange, detuneRange),
             gain: Number(nextGain.toFixed(2)),
-            phase: randInt(0, 360),
+            phase: 0,
+            pan: layerOn[index] ? getSpacePan(space, layerOn.slice(0, index).filter(Boolean).length, enabledCount) : 0,
             ...rollOscillatorExtras(index),
           };
         })
       );
     }
 
+    let nextFilterType = filterType;
     if (!isLocked("group-filter")) {
       const formantChance = ["hollow", "dreamy", "glassy"].includes(character) ? 0.18 : 0.04;
       const combChance = character === "metallic" ? 0.2 : 0.03;
       const filterRoll = Math.random();
       const specialFilter = isPercussiveType && type !== "perc" ? null : filterRoll < formantChance ? "formant" : filterRoll < formantChance + combChance ? "comb" : null;
-      setFilterType(specialFilter || pick(characterProfile.forceFilter || typeProfile.filter));
+      nextFilterType = specialFilter || pick(characterProfile.forceFilter || typeProfile.filter);
+      setFilterType(nextFilterType);
       setFilterVowel(rand(0, 4, 2));
-
-      // The filter envelope gets its own timing, shaped by the transient.
-      setFilterAttack(clamp(rand(...typeProfile.attack, 3) * transientProfile.attack, 0.001, 1.5));
-      setFilterDecay(clamp(rand(...typeProfile.decay, 3) * transientProfile.decay * rand(0.6, 1.6), 0.005, 2));
-      setFilterSustain(clamp(type === "pluck" || isPercussiveType ? rand(0, 0.25) : rand(0.15, 0.8), 0, 1));
-      setFilterRelease(clamp(rand(...typeProfile.release, 2) * transientProfile.release, 0.02, 3));
 
       const secondFilter = chance(mode === "industrial" ? 0.45 : 0.25);
       setFilter2Enabled(secondFilter);
@@ -1085,6 +1056,16 @@ function App() {
       }
     }
 
+    // The filter envelope (an envelope routed to Filter 1) gets its own
+    // timing, shaped by the transient.
+    const filterEnvelope = {
+      attack: clamp(rand(...typeProfile.attack, 3) * transientProfile.attack, 0.001, 1.5),
+      decay: clamp(rand(...typeProfile.decay, 3) * transientProfile.decay * rand(0.6, 1.6), 0.005, 2),
+      sustain: clamp(type === "pluck" || isPercussiveType ? rand(0, 0.25) : rand(0.15, 0.8), 0, 1),
+      release: clamp(rand(...typeProfile.release, 2) * transientProfile.release, 0.02, 3),
+      amount: randInt(...typeProfile.envelope),
+    };
+
     // Pre-filter drive lives in the Drive section, so only Drive's freeze holds it.
     const filterDriveChance = ["gritty", "buzzy"].includes(character) || mode === "industrial" ? 0.5 : 0.15;
     setIfUnlocked(setFilterDrive, chance(filterDriveChance) ? rand(0.1, 0.4 + 0.3 * (wildness - 1), 2) : 0, "group-texture");
@@ -1094,9 +1075,9 @@ function App() {
     setIfUnlocked(setSustain, clamp(rand(...typeProfile.sustain) * transientProfile.sustain, 0, 1), "group-envelope");
     setIfUnlocked(setRelease, clamp(rand(...typeProfile.release) * transientProfile.release, 0.01, 2), "group-envelope");
 
-    setIfUnlocked(setFilterCutoff, randInt(Math.min(...scaledCutoff), Math.max(...scaledCutoff)), "group-filter");
+    const nextCutoff = isLocked("group-filter") ? filterCutoff : randInt(Math.min(...scaledCutoff), Math.max(...scaledCutoff));
+    setIfUnlocked(setFilterCutoff, nextCutoff, "group-filter");
     setIfUnlocked(setFilterResonance, clamp(rand(typeProfile.resonance[0], mode === "clean" ? Math.min(typeProfile.resonance[1], 4.8) : typeProfile.resonance[1], 1) + characterProfile.resonanceAdd, 0.1, 18), "group-filter");
-    setIfUnlocked(setFilterEnvelopeAmount, randInt(...typeProfile.envelope), "group-filter");
 
     const allowedMotionTargets = motionProfile.targets.filter((target) => typeProfile.lfoTargets.includes(target) || target === "off");
     const nextTarget = pick(allowedMotionTargets.length > 0 ? allowedMotionTargets : ["off"]);
@@ -1107,16 +1088,22 @@ function App() {
     if (!noiseLocked) setNoiseEnabled(effectOn.noise);
     if (!isLocked("group-chorus")) setChorusEnabled(effectOn.chorus);
     if (!isLocked("group-delay")) setDelayEnabled(effectOn.delay);
-    if (!isLocked("group-industrial")) {
-      setBitcrushEnabled(effectOn.bitcrush);
-      setRingModEnabled(effectOn.ring);
-    }
+    if (!isLocked("group-crush")) setBitcrushEnabled(effectOn.bitcrush);
+    if (!isLocked("group-ring")) setRingModEnabled(effectOn.ring);
     if (!isLocked("group-reverb")) setReverbEnabled(effectOn.reverb);
 
-    const noiseHeavyType = noiseRequiredTypes.includes(type);
+    const noiseHeavyType = noiseHeavyTypes.includes(type);
     const noiseMin = type === "snare" || type === "clap" ? 0.012 : noiseHeavyType ? 0.05 : 0.002;
     const noiseMax = type === "snare" || type === "clap" ? 0.052 : noiseHeavyType ? 0.16 : mode === "industrial" || character === "gritty" ? 0.032 : 0.018;
-    if (!noiseLocked) setNoiseLevel(effectOn.noise ? rand(noiseMin * transientProfile.noiseScale, noiseMax * transientProfile.noiseScale, 3) : 0);
+    if (!noiseLocked) {
+      setNoiseLevel(effectOn.noise ? rand(noiseMin * transientProfile.noiseScale, noiseMax * transientProfile.noiseScale, 3) : 0);
+      // Each type has its noise color, and snares and claps get a snap.
+      const color = getTypeNoiseColor(type, nextCutoff);
+      setNoiseFilterType(color.noiseFilterType);
+      setNoiseColor(color.noiseColor);
+      setNoiseResonance(color.noiseResonance);
+      setNoiseSnap(getTypeNoiseSnap(type));
+    }
     setIfUnlocked(setDrive, clamp(rand(type === "kick" ? 0.08 : mode === "industrial" ? 0.18 : 0, profile.driveMax, 2) + characterProfile.driveAdd, 0, 1), "group-texture");
     if (!isLocked("group-texture")) {
       setDistortionType(characterProfile.distortion ? pick(characterProfile.distortion) : mode === "clean" ? pick(["softClip", "asymmetric"]) : pick(distortionTypes));
@@ -1132,11 +1119,12 @@ function App() {
     setIfUnlocked(setDelayFeedback, effectOn.delay ? rand(...spaceProfile.delayFeedback, 2) : 0, "group-delay");
     setIfUnlocked(setDelayMix, effectOn.delay ? rand(...spaceProfile.delayMix, 2) : 0, "group-delay");
 
-    setIfUnlocked(setBitcrushBits, effectOn.bitcrush ? randInt(4, 14) : 16, "group-industrial");
-    setIfUnlocked(setBitcrushAmount, effectOn.bitcrush ? rand(0.08, profile.crushMax, 2) : 0, "group-industrial");
-    setIfUnlocked(setRingModRate, randInt(mode === "clean" ? 12 : 18, 360), "group-industrial");
-    setIfUnlocked(setRingModMix, effectOn.ring ? rand(0.04, profile.ringMax, 2) : 0, "group-industrial");
+    setIfUnlocked(setBitcrushBits, effectOn.bitcrush ? randInt(4, 14) : 16, "group-crush");
+    setIfUnlocked(setBitcrushAmount, effectOn.bitcrush ? rand(0.08, profile.crushMax, 2) : 0, "group-crush");
+    setIfUnlocked(setRingModRatio, ringRateToRatio(randInt(20, 360)), "group-ring");
+    setIfUnlocked(setRingModMix, effectOn.ring ? rand(0.04, profile.ringMax, 2) : 0, "group-ring");
     setIfUnlocked(setToneCutoff, clamp(Math.round(randInt(type === "bass" || type === "kick" ? 800 : mode === "industrial" ? 1200 : 2800, 12000) * characterProfile.toneScale), 400, 16000), "group-texture");
+
     setIfUnlocked(setToneResonance, rand(0.2, mode === "industrial" ? 6.5 : 4.2, 1), "group-texture");
 
     setIfUnlocked(setReverbDecay, rand(...spaceProfile.reverbDecay, 2), "group-reverb");
@@ -1172,7 +1160,10 @@ function App() {
           activeChance: baseChance * [1, 0.7, 0.5][index],
         })
       );
-      const generated = migrateLegacyModulation({ lfoTarget: nextTarget, lfoRate: rolledLfoRate, lfoDepth: rolledLfoDepth, shapers: rolledShapers, modMatrix: [] });
+      let generated = migrateLegacyModulation({ lfoTarget: nextTarget, lfoRate: rolledLfoRate, lfoDepth: rolledLfoDepth, shapers: rolledShapers, modMatrix: [] });
+      // Formant and comb filters have no cutoff for an envelope to sweep.
+      if (nextFilterType !== "formant" && nextFilterType !== "comb") generated = addFilterEnvelope(generated, filterEnvelope).modulation;
+      generated = addPitchDrop(generated, type);
       setModulation((current) =>
         sanitizeModulation({
           modulators: generated.modulators,
@@ -1263,10 +1254,15 @@ function App() {
 
   // Every setting the voice engine reads, gathered for buildVoice.
   const sound = {
-    filterAttack,
-    filterDecay,
-    filterSustain,
-    filterRelease,
+    version: soundVersion,
+    oscillators,
+    attack,
+    decay,
+    sustain,
+    release,
+    filterType,
+    filterCutoff,
+    filterResonance,
     filterDrive,
     filterVowel,
     filter2Enabled,
@@ -1274,47 +1270,41 @@ function App() {
     filter2Cutoff,
     filter2Resonance,
     filter2Routing,
-    tempo: autoTempo,
-    tempoEpoch,
-    attack,
-    bitcrushAmount,
-    bitcrushBits,
+    modal,
+    modulation,
+    noiseEnabled,
+    noiseLevel,
+    noiseFilterType,
+    noiseColor,
+    noiseResonance,
+    noiseSnap,
+    drive,
+    distortionType,
+    toneCutoff,
+    toneResonance,
     bitcrushEnabled,
-    chorusDepthMs,
+    bitcrushBits,
+    bitcrushAmount,
+    ringModEnabled,
+    ringModRatio,
+    ringModMix,
     chorusEnabled,
     chorusMix,
     chorusRate,
-    decay,
-    delayEnabled,
-    delayFeedback,
-    delayMix,
-    delayTime,
-    distortionType,
-    drive,
-    filterCutoff,
-    filterEnvelopeAmount,
-    filterResonance,
-    filterType,
-    noiseEnabled,
-    noiseLevel,
-    oscillators,
-    reverbDecay,
-    reverbEnabled,
-    reverbMix,
-    ringModEnabled,
-    ringModMix,
-    ringModRate,
-    sustain,
-    synthSpace,
-    synthType,
-    toneCutoff,
-    toneResonance,
-    modal,
-    modulation,
-    delaySync,
-    delayDivision,
+    chorusDepthMs,
     chorusSync,
     chorusDivision,
+    delayEnabled,
+    delayTime,
+    delayFeedback,
+    delayMix,
+    delaySync,
+    delayDivision,
+    reverbEnabled,
+    reverbDecay,
+    reverbMix,
+    tempo: autoTempo,
+    tempoEpoch,
   };
 
   // The shared effects bus follows the patch's chorus, delay and reverb
@@ -1834,26 +1824,16 @@ function App() {
 
   function getPatchJson() {
     return {
+      version: soundVersion,
       name: patchName,
       createdWith: "Fourier Foundry",
-      randomizer: {
-        quality: randomizeMode,
-        type: synthType,
-        character: synthCharacter,
-        motion: synthMotion,
-        space: synthSpace,
-        transient: synthTransient,
-        density: synthDensity,
-        register: synthRegister,
-      },
+      randomizer: { type: synthType, character: synthCharacter, motion: synthMotion, space: synthSpace },
       oscillators,
       envelope: { attack, decay, sustain, release },
       filter: {
         type: filterType,
         cutoff: filterCutoff,
         resonance: filterResonance,
-        envelopeAmount: filterEnvelopeAmount,
-        envelope: { attack: filterAttack, decay: filterDecay, sustain: filterSustain, release: filterRelease },
         drive: filterDrive,
         vowel: filterVowel,
         filter2: { enabled: filter2Enabled, type: filter2Type, cutoff: filter2Cutoff, resonance: filter2Resonance, routing: filter2Routing },
@@ -1863,11 +1843,12 @@ function App() {
       object: modal,
       modifiers: {
         noiseLevel,
+        noise: { filterType: noiseFilterType, color: noiseColor, resonance: noiseResonance, snap: noiseSnap },
         drive,
         distortionType,
         bitcrushBits,
         bitcrushAmount,
-        ringModRate,
+        ringModRatio,
         ringModMix,
         toneCutoff,
         toneResonance,
@@ -1896,140 +1877,142 @@ function App() {
     };
   }
 
-  const legacyOptionIds = {
-    quality: { chaos: "industrial" },
-    space: { cavern: "wide" },
-    transient: { pluck: "pick" },
-    register: { sub: "low", wide: "spread" },
-  };
+  const legacySpaceIds = { cavern: "wide" };
 
   function getValidOption(options, value, fallback) {
     return options.some((option) => option.id === value) ? value : fallback;
   }
 
-  function applyImportedPatch(patch) {
-    if (!patch || typeof patch !== "object") return;
+  // Loads a saved patch of any version. Older ones go through upgradeSound,
+  // which turns settings that used to be hidden into today's controls.
+  function applyImportedPatch(json) {
+    if (!json || typeof json !== "object") return;
     checkpoint();
 
-    const randomizer = patch.randomizer || {};
-    const envelope = patch.envelope || {};
-    const importedFilter = patch.filter || {};
-    const importedLfo = patch.lfo || {};
-    const modifiers = patch.modifiers || {};
-    const enabled = modifiers.enabled || {};
-
-    setPatchName(typeof patch.name === "string" && patch.name.trim() ? patch.name : "Imported Patch");
-
-    if (Array.isArray(patch.oscillators)) {
-      setOscillators((current) =>
-        current.map((fallbackOsc, index) => {
-          const imported = patch.oscillators[index] || {};
-
-          return {
-            ...fallbackOsc,
-            enabled: Boolean(imported.enabled ?? fallbackOsc.enabled),
-            type: waveTypes.includes(imported.type) ? imported.type : fallbackOsc.type,
-            octave: clamp(Number(imported.octave ?? fallbackOsc.octave), -2, 2),
-            detune: clamp(Number(imported.detune ?? fallbackOsc.detune), -50, 50),
-            gain: clamp(Number(imported.gain ?? fallbackOsc.gain), 0, 0.8),
-            phase: clamp(Number(imported.phase ?? fallbackOsc.phase), 0, 360),
-            wave: sanitizeShape(imported.wave, fallbackOsc.wave),
-            unison: clamp(Math.round(Number(imported.unison ?? oscillatorDefaults.unison)), 1, 7),
-            unisonSpread: clamp(Number(imported.unisonSpread ?? oscillatorDefaults.unisonSpread), 0, 100),
-            mod: ["none", "fm", "sync"].includes(imported.mod) ? imported.mod : "none",
-            modAmount: clamp(Number(imported.modAmount ?? oscillatorDefaults.modAmount), 0, 16),
-            modRatio: fmRatios.includes(Number(imported.modRatio)) ? Number(imported.modRatio) : 1,
-            morph: clamp(Number(imported.morph ?? 0), 0, 1),
-            morphType: waveTypes.includes(imported.morphType) ? imported.morphType : oscillatorDefaults.morphType,
-            morphWave: sanitizeShape(imported.morphWave, undefined),
-          };
-        })
-      );
-    }
-
-
-    setRandomizeMode(getValidOption(randomizeModes, legacyOptionIds.quality[randomizer.quality] ?? randomizer.quality, "balanced"));
-    setSynthType(getValidOption(synthTypeOptions, randomizer.type, "lead"));
-    setSynthCharacter(getValidOption(characterOptions, randomizer.character, "neutral"));
-    setSynthMotion(getValidOption(motionOptions, randomizer.motion, "subtle"));
-    setSynthSpace(getValidOption(spaceOptions, legacyOptionIds.space[randomizer.space] ?? randomizer.space, "room"));
-    setSynthTransient(getValidOption(transientOptions, legacyOptionIds.transient[randomizer.transient] ?? randomizer.transient, "punch"));
-    setSynthDensity(getValidOption(densityOptions, randomizer.density, "layered"));
-    setSynthRegister(getValidOption(registerOptions, legacyOptionIds.register[randomizer.register] ?? randomizer.register, "mid"));
-
-    setAttack(clamp(Number(envelope.attack ?? attack), 0.001, 1));
-    setDecay(clamp(Number(envelope.decay ?? decay), 0.001, 1));
-    setSustain(clamp(Number(envelope.sustain ?? sustain), 0, 1));
-    setRelease(clamp(Number(envelope.release ?? release), 0.01, 2));
-
-    setFilterType(filterTypes.includes(importedFilter.type) ? importedFilter.type : "lowpass");
-    setFilterCutoff(clamp(Number(importedFilter.cutoff ?? filterCutoff), 80, 12000));
-    setFilterResonance(clamp(Number(importedFilter.resonance ?? filterResonance), 0.1, 18));
-    setFilterEnvelopeAmount(clamp(Number(importedFilter.envelopeAmount ?? filterEnvelopeAmount), -5000, 8000));
-    // Patches from before the separate filter envelope used the amp envelope's timing.
-    const filterEnvelope = importedFilter.envelope || envelope;
-    setFilterAttack(clamp(Number(filterEnvelope.attack ?? 0.005), 0.001, 2));
-    setFilterDecay(clamp(Number(filterEnvelope.decay ?? 0.25), 0.001, 2));
-    setFilterSustain(clamp(Number(filterEnvelope.sustain ?? 0.4), 0, 1));
-    setFilterRelease(clamp(Number(filterEnvelope.release ?? 0.3), 0.01, 3));
-    setFilterDrive(clamp(Number(importedFilter.drive ?? 0), 0, 1));
-    setFilterVowel(clamp(Number(importedFilter.vowel ?? 0), 0, 4));
+    const randomizer = json.randomizer || {};
+    const envelope = json.envelope || {};
+    const importedFilter = json.filter || {};
     const importedFilter2 = importedFilter.filter2 || {};
-    setFilter2Enabled(Boolean(importedFilter2.enabled));
-    setFilter2Type(filter2Types.includes(importedFilter2.type) ? importedFilter2.type : "highpass");
-    setFilter2Cutoff(clamp(Number(importedFilter2.cutoff ?? 180), 20, 16000));
-    setFilter2Resonance(clamp(Number(importedFilter2.resonance ?? 0.7), 0.1, 18));
-    setFilter2Routing(importedFilter2.routing === "parallel" ? "parallel" : "serial");
+    const importedLfo = json.lfo || {};
+    const importedVoice = json.voice || {};
+    const modifiers = json.modifiers || {};
+    const noise = modifiers.noise || {};
+    const enabled = modifiers.enabled || {};
+    const fallback = initialPatchState;
+    const num = (value, defaultValue, min, max) => {
+      const parsed = Number(value);
+      return clamp(Number.isFinite(parsed) ? parsed : defaultValue, min, max);
+    };
+    const pickFrom = (list, value, defaultValue) => (list.includes(value) ? value : defaultValue);
+    const isCurrent = json.version >= soundVersion;
+    // Patches from before the separate filter envelope used the amp envelope's timing.
+    const legacyFilterEnvelope = importedFilter.envelope || envelope;
 
-    const importedVoice = patch.voice || {};
-    setVoiceMode(voiceModes.includes(importedVoice.mode) ? importedVoice.mode : "poly");
-    setGlideTime(clamp(Number(importedVoice.glide ?? 0.08), 0, 1));
-    setOttEnabled(Boolean(modifiers.ott?.enabled));
-    setOttDepth(clamp(Number(modifiers.ott?.depth ?? 0.5), 0, 1));
-
-    // Older patches (one LFO, three shapers, mod matrix) convert to modulators.
-    setModulation(
-      readModulation({
-        modulation: patch.modulation,
+    const loaded = {
+      version: isCurrent ? soundVersion : undefined,
+      patchName: typeof json.name === "string" && json.name.trim() ? json.name : "Imported Patch",
+      synthType: getValidOption(synthTypeOptions, randomizer.type, "lead"),
+      synthCharacter: getValidOption(characterOptions, randomizer.character, "neutral"),
+      synthMotion: getValidOption(motionOptions, randomizer.motion, "subtle"),
+      synthSpace: getValidOption(spaceOptions, legacySpaceIds[randomizer.space] ?? randomizer.space, "room"),
+      oscillators: initialOscillators.map((fallbackOsc, index) => {
+        const imported = (Array.isArray(json.oscillators) && json.oscillators[index]) || {};
+        return {
+          ...fallbackOsc,
+          enabled: Boolean(imported.enabled ?? fallbackOsc.enabled),
+          type: pickFrom(waveTypes, imported.type, fallbackOsc.type),
+          octave: num(imported.octave, fallbackOsc.octave, -2, 2),
+          detune: num(imported.detune, fallbackOsc.detune, -50, 50),
+          gain: num(imported.gain, fallbackOsc.gain, 0, 0.8),
+          pan: num(imported.pan, 0, -1, 1),
+          // No longer a control; older patches keep theirs so they sound the same.
+          phase: num(imported.phase, 0, 0, 360),
+          wave: sanitizeShape(imported.wave, fallbackOsc.wave),
+          unison: Math.round(num(imported.unison, 1, 1, 7)),
+          unisonSpread: num(imported.unisonSpread, 20, 0, 100),
+          mod: pickFrom(["none", "fm", "sync"], imported.mod, "none"),
+          modAmount: num(imported.modAmount, 2, 0, 16),
+          modRatio: fmRatios.includes(Number(imported.modRatio)) ? Number(imported.modRatio) : 1,
+          morph: num(imported.morph, 0, 0, 1),
+          morphType: pickFrom(waveTypes, imported.morphType, oscillatorDefaults.morphType),
+          morphWave: sanitizeShape(imported.morphWave, undefined),
+        };
+      }),
+      attack: num(envelope.attack, fallback.attack, 0.001, 1),
+      decay: num(envelope.decay, fallback.decay, 0.001, 1),
+      sustain: num(envelope.sustain, fallback.sustain, 0, 1),
+      release: num(envelope.release, fallback.release, 0.01, 2),
+      filterType: pickFrom(filterTypes, importedFilter.type, "lowpass"),
+      filterCutoff: num(importedFilter.cutoff, fallback.filterCutoff, 80, 12000),
+      filterResonance: num(importedFilter.resonance, fallback.filterResonance, 0.1, 18),
+      filterDrive: num(importedFilter.drive, 0, 0, 1),
+      filterVowel: num(importedFilter.vowel, 0, 0, 4),
+      filter2Enabled: Boolean(importedFilter2.enabled),
+      filter2Type: pickFrom(filter2Types, importedFilter2.type, "highpass"),
+      filter2Cutoff: num(importedFilter2.cutoff, 180, 20, 16000),
+      filter2Resonance: num(importedFilter2.resonance, 0.7, 0.1, 18),
+      filter2Routing: importedFilter2.routing === "parallel" ? "parallel" : "serial",
+      voiceMode: pickFrom(voiceModes, importedVoice.mode, "poly"),
+      glideTime: num(importedVoice.glide, 0.08, 0, 1),
+      ottEnabled: Boolean(modifiers.ott?.enabled),
+      ottDepth: num(modifiers.ott?.depth, 0.5, 0, 1),
+      // Older patches (one LFO, three shapers, mod matrix) convert to modulators.
+      modulation: readModulation({
+        modulation: json.modulation,
         lfoTarget: importedLfo.target,
         lfoRate: importedLfo.rate,
         lfoDepth: importedLfo.depth,
-        shapers: patch.shapers,
-        modMatrix: patch.modulation?.matrix,
-        lfo2Rate: patch.modulation?.lfo2?.rate,
-        lfo2Wave: patch.modulation?.lfo2?.wave,
-      })
-    );
-    setModal(sanitizeModal(patch.object));
+        shapers: json.shapers,
+        modMatrix: json.modulation?.matrix,
+        lfo2Rate: json.modulation?.lfo2?.rate,
+        lfo2Wave: json.modulation?.lfo2?.wave,
+      }),
+      modal: sanitizeModal(json.object),
+      noiseEnabled: Boolean(enabled.noise),
+      noiseLevel: num(modifiers.noiseLevel, 0, 0, 0.3),
+      noiseFilterType: pickFrom(noiseFilterTypes.map(([id]) => id), noise.filterType, "bandpass"),
+      noiseColor: num(noise.color, 2500, 40, 16000),
+      noiseResonance: num(noise.resonance, 0.8, 0.1, 18),
+      noiseSnap: pickFrom(noiseSnaps.map(([id]) => id), noise.snap, "off"),
+      drive: num(modifiers.drive, 0, 0, 1),
+      distortionType: pickFrom(distortionTypes, modifiers.distortionType, "softClip"),
+      toneCutoff: num(modifiers.toneCutoff, 16000, 400, 16000),
+      toneResonance: num(modifiers.toneResonance, 0.7, 0.1, 8),
+      bitcrushEnabled: Boolean(enabled.bitcrush),
+      bitcrushBits: num(modifiers.bitcrushBits, 16, 2, 16),
+      bitcrushAmount: num(modifiers.bitcrushAmount, 0, 0, 1),
+      ringModEnabled: Boolean(enabled.ringMod),
+      ringModRatio: num(modifiers.ringModRatio, 1, 0.5, 8),
+      ringModMix: num(modifiers.ringModMix, 0, 0, 1),
+      chorusEnabled: Boolean(enabled.chorus),
+      chorusMix: num(modifiers.chorusMix, 0, 0, 1),
+      chorusRate: num(modifiers.chorusRate, 0.8, 0.05, 8),
+      chorusDepthMs: num(modifiers.chorusDepthMs, 4, 0, 18),
+      chorusSync: Boolean(modifiers.chorusSync),
+      chorusDivision: shaperDivisions[modifiers.chorusDivision] ? modifiers.chorusDivision : "1/2",
+      delayEnabled: Boolean(enabled.delay),
+      delayTime: num(modifiers.delayTime, 0.25, 0.04, 1.2),
+      delayFeedback: num(modifiers.delayFeedback, 0, 0, 0.85),
+      delayMix: num(modifiers.delayMix, 0, 0, 0.75),
+      delaySync: Boolean(modifiers.delaySync),
+      delayDivision: shaperDivisions[modifiers.delayDivision] ? modifiers.delayDivision : "1/8D",
+      reverbEnabled: Boolean(enabled.reverb),
+      reverbDecay: num(modifiers.reverbDecay, 1.2, 0.2, 6),
+      reverbMix: num(modifiers.reverbMix, 0, 0, 0.75),
+      // Read only by upgradeSound, for patches from before version 3.
+      filterEnvelopeAmount: num(importedFilter.envelopeAmount, 0, -5000, 8000),
+      filterAttack: num(legacyFilterEnvelope.attack, 0.005, 0.001, 2),
+      filterDecay: num(legacyFilterEnvelope.decay, 0.25, 0.001, 2),
+      filterSustain: num(legacyFilterEnvelope.sustain, 0.4, 0, 1),
+      filterRelease: num(legacyFilterEnvelope.release, 0.3, 0.01, 3),
+      ringModRate: num(modifiers.ringModRate, 48, 1, 600),
+    };
 
-    setNoiseLevel(clamp(Number(modifiers.noiseLevel ?? noiseLevel), 0, 0.3));
-    setDrive(clamp(Number(modifiers.drive ?? drive), 0, 1));
-    setDistortionType(distortionTypes.includes(modifiers.distortionType) ? modifiers.distortionType : "softClip");
-    setBitcrushBits(clamp(Number(modifiers.bitcrushBits ?? bitcrushBits), 2, 16));
-    setBitcrushAmount(clamp(Number(modifiers.bitcrushAmount ?? bitcrushAmount), 0, 1));
-    setRingModRate(clamp(Number(modifiers.ringModRate ?? ringModRate), 1, 600));
-    setRingModMix(clamp(Number(modifiers.ringModMix ?? ringModMix), 0, 1));
-    setToneCutoff(clamp(Number(modifiers.toneCutoff ?? toneCutoff), 400, 16000));
-    setToneResonance(clamp(Number(modifiers.toneResonance ?? toneResonance), 0.1, 8));
-    setChorusMix(clamp(Number(modifiers.chorusMix ?? chorusMix), 0, 1));
-    setChorusRate(clamp(Number(modifiers.chorusRate ?? chorusRate), 0.05, 8));
-    setChorusDepthMs(clamp(Number(modifiers.chorusDepthMs ?? chorusDepthMs), 0, 18));
-    setDelayTime(clamp(Number(modifiers.delayTime ?? delayTime), 0.04, 1.2));
-    setDelaySync(Boolean(modifiers.delaySync));
-    setDelayDivision(shaperDivisions[modifiers.delayDivision] ? modifiers.delayDivision : "1/8D");
-    setChorusSync(Boolean(modifiers.chorusSync));
-    setChorusDivision(shaperDivisions[modifiers.chorusDivision] ? modifiers.chorusDivision : "1/2");
-    setDelayFeedback(clamp(Number(modifiers.delayFeedback ?? delayFeedback), 0, 0.85));
-    setDelayMix(clamp(Number(modifiers.delayMix ?? delayMix), 0, 0.75));
-    setReverbDecay(clamp(Number(modifiers.reverbDecay ?? reverbDecay), 0.2, 6));
-    setReverbMix(clamp(Number(modifiers.reverbMix ?? reverbMix), 0, 0.75));
-
-    setNoiseEnabled(Boolean(enabled.noise ?? noiseEnabled));
-    setChorusEnabled(Boolean(enabled.chorus ?? chorusEnabled));
-    setDelayEnabled(Boolean(enabled.delay ?? delayEnabled));
-    setBitcrushEnabled(Boolean(enabled.bitcrush ?? bitcrushEnabled));
-    setRingModEnabled(Boolean(enabled.ringMod ?? ringModEnabled));
-    setReverbEnabled(Boolean(enabled.reverb ?? reverbEnabled));
+    const upgraded = isCurrent ? loaded : upgradeSound(loaded);
+    setPatch({
+      ...Object.fromEntries(Object.keys(initialPatchState).map((key) => [key, upgraded[key]])),
+      modulation: sanitizeModulation(upgraded.modulation),
+    });
   }
 
   function downloadPatchJson() {
@@ -2067,24 +2050,9 @@ function App() {
 
       if (!patchText) return;
       applyImportedPatch(JSON.parse(patchText));
-      setSelectedPresetId("");
     } finally {
       event.target.value = "";
     }
-  }
-
-  function handlePresetSelect(presetId) {
-    setSelectedPresetId(presetId);
-    if (!presetId) return;
-
-    const preset = builtInPresets.find((item) => item.id === presetId);
-    if (!preset) return;
-    const presetName = typeof preset.patch.name === "string" ? preset.patch.name.trim() : "";
-
-    applyImportedPatch({
-      ...JSON.parse(JSON.stringify(preset.patch)),
-      name: presetName || preset.label,
-    });
   }
 
   function getSamplerMapping(notes, safeName) {
@@ -2183,8 +2151,6 @@ function App() {
   }
 
   const allCategoryLocksActive = randomizeAxisLocks.every((axis) => isLocked(axis.key));
-  const randomizeModeMeta =
-    randomizeModes.find((mode) => mode.id === randomizeMode) || randomizeModes[0];
   const synthTypeMeta =
     synthTypeOptions.find((option) => option.id === synthType) || synthTypeOptions[0];
   const synthCharacterMeta =
@@ -2193,21 +2159,11 @@ function App() {
     motionOptions.find((option) => option.id === synthMotion) || motionOptions[0];
   const synthSpaceMeta =
     spaceOptions.find((option) => option.id === synthSpace) || spaceOptions[0];
-  const synthTransientMeta =
-    transientOptions.find((option) => option.id === synthTransient) || transientOptions[0];
-  const synthDensityMeta =
-    densityOptions.find((option) => option.id === synthDensity) || densityOptions[2];
-  const synthRegisterMeta =
-    registerOptions.find((option) => option.id === synthRegister) || registerOptions[2];
   const macroFields = [
-    { axis: "quality", label: "Quality", value: randomizeMode, setValue: setRandomizeMode, options: randomizeModes, meta: randomizeModeMeta },
     { axis: "type", label: "Type", value: synthType, setValue: setSynthType, options: synthTypeOptions, meta: synthTypeMeta },
     { axis: "character", label: "Character", value: synthCharacter, setValue: setSynthCharacter, options: characterOptions, meta: synthCharacterMeta },
     { axis: "motion", label: "Motion", value: synthMotion, setValue: setSynthMotion, options: motionOptions, meta: synthMotionMeta },
     { axis: "space", label: "Space", value: synthSpace, setValue: setSynthSpace, options: spaceOptions, meta: synthSpaceMeta },
-    { axis: "transient", label: "Transient", value: synthTransient, setValue: setSynthTransient, options: transientOptions, meta: synthTransientMeta },
-    { axis: "density", label: "Density", value: synthDensity, setValue: setSynthDensity, options: densityOptions, meta: synthDensityMeta },
-    { axis: "register", label: "Register", value: synthRegister, setValue: setSynthRegister, options: registerOptions, meta: synthRegisterMeta },
   ];
   const filterVisualSettings = {
     stage1: { type: filterType, cutoff: filterCutoff, resonance: filterResonance, vowel: filterVowel },
@@ -2236,6 +2192,12 @@ function App() {
     reverbMix,
   };
   const allEffectsFrozen = effectLockKeys.every((key) => isLocked(key));
+  const voiceFrozen = voiceLockKeys.every((key) => isLocked(key));
+  const modulationFrozen = modulationLockKeys.every((key) => isLocked(key));
+  // The envelope sweeping the cutoff, if there is one.
+  const filterEnvelopeRoute = modulation.routes.find(
+    (route) => route.target === "filterHz" && modulation.modulators.some((item) => item.id === route.source && item.kind === "env")
+  );
   const activeEffectNames = [
     [ottEnabled, "OTT"],
     [bitcrushEnabled, "Crush"],
@@ -2274,10 +2236,7 @@ function App() {
 
           <button
             className="patch-button topbar-secondary"
-            onClick={() => {
-              setSelectedPresetId("");
-              applyImportedPatch(initPatch);
-            }}
+            onClick={() => applyImportedPatch(initPatch)}
             title="Back to a single sine oscillator with everything else off"
           >
             <RotateCcw size={14} />
@@ -2292,20 +2251,6 @@ function App() {
               <Redo2 size={14} />
             </button>
           </div>
-
-          {builtInPresets.length > 0 && (
-            <label className="preset-label">
-              Preset
-              <select value={selectedPresetId} onChange={(e) => handlePresetSelect(e.target.value)}>
-                <option value="">None</option>
-                {builtInPresets.map((preset) => (
-                  <option key={preset.id} value={preset.id}>
-                    {preset.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
 
           <button
             type="button"
@@ -2399,13 +2344,13 @@ function App() {
             title="Oscillators"
             icon={<Layers size={15} />}
             preview={<WavePreview values={oscillatorMixSamples(oscillators)} />}
-            summary={`${oscillators.filter((osc) => osc.enabled).length} of ${oscillators.length} on`}
+            summary={`${oscillators.filter((osc) => osc.enabled).length} of ${oscillators.length} on${noiseEnabled ? " · noise" : ""}`}
             open={isSectionOpen("oscillators")}
             onToggle={() => toggleSection("oscillators")}
             className={isLocked("group-oscillators") ? "frozen" : ""}
             actions={<GroupLockButton locked={isLocked("group-oscillators")} label="Oscillators" onToggle={() => toggleLock("group-oscillators")} />}
           >
-            {oscillators.map((osc) => {
+            {oscillators.filter((osc) => osc.enabled).map((osc) => {
               const sectionId = `osc-${osc.id}`;
               const isOpen = isSectionOpen(sectionId);
               const oscLocked = isLocked(`osc-${osc.id}`) || isLocked("group-oscillators");
@@ -2419,12 +2364,19 @@ function App() {
                   summary={`${osc.type}${(osc.morph ?? 0) > 0 ? `→${osc.morphType}` : ""} · ${osc.octave > 0 ? "+" : ""}${osc.octave} oct · ${osc.detune > 0 ? "+" : ""}${osc.detune}¢ · ${osc.gain.toFixed(2)}${(osc.unison ?? 1) > 1 ? ` · ×${osc.unison}` : ""}${osc.mod === "fm" ? " · FM" : osc.mod === "sync" ? " · sync" : ""}`}
                   open={isOpen}
                   onToggle={() => toggleSection(sectionId)}
-                  className={`${osc.enabled ? "" : "disabled"} ${isLocked(`osc-${osc.id}`) ? "frozen" : ""}`}
+                  className={isLocked(`osc-${osc.id}`) ? "frozen" : ""}
                   actions={
                     <>
                       <GroupLockButton locked={isLocked(`osc-${osc.id}`)} label={`Osc ${osc.id}`} onToggle={() => toggleLock(`osc-${osc.id}`)} />
-                      <button className={osc.enabled ? "toggle active" : "toggle"} onClick={() => updateOscillator(osc.id, "enabled", !osc.enabled)} disabled={oscLocked}>
-                        {osc.enabled ? "On" : "Off"}
+                      <button
+                        type="button"
+                        className="mod-slot-remove"
+                        onClick={() => updateOscillator(osc.id, "enabled", false)}
+                        disabled={oscLocked}
+                        title={`Remove Osc ${osc.id}`}
+                        aria-label={`Remove Osc ${osc.id}`}
+                      >
+                        <X size={12} />
                       </button>
                     </>
                   }
@@ -2453,7 +2405,7 @@ function App() {
                     <NumberControl label="Octave" value={osc.octave} min={-2} max={2} step={1} decimals={0} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "octave", value)} />
                     <NumberControl label="Detune" value={osc.detune} min={-50} max={50} step={1} unit="c" decimals={0} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "detune", value)} />
                     <NumberControl label="Gain" value={osc.gain} min={0} max={0.8} step={0.01} decimals={2} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "gain", value)} />
-                    <NumberControl label="Phase" value={osc.phase} min={0} max={360} step={1} unit="°" decimals={0} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "phase", value)} />
+                    <NumberControl label="Pan" value={osc.pan ?? 0} min={-1} max={1} step={0.01} decimals={2} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "pan", value)} />
                   </div>
 
                   <div className="osc-subhead">Morph to</div>
@@ -2511,10 +2463,19 @@ function App() {
               );
             })}
 
+            <button
+              type="button"
+              className="patch-button mod-add"
+              onClick={addOscillator}
+              disabled={isLocked("group-oscillators") || oscillators.every((osc) => osc.enabled || isLocked(`osc-${osc.id}`))}
+            >
+              <Plus size={13} />
+              Oscillator <span className="modulator-count">{oscillators.filter((osc) => osc.enabled).length}/{oscillators.length}</span>
+            </button>
             <Section
               level={2}
               title="Noise"
-              summary={noiseEnabled ? `level ${noiseLevel.toFixed(3)}` : "off"}
+              summary={noiseEnabled ? `${noiseFilterTypes.find(([id]) => id === noiseFilterType)?.[1].toLowerCase()} ${Math.round(noiseColor)} Hz · level ${noiseLevel.toFixed(3)}${noiseSnap !== "off" ? ` · ${noiseSnap} snap` : ""}` : noiseSnap !== "off" ? `${noiseSnap} snap` : "off"}
               open={isSectionOpen("noise")}
               onToggle={() => toggleSection("noise")}
               className={`${isLocked("group-noise") ? "frozen" : ""} ${noiseEnabled ? "" : "disabled"}`}
@@ -2528,7 +2489,25 @@ function App() {
               }
             >
               <NumberControl label="Level" value={noiseLevel} min={0} max={0.3} step={0.001} decimals={3} locked={isLocked("group-noise") || isLocked("group-oscillators")} onChange={setNoiseLevel} />
-              <p className="section-note">White noise mixed in with the oscillators, tuned by the patch type (airy for leads, snappy for drums).</p>
+              <div className="segmented">
+                {noiseFilterTypes.map(([id, label]) => (
+                  <button key={id} type="button" className={noiseFilterType === id ? "active" : ""} onClick={() => setNoiseFilterType(id)} disabled={isLocked("group-noise") || isLocked("group-oscillators")}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="param-grid">
+                <SliderControl label="Color" value={noiseColor} min={100} max={12000} unit="Hz" decimals={0} log disabled={isLocked("group-noise") || isLocked("group-oscillators")} onChange={setNoiseColor} />
+                <SliderControl label="Res" value={noiseResonance} min={0.1} max={10} step={0.1} decimals={1} disabled={isLocked("group-noise") || isLocked("group-oscillators")} onChange={setNoiseResonance} />
+              </div>
+              <div className="osc-subhead">Snap</div>
+              <div className="segmented" title="A short burst at the start of each note, even with the noise off">
+                {noiseSnaps.map(([id, label]) => (
+                  <button key={id} type="button" className={noiseSnap === id ? "active" : ""} onClick={() => setNoiseSnap(id)} disabled={isLocked("group-noise") || isLocked("group-oscillators")}>
+                    {label}
+                  </button>
+                ))}
+              </div>
             </Section>
           </Section>
         </div>
@@ -2621,13 +2600,17 @@ function App() {
           </Section>
 
           <Section
-            title="Modulators"
+            title="Modulation"
             icon={<Activity size={15} />}
-            summary={modulation.modulators.length ? modulation.modulators.map((item) => getModulatorLabel(item.id)).join(" · ") : "none"}
-            open={isSectionOpen("modulators")}
-            onToggle={() => toggleSection("modulators")}
-            className={isLocked("group-modulators") ? "frozen" : ""}
-            actions={<GroupLockButton locked={isLocked("group-modulators")} label="Modulators" onToggle={() => toggleLock("group-modulators")} />}
+            summary={
+              modulation.routes.length === 0
+                ? "No routes"
+                : modulation.routes.map((route) => `${getSourceInfo(route.source, modulation.modulators)?.label} → ${getModTarget(route.target)?.label}`).join(" · ")
+            }
+            open={isSectionOpen("modulation")}
+            onToggle={() => toggleSection("modulation")}
+            className={modulationFrozen ? "frozen" : ""}
+            actions={<GroupLockButton locked={modulationFrozen} label="Modulation" onToggle={() => setLockGroup(modulationLockKeys, !modulationFrozen)} />}
           >
             <ModulatorsPanel
               modulation={modulation}
@@ -2636,6 +2619,8 @@ function App() {
               disabled={isLocked("group-modulators")}
               routingDisabled={isLocked("group-routing")}
             />
+            <div className="osc-subhead">Routes</div>
+            <RoutingPanel modulation={modulation} onChange={setModulation} disabled={isLocked("group-routing")} />
           </Section>
         </div>
 
@@ -2643,13 +2628,20 @@ function App() {
           <Section
             title="Voice"
             icon={<Music size={15} />}
-            preview={<WavePreview values={glideSamples(voiceMode, glideTime)} />}
-            summary={voiceMode === "poly" ? "poly" : `${voiceMode} · glide ${formatSeconds(glideTime)}`}
+            preview={<WavePreview values={envelopeDisplaySamples(Math.max(attack, 0.006), decay, sustain, release)} />}
+            summary={`A ${formatSeconds(attack)} · D ${formatSeconds(decay)} · S ${sustain.toFixed(2)} · R ${formatSeconds(release)} · ${voiceMode === "poly" ? "poly" : `${voiceMode}, glide ${formatSeconds(glideTime)}`}`}
             open={isSectionOpen("voice")}
             onToggle={() => toggleSection("voice")}
-            className={isLocked("group-voice") ? "frozen" : ""}
-            actions={<GroupLockButton locked={isLocked("group-voice")} label="Voice" onToggle={() => toggleLock("group-voice")} />}
+            className={voiceFrozen ? "frozen" : ""}
+            actions={<GroupLockButton locked={voiceFrozen} label="Voice" onToggle={() => setLockGroup(voiceLockKeys, !voiceFrozen)} />}
           >
+            <WavePreview className="wave-preview large" width={320} height={70} values={envelopeDisplaySamples(Math.max(attack, 0.006), decay, sustain, release, 160)} />
+            <div className="param-grid">
+              <NumberControl label="Attack" value={attack} min={0.001} max={1} step={0.001} unit="s" decimals={3} locked={isLocked("group-envelope")} onChange={setAttack} />
+              <NumberControl label="Decay" value={decay} min={0.001} max={1} step={0.001} unit="s" decimals={3} locked={isLocked("group-envelope")} onChange={setDecay} />
+              <NumberControl label="Sustain" value={sustain} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-envelope")} onChange={setSustain} />
+              <NumberControl label="Release" value={release} min={0.01} max={2} step={0.01} unit="s" decimals={2} locked={isLocked("group-envelope")} onChange={setRelease} />
+            </div>
             <div className="segmented">
               {[["poly", "Poly"], ["mono", "Mono"], ["legato", "Legato"]].map(([mode, label]) => (
                 <button key={mode} type="button" className={voiceMode === mode ? "active" : ""} onClick={() => setVoiceMode(mode)} disabled={isLocked("group-voice")}>
@@ -2663,24 +2655,6 @@ function App() {
               {voiceMode === "legato" && "One note at a time; overlapping notes slide without restarting (808 slides)."}
             </p>
             <SliderControl label="Glide" value={glideTime} min={0} max={1} step={0.005} unit="s" decimals={3} disabled={isLocked("group-voice") || voiceMode === "poly"} onChange={setGlideTime} />
-          </Section>
-
-          <Section
-            title="Envelope"
-            icon={<Sparkles size={15} />}
-            preview={<WavePreview values={envelopeDisplaySamples(Math.max(attack, 0.006), decay, sustain, release)} />}
-            summary={`A ${formatSeconds(attack)} · D ${formatSeconds(decay)} · S ${sustain.toFixed(2)} · R ${formatSeconds(release)}`}
-            open={isSectionOpen("envelope")}
-            onToggle={() => toggleSection("envelope")}
-            className={isLocked("group-envelope") ? "frozen" : ""}
-            actions={<GroupLockButton locked={isLocked("group-envelope")} label="Envelope" onToggle={() => toggleLock("group-envelope")} />}
-          >
-            <div className="param-grid">
-              <NumberControl label="Attack" value={attack} min={0.001} max={1} step={0.001} unit="s" decimals={3} locked={isLocked("group-envelope")} onChange={setAttack} />
-              <NumberControl label="Decay" value={decay} min={0.001} max={1} step={0.001} unit="s" decimals={3} locked={isLocked("group-envelope")} onChange={setDecay} />
-              <NumberControl label="Sustain" value={sustain} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-envelope")} onChange={setSustain} />
-              <NumberControl label="Release" value={release} min={0.01} max={2} step={0.01} unit="s" decimals={2} locked={isLocked("group-envelope")} onChange={setRelease} />
-            </div>
           </Section>
 
           <Section
@@ -2719,25 +2693,22 @@ function App() {
               <NumberControl label={filterType === "comb" ? "Feedback" : "Res"} value={filterResonance} min={0.1} max={18} step={0.1} decimals={1} locked={isLocked("group-filter")} onChange={setFilterResonance} />
             </div>
 
-            <Section
-              level={2}
-              title="Filter envelope"
-              preview={<WavePreview values={envelopeDisplaySamples(Math.max(filterAttack, 0.006), filterDecay, filterSustain, filterRelease)} />}
-              summary={`${filterEnvelopeAmount >= 0 ? "+" : ""}${Math.round(filterEnvelopeAmount)} Hz · A ${formatSeconds(filterAttack)} · D ${formatSeconds(filterDecay)} · S ${filterSustain.toFixed(2)} · R ${formatSeconds(filterRelease)}`}
-              open={isSectionOpen("filter-envelope")}
-              onToggle={() => toggleSection("filter-envelope")}
-            >
-              {filterType === "formant" || filterType === "comb" ? (
-                <p className="section-note">The envelope moves the cutoff, so it has no effect on {filterType} filters.</p>
-              ) : null}
-              <div className="param-grid">
-                <NumberControl label="Amount" value={filterEnvelopeAmount} min={-5000} max={8000} step={1} unit="Hz" decimals={0} locked={isLocked("group-filter")} onChange={setFilterEnvelopeAmount} />
-                <NumberControl label="Attack" value={filterAttack} min={0.001} max={2} step={0.001} unit="s" decimals={3} locked={isLocked("group-filter")} onChange={setFilterAttack} />
-                <NumberControl label="Decay" value={filterDecay} min={0.001} max={2} step={0.001} unit="s" decimals={3} locked={isLocked("group-filter")} onChange={setFilterDecay} />
-                <NumberControl label="Sustain" value={filterSustain} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-filter")} onChange={setFilterSustain} />
-                <NumberControl label="Release" value={filterRelease} min={0.01} max={3} step={0.01} unit="s" decimals={2} locked={isLocked("group-filter")} onChange={setFilterRelease} />
-              </div>
-            </Section>
+            {filterEnvelopeRoute ? (
+              <p className="section-note">
+                Filter envelope: {getModulatorLabel(filterEnvelopeRoute.source)} moves the cutoff by {Math.round(filterEnvelopeRoute.amount)} Hz (edit it in Modulation).
+              </p>
+            ) : (
+              <button
+                type="button"
+                className="patch-button mod-add"
+                onClick={addFilterEnvelopeModulator}
+                disabled={modulationFrozen || filterType === "formant" || filterType === "comb" || modulation.routes.length >= maxRoutes || modulation.modulators.filter((item) => item.kind === "env").length >= maxEnvelopes}
+                title={filterType === "formant" || filterType === "comb" ? `${filterType} filters have no cutoff to sweep` : "Adds an envelope in Modulation, routed to the cutoff"}
+              >
+                <Plus size={13} />
+                Filter envelope
+              </button>
+            )}
 
             <Section
               level={2}
@@ -2772,22 +2743,6 @@ function App() {
                 <SliderControl label="Res" value={filter2Resonance} min={0.1} max={18} step={0.1} decimals={1} disabled={isLocked("group-filter")} onChange={setFilter2Resonance} />
               </div>
             </Section>
-          </Section>
-
-          <Section
-            title="Routing"
-            icon={<Grid3x3 size={15} />}
-            summary={
-              modulation.routes.length === 0
-                ? "No routes"
-                : modulation.routes.map((route) => `${getSourceInfo(route.source, modulation.modulators)?.label} → ${getModTarget(route.target)?.label}`).join(" · ")
-            }
-            open={isSectionOpen("routing")}
-            onToggle={() => toggleSection("routing")}
-            className={isLocked("group-routing") ? "frozen" : ""}
-            actions={<GroupLockButton locked={isLocked("group-routing")} label="Routing" onToggle={() => toggleLock("group-routing")} />}
-          >
-            <RoutingPanel modulation={modulation} onChange={setModulation} disabled={isLocked("group-routing")} />
           </Section>
 
           <Section
@@ -2849,30 +2804,58 @@ function App() {
 
             <Section
               level={2}
-              title="Industrial"
-              preview={<WavePreview values={industrialSamples(fxSettings)} />}
-              summary={`${bitcrushEnabled ? `${bitcrushBits}-bit` : "crush off"} · ${ringModEnabled ? `ring ${ringModRate} Hz` : "ring off"}`}
-              open={isSectionOpen("fx-industrial")}
-              onToggle={() => toggleSection("fx-industrial")}
-              className={isLocked("group-industrial") ? "frozen" : ""}
+              title="Crush"
+              preview={<WavePreview values={industrialSamples({ ...fxSettings, ringModEnabled: false })} />}
+              summary={bitcrushEnabled ? `${bitcrushBits}-bit · ${bitcrushAmount.toFixed(2)}` : "off"}
+              open={isSectionOpen("fx-crush")}
+              onToggle={() => toggleSection("fx-crush")}
+              className={isLocked("group-crush") ? "frozen" : ""}
               actions={
                 <>
-                  <GroupLockButton locked={isLocked("group-industrial")} label="Industrial" onToggle={() => toggleLock("group-industrial")} />
-                  <button className={bitcrushEnabled ? "toggle active" : "toggle"} onClick={() => setBitcrushEnabled((v) => !v)} disabled={isLocked("group-industrial")}>
-                    Crush
-                  </button>
-                  <button className={ringModEnabled ? "toggle active" : "toggle"} onClick={() => setRingModEnabled((v) => !v)} disabled={isLocked("group-industrial")}>
-                    Ring
+                  <GroupLockButton locked={isLocked("group-crush")} label="Crush" onToggle={() => toggleLock("group-crush")} />
+                  <button className={bitcrushEnabled ? "toggle active" : "toggle"} onClick={() => setBitcrushEnabled((v) => !v)} disabled={isLocked("group-crush")}>
+                    {bitcrushEnabled ? "On" : "Off"}
                   </button>
                 </>
               }
             >
               <div className="param-grid">
-                <NumberControl label="Bit Depth" value={bitcrushBits} min={2} max={16} step={1} decimals={0} locked={isLocked("group-industrial")} onChange={setBitcrushBits} />
-                <NumberControl label="Crush" value={bitcrushAmount} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-industrial")} onChange={setBitcrushAmount} />
-                <NumberControl label="Ring Rate" value={ringModRate} min={1} max={600} step={1} unit="Hz" decimals={0} locked={isLocked("group-industrial")} onChange={setRingModRate} />
-                <NumberControl label="Ring Mix" value={ringModMix} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-industrial")} onChange={setRingModMix} />
+                <NumberControl label="Bit depth" value={bitcrushBits} min={2} max={16} step={1} decimals={0} locked={isLocked("group-crush")} onChange={setBitcrushBits} />
+                <NumberControl label="Rate drop" value={bitcrushAmount} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-crush")} onChange={setBitcrushAmount} />
               </div>
+            </Section>
+
+            <Section
+              level={2}
+              title="Ring mod"
+              preview={<WavePreview values={industrialSamples({ ...fxSettings, bitcrushEnabled: false })} />}
+              summary={ringModEnabled ? `×${ringModRatio} · mix ${ringModMix.toFixed(2)}` : "off"}
+              open={isSectionOpen("fx-ring")}
+              onToggle={() => toggleSection("fx-ring")}
+              className={isLocked("group-ring") ? "frozen" : ""}
+              actions={
+                <>
+                  <GroupLockButton locked={isLocked("group-ring")} label="Ring mod" onToggle={() => toggleLock("group-ring")} />
+                  <button className={ringModEnabled ? "toggle active" : "toggle"} onClick={() => setRingModEnabled((v) => !v)} disabled={isLocked("group-ring")}>
+                    {ringModEnabled ? "On" : "Off"}
+                  </button>
+                </>
+              }
+            >
+              <div className="param-grid">
+                <label className="select-label stacked">
+                  Ratio
+                  <select value={ringModRatio} disabled={isLocked("group-ring")} onChange={(e) => setRingModRatio(Number(e.target.value))}>
+                    {ringRatios.map((ratio) => (
+                      <option key={ratio} value={ratio}>
+                        ×{ratio}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <NumberControl label="Mix" value={ringModMix} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-ring")} onChange={setRingModMix} />
+              </div>
+              <p className="section-note">Multiplies the sound by a sine at a multiple of the note, adding metallic sidebands. For tremolo, route an LFO to Volume.</p>
             </Section>
 
             <Section
@@ -3032,6 +3015,17 @@ function App() {
               ))}
             </select>
           </label>
+          <label className="select-label tempo-label" title="Tempo for auto-play and for anything synced to the beat (LFOs, envelopes, delay, chorus)">
+            <span className="dock-label-text">BPM</span>
+            <input
+              type="number"
+              min={50}
+              max={200}
+              value={autoTempo}
+              aria-label="Tempo in BPM"
+              onChange={(e) => setAutoTempo(clamp(Number(e.target.value) || 112, 50, 200))}
+            />
+          </label>
           <button
             type="button"
             className={`patch-button icon-only autoplay-toggle ${autoPlayMode ? "is-playing" : ""}`}
@@ -3060,16 +3054,6 @@ function App() {
             ))}
           </div>
           <div className="autoplay-settings">
-            <label className="select-label">
-              BPM
-              <input
-                type="number"
-                min={50}
-                max={200}
-                value={autoTempo}
-                onChange={(e) => setAutoTempo(clamp(Number(e.target.value) || 112, 50, 200))}
-              />
-            </label>
             <label className="select-label" title="Randomize the sound on bar lines while auto-play runs">
               <span className="new-sound-label">New sound</span>
               <select value={autoSwapBars} onChange={(e) => setAutoSwapBars(Number(e.target.value))}>
