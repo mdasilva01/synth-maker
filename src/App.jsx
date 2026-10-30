@@ -63,6 +63,7 @@ const BandPanel = lazy(() => import("./components/BandPanel.jsx"));
 import { NumberControl, NumberField, SliderControl } from "./components/Controls.jsx";
 import { ChoiceLabel, InfoTip } from "./components/Explain.jsx";
 import LeafLogo from "./components/LeafLogo.jsx";
+import LeafyWaves from "./components/LeafyWaves.jsx";
 import { drumRecipe } from "./lib/drumPatches.js";
 import { ExplainContext } from "./lib/explainContext.js";
 import { Section } from "./components/Section.jsx";
@@ -3453,11 +3454,14 @@ function App() {
     <ExplainContext.Provider value={explainInline}>
       <main className="app" ref={appRef}>
         <header className={`topbar ${topbarMenuOpen ? "menu-open" : ""}`}>
+          <div className="topbar-backdrop" aria-hidden="true">
+            <LeafyWaves />
+          </div>
+          <div className="brand-hero">
+            <LeafLogo size={34} />
+            <h1>Foliage</h1>
+          </div>
           <div className="topbar-row">
-            <div className="brand-inline">
-              <LeafLogo size={24} />
-              <h1>Foliage</h1>
-            </div>
 
             <button className="randomize-button" onClick={() => randomizeParameters()}>
               <Shuffle size={15} />

@@ -2362,3 +2362,80 @@ and motion.
   color: var(--text);
   line-height: 1.5;
 }
+
+/* Header: the name centred at the top, over a frond of waves drawn faintly
+   in the background (components/LeafyWaves). */
+.topbar-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.topbar > :not(.topbar-backdrop) {
+  position: relative;
+  z-index: 1;
+}
+
+.leafy-waves {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 120px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent);
+  mask-image: linear-gradient(to bottom, #000 45%, transparent);
+}
+
+.leafy-far {
+  opacity: 0.16;
+  transform-origin: 50% 50%;
+  animation: leafy-sway 17s ease-in-out infinite alternate;
+}
+
+.leafy-near {
+  opacity: 0.26;
+  transform-origin: 50% 55%;
+  animation: leafy-sway 11s ease-in-out infinite alternate-reverse;
+}
+
+@keyframes leafy-sway {
+  from {
+    transform: translateX(-6px) skewX(-1.5deg);
+  }
+  to {
+    transform: translateX(6px) skewX(1.5deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .leafy-far,
+  .leafy-near {
+    animation: none;
+  }
+}
+
+.brand-hero {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 6px 0 2px;
+}
+
+.brand-hero h1 {
+  margin: 0;
+  font-size: 1.9rem;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  background: linear-gradient(90deg, #f2c14e 5%, #f08a24 45%, #d1451b 95%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.brand-hero svg {
+  filter: drop-shadow(0 0 calc(var(--level) * 4px) rgba(240, 138, 36, 0.6));
+}
