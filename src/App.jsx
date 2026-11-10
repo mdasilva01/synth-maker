@@ -85,7 +85,9 @@ import { FaqPanel } from "./components/FaqPanel.jsx";
 import { FallingLeaves } from "./components/FallingLeaves.jsx";
 import LeafyWaves from "./components/LeafyWaves.jsx";
 import { Lightning } from "./components/Lightning.jsx";
-import { applyLook, getLook, loadLookId, lookOptions, saveLookId } from "./lib/looks.js";
+import { lookOptions } from "./lib/looks.js";
+import { useLook } from "./hooks/useLook.js";
+import { useTitleSequence } from "./hooks/useTitleSequence.js";
 import { drumRecipe } from "./lib/drumPatches.js";
 import { Section, SectionGroup } from "./components/Section.jsx";
 import { audioBufferToWav } from "./audio/wav.js";
@@ -135,12 +137,10 @@ import { builtInTables, getOscillatorTableSpec, getTablePreview } from "./lib/wa
 import { addFilterEnvelope, addPitchDrop, getSpacePan, getTypeNoiseColor, getTypeNoiseSnap, noiseHeavyTypes, ringRateToRatio, soundVersion } from "./lib/upgrade.js";
 import { waveTypes, filterTypes, filter2Types, vowelLabels, fmRatios, voiceModes, distortionTypes, randomizeModes, synthTypeOptions, characterOptions, motionOptions, spaceOptions, transientOptions, densityOptions, registerOptions, randomizeAxisLocks, effectLockKeys, voiceLockKeys, modulationLockKeys, sourceLockKeys, shapingLockKeys, noiseFilterTypes, noiseSnaps, ringRatios, chromaticNotes, rootOptions, maxLiveVoices, initPatch, initialPatchState } from "./lib/patchDefaults.js";
 import { isTextEntry } from "./lib/dom.js";
-import { clamp, rand, randInt, pick, sanitizeFileName, formatSeconds } from "./lib/helpers.js";
+import { clamp, formatSeconds, maxResonanceAt, pick, rand, randInt, sanitizeFileName } from "./lib/helpers.js";
 import { noteNameToMidi, midiToFrequency, getScaleKeyboard } from "./lib/notes.js";
-import { PowerToggle } from "./components/Toggles.jsx";
-import { maxResonanceAt } from "./lib/helpers.js";
+import { GroupLockButton, PowerToggle } from "./components/Toggles.jsx";
 import { oscLabel, tableLabel } from "./lib/labels.js";
-import { GroupLockButton } from "./components/Toggles.jsx";
 import { buildPatchDownload, readPatch, readPatchFile } from "./lib/patchFile.js";
 import { downloadFile } from "./lib/download.js";
 import { buildLogicPack } from "./audio/logicExport.js";
@@ -200,35 +200,8 @@ function App() {
   // On phones the top bar keeps only the essentials; the rest opens from ⋯.
   const [topbarMenuOpen, setTopbarMenuOpen] = useState(false);
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
-  // The page's look (lib/looks.js), picked in the File menu and remembered
-  // in this browser. Put on the page before it first draws.
-  const [lookId, setLookId] = useState(() => applyLook(loadLookId()).id);
-  useEffect(() => saveLookId(lookId), [lookId]);
-  const appliedLook = useMemo(() => getLook(lookId), [lookId]);
-  // The page's colours go on in the same frame the trees are rebuilt in
-  // (LeafyWaves rebuilds before paint too), with every CSS fade held off
-  // for that frame so nothing crossfades behind the rest.
-  const firstLookRef = useRef(true);
-  useLayoutEffect(() => {
-    if (firstLookRef.current) {
-      firstLookRef.current = false;
-      return undefined;
-    }
-    const root = document.documentElement;
-    root.classList.add("look-switching");
-    applyLook(lookId);
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => root.classList.remove("look-switching"));
-    });
-    const fallback = setTimeout(() => root.classList.remove("look-switching"), 120);
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(fallback);
-      root.classList.remove("look-switching");
-    };
-    // appliedLook changes exactly when the look on the page should.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appliedLook]);
+  // The page's look (hooks/useLook.js), picked in the File menu.
+  const { lookId, setLookId, appliedLook } = useLook();
   // Why the last import failed, shown in the File menu until the next one.
   const [fileError, setFileError] = useState("");
   const fileMenuRef = useRef(null);
@@ -399,67 +372,10 @@ function App() {
   // and stays, moving with the wave, while that note is held.
   const lightningRef = useRef(null);
 
-  // The title screen shows until the first click; the synth loads under it.
-  // `revealing` starts as soon as it's clicked (the page fades in while the
-  // name is still flying up); `entered` once the name has landed.
-  const [revealing, setRevealing] = useState(false);
-  const [entered, setEntered] = useState(false);
-  // The title screen's falling leaves outlive it: after the click they
-  // finish falling over the page, then go.
-  const [leavesFallen, setLeavesFallen] = useState(false);
-  // The title screen's sky clears to the page's green while the page fades
-  // in (the same 0.5 s), then goes.
-  const [skyGone, setSkyGone] = useState(false);
-  useEffect(() => {
-    if (!revealing) return undefined;
-    const timer = setTimeout(() => setSkyGone(true), 500);
-    return () => clearTimeout(timer);
-  }, [revealing]);
-
-  // Clicking the name in the header goes back to the title screen, playing
-  // the way in backwards: the name flies down to the middle (0.75 s) while
-  // the page fades out and the sky comes back (0.5 s), then the far leaves
-  // fade in as it lands.
-  const [returning, setReturning] = useState(false);
-  // The header's trees: they start growing the moment the title screen is
-  // clicked (before the page fades in) and sink as soon as it's reached again.
-  const [treesUp, setTreesUp] = useState(false);
-  // The scope switches on a second after the page has come in, and off
-  // again on the way back to the title screen.
-  const [scopeOn, setScopeOn] = useState(false);
-  useEffect(() => {
-    if (!entered) return undefined;
-    const timer = setTimeout(() => setScopeOn(true), 1000);
-    return () => clearTimeout(timer);
-  }, [entered]);
-  const returnTimers = useRef([]);
-  // The scope switches off (collapsing to its centre, 0.45 s) and the trees
-  // start to sink at once; the page starts going a moment later, so the
-  // scope is still in full view as it closes.
-  const tvOffLeadMs = 350;
-  const leavingRef = useRef(false);
-  function returnToTitle() {
-    if (!entered || returning || leavingRef.current) return;
-    leavingRef.current = true;
-    setTreesUp(false);
-    setScopeOn(false);
-    returnTimers.current = [
-      setTimeout(() => {
-        setReturning(true);
-        setSkyGone(false);
-        setRevealing(false);
-        setEntered(false);
-      }, tvOffLeadMs),
-      setTimeout(() => setLeavesFallen(false), tvOffLeadMs + 500),
-    ];
-  }
-  useEffect(() => () => returnTimers.current.forEach(clearTimeout), []);
-  // Going forward again from a title screen reached by going back.
-  function startFromTitle(value) {
-    leavingRef.current = false;
-    setReturning(false);
-    setRevealing(value);
-  }
+  // Coming in from the title screen and going back to it: the page
+  // fading, the sky, the falling leaves, the trees and the scope
+  // (hooks/useTitleSequence.js).
+  const { revealing, entered, setEntered, leavesFallen, setLeavesFallen, skyGone, returning, treesUp, setTreesUp, scopeOn, setScopeOn, returnToTitle, startFromTitle } = useTitleSequence();
 
   // The folded groups (Sources, Shaping, Effects). All three start folded,
   // as big tiles filling the column beside the scope. Opening one shrinks
