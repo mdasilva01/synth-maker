@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ExplainLine, InfoTip } from "./Explain.jsx";
+import { InfoTip } from "./Explain.jsx";
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
@@ -156,7 +156,6 @@ export function SliderControl({ label, value, min, max, step = 0.01, unit = "", 
           onChange(log ? round(next) : applyStep(next, min, max, step, decimals));
         }}
       />
-      {info && <ExplainLine id={info} value={value} />}
     </label>
   );
 }

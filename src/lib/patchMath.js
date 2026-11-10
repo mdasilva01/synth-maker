@@ -51,7 +51,7 @@ export function sourceAt(id, t, sound, { velocity, baseFrequency }) {
   }
   if (id === "velocity") return velocity;
   if (id === "keytrack") return clamp(Math.log2(baseFrequency / referenceHz) / 4, -1, 1);
-  return 0; // mod wheel, aftertouch and random rest at zero here
+  return 0; // random is new for every note, so it rests at zero here
 }
 
 function routesTo(sound, target) {
@@ -87,6 +87,7 @@ export function cutoffAt(t, sound, context) {
 // whole period and the waveform holds still.
 export function lowestPeriod(sound, baseFrequency) {
   const octaves = sound.oscillators.filter((osc) => osc.enabled).map((osc) => osc.octave);
+  if (sound.sample?.enabled && sound.sample.tables?.length) octaves.push(sound.sample.octave ?? 0);
   return 1 / (baseFrequency * 2 ** (octaves.length ? Math.min(...octaves) : 0));
 }
 
@@ -120,6 +121,27 @@ function filterFormula(type, cutoff, resonance) {
   const core = String.raw`\sqrt{(1-x^2)^2 + (x/Q)^2}`;
   const top = type === "highpass" ? "x^2" : type === "bandpass" ? "x/Q" : type === "notch" ? "|1-x^2|" : "1";
   return String.raw`|H(f)| = \frac{${top}}{${core}},\ \ x = \frac{f}{c},\ Q = ${q}`;
+}
+
+// One line per route to these targets, for the stage they change: source,
+// target and amount, with the amount it adds at time t. Random is a new
+// value for every note, so it is shown at 0.
+function routeNodes(sound, targets, context, t, idPrefix) {
+  return getActiveRoutes(sound.modulation)
+    .filter((route) => targets.includes(route.target))
+    .map((route, i) => {
+      const target = modTargets.find((item) => item.id === route.target);
+      const decimals = target?.decimals ?? 2;
+      const now = route.amount * sourceAt(route.source, t, sound, context);
+      const sign = route.amount >= 0 ? "+" : "";
+      return {
+        id: `${idPrefix}-route${i}`,
+        title: "route",
+        note: route.source === "random" ? "random: a new value each note, shown at 0" : undefined,
+        tex: String.raw`\text{${tex(sourceLabel(route.source, sound))}} \to \text{${tex(target?.label ?? route.target)}}\ \ ${sign}${n(route.amount, decimals)}\,\text{${tex(target?.unit ?? "")}}`,
+        value: `${now >= 0 ? "+" : ""}${n(now, decimals)} ${target?.unit ?? ""}`.trim(),
+      };
+    });
 }
 
 function routeTerm(route, sound) {
@@ -183,10 +205,11 @@ const glossary = [
   { test: /(^|[^a-z])A = /, sym: String.raw`A`, def: String.raw`\text{the drive amount turned into the curve's input gain}` },
 ];
 
-export function buildFormulaTree(sound, context, t) {
+export function buildFormulaTree(sound, context, t, { ottDepth = 0 } = {}) {
   const { baseFrequency: f0 } = context;
   const enabledOscillators = sound.oscillators.filter((osc) => osc.enabled);
   const modal = sound.modal?.enabled ? sound.modal : null;
+  const sampler = sound.sample?.enabled && sound.sample.tables?.length ? sound.sample : null;
   // The oscillators as one sum over the N that are on (k numbers them in
   // order; each row names its slot), then noise and the object.
   const oscillatorCount = enabledOscillators.length;
@@ -194,6 +217,7 @@ export function buildFormulaTree(sound, context, t) {
     ...(oscillatorCount === 1 ? [String.raw`\text{osc}_1(t)`] : oscillatorCount > 1 ? [String.raw`\sum_{k=1}^{${oscillatorCount}} \text{osc}_k(t)`] : []),
     ...(sound.noiseEnabled && sound.noiseLevel > 0 ? [String.raw`\text{noise}(t)`] : []),
     ...(modal ? [String.raw`\text{object}(t)`] : []),
+    ...(sampler ? [String.raw`\text{sample}(t)`] : []),
   ];
 
   const oscillatorNodes = enabledOscillators.map((osc, index) => {
@@ -224,7 +248,7 @@ export function buildFormulaTree(sound, context, t) {
     return { id: `osc${osc.id}`, title: `osc${index + 1}(t)`, note: `Osc ${osc.id}`, tex: String.raw`${n(osc.gain)} \cdot ${wave}\big(${phase}\big)`, children };
   });
 
-  const sourceChildren = [...oscillatorNodes];
+  const sourceChildren = [...oscillatorNodes, ...routeNodes(sound, ["pitch", "position"], context, t, "src")];
   if (sound.noiseEnabled && sound.noiseLevel > 0) {
     sourceChildren.push({
       id: "noise",
@@ -240,12 +264,39 @@ export function buildFormulaTree(sound, context, t) {
       id: "object",
       title: "object(t)",
       tex: String.raw`${n(modal.level)} \sum_{m=1}^{${modes.length}} a_m e^{-t/\tau_m} \sin(2\pi r_m f t)`,
-      children: modes.slice(0, 6).map((mode, i) => ({
-        id: `mode${i}`,
-        title: `mode ${i + 1}`,
-        tex: String.raw`r = ${n(mode.ratio, 3)},\ a = ${n(mode.amp, 3)},\ \tau = ${n(mode.decay, 2)}\,\text{s}`,
-      })),
+      children: [
+        ...modes.slice(0, 6).map((mode, i) => ({
+          id: `mode${i}`,
+          title: `mode ${i + 1}`,
+          tex: String.raw`r = ${n(mode.ratio, 3)},\ a = ${n(mode.amp, 3)},\ \tau = ${n(mode.decay, 2)}\,\text{s}`,
+        })),
+        {
+          id: "mallet",
+          title: "mallet",
+          note: "playing harder makes the mallet harder (brighter)",
+          tex: String.raw`\text{hardness } ${n(modal.hardness)} \times (0.6 + 0.4 \cdot \text{velocity } ${n(context.velocity)})`,
+        },
+      ],
       note: `${material} ${shape.toLowerCase()}`,
+    });
+  }
+
+  if (sampler) {
+    const stereo = sampler.tables.length > 1;
+    const frequency = f0 * 2 ** (sampler.octave ?? 0);
+    const cut = { pitch: "one cycle at its pitch", chunk: "fixed chunks", spectral: "its tone colour" }[sampler.method] ?? sampler.method;
+    sourceChildren.push({
+      id: "sample",
+      title: "sample(t)",
+      note: `"${sampler.sampleName}", ${n(sampler.start, 2)}–${n(sampler.end, 2)} s cut into ${sampler.frames} frames (${cut})${sampler.reverse ? ", reversed" : ""}${stereo ? ", left and right tables panned apart" : ""}`,
+      tex: String.raw`${n(sampler.level)} \cdot T_\text{sample}\big(2\pi\,${n(frequency, 2)}\,t\big),\ \text{Position } ${n(sampler.position)}`,
+      children: [
+        {
+          id: "sample-table",
+          title: "table",
+          tex: String.raw`T(\theta) = (1-\beta)F_k(\theta) + \beta F_{k+1}(\theta),\ k + \beta = ${n(sampler.position)}\,(N-1),\ N = ${sampler.frames}`,
+        },
+      ],
     });
   }
 
@@ -267,6 +318,9 @@ export function buildFormulaTree(sound, context, t) {
         value: n(a, 3),
       },
       ...ampRoutes.map((route, i) => ({ id: `amp${i}`, title: "route", tex: String.raw`\text{${tex(sourceLabel(route.source, sound))}} \to \text{Volume}\ ${n(route.amount, 0)}\%` })),
+      ...(sound.noiseSnap && sound.noiseSnap !== "off"
+        ? [{ id: "snap", title: "snap", note: `a short ${sound.noiseSnap} burst added at the start of the note`, tex: String.raw`+\ \text{${sound.noiseSnap} burst},\ e^{-t/\tau} \text{ noise, high-passed}` }]
+        : []),
       { id: "gain", title: "G", tex: String.raw`\text{input gain: brings the filtered level to } \approx 0.45` },
     ],
   };
@@ -291,6 +345,7 @@ export function buildFormulaTree(sound, context, t) {
       tex: `${sound.filter2Routing === "parallel" ? "H = 0.7(H_1 + H_2),\\ " : "H = H_1 H_2,\\ "}${filterFormula(sound.filter2Type, sound.filter2Cutoff, sound.filter2Resonance)}`,
       value: `${n(sound.filter2Cutoff, 0)} Hz`,
     });
+    filterChildren.push(...routeNodes(sound, ["filter2"], context, t, "f2"));
   }
   const filterNode = {
     id: "filter",
@@ -312,6 +367,7 @@ export function buildFormulaTree(sound, context, t) {
     children: [
       ...(driveOn && sound.filterDrive > 0.001 ? [{ id: "pre", title: "pre-filter", tex: String.raw`\text{before the filter: } \frac{\tanh(${n(1 + sound.filterDrive * 32, 1)}x)}{\tanh ${n(1 + sound.filterDrive * 32, 1)}}` }] : []),
       ...(driveActive ? [{ id: "amount", title: "A", tex: String.raw`A = 1 + 64 \cdot ${n(sound.drive)} = ${n(amount, 1)}` }] : []),
+      ...(driveOn ? routeNodes(sound, ["drive"], context, t, "drive") : []),
     ],
   };
 
@@ -333,6 +389,7 @@ export function buildFormulaTree(sound, context, t) {
   };
 
   const shared = [
+    ottDepth > 0.001 ? `dynamics ${n(ottDepth)}` : "",
     sound.chorusEnabled && sound.chorusMix > 0.001 ? `chorus ${n(sound.chorusMix)}` : "",
     sound.delayEnabled && sound.delayMix > 0.001 ? `delay ${n(sound.delayMix)}` : "",
     sound.reverbEnabled && sound.reverbMix > 0.001 ? `reverb ${n(sound.reverbMix)}` : "",
@@ -353,6 +410,14 @@ export function buildFormulaTree(sound, context, t) {
     top,
     nodes,
     shared,
-    modulators: sound.modulation.modulators.map((item) => getModulatorLabel(item.id)),
+    // Each routed modulator and what it moves (unrouted ones do nothing).
+    // Pan routes move the note left or right, which the mono graphs don't show.
+    modulators: sound.modulation.modulators
+      .map((item) => {
+        const targets = [...new Set(getActiveRoutes(sound.modulation).filter((route) => route.source === item.id).map((route) => modTargets.find((target) => target.id === route.target)?.label ?? route.target))];
+        return targets.length ? `${getModulatorLabel(item.id)} → ${targets.join(", ")}` : null;
+      })
+      .filter(Boolean),
+    panRouted: getActiveRoutes(sound.modulation).some((route) => route.target === "pan"),
   };
 }

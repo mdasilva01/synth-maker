@@ -8,11 +8,14 @@
 //   { kind: "harmonics" | "pulse" | ... }        a built-in table
 //   { kind: "pair", a: wave, b: wave, phase }    two waves (what Morph was),
 //                                               wave = { type, wave? }
+//   { kind: "custom", id }                       a table built elsewhere and
+//                                               registered (the sampler's,
+//                                               see lib/sampleTables.js)
 import { fft } from "./spectrum.js";
 import { createDefaultWave, getHarmonicAmplitude, shapeToHarmonics } from "./shapes.js";
 
 export const tableSize = 2048;
-const maxHarmonic = tableSize / 2 - 1;
+export const maxHarmonic = tableSize / 2 - 1;
 // Highest harmonic kept at each level, half an octave apart.
 export const levelLimits = Array.from({ length: 17 }, (_, l) => Math.max(2, Math.round(1024 / 2 ** (l / 2))));
 const builtInFrames = 16;
@@ -159,32 +162,72 @@ function synthesize({ sin, cos }, limit) {
   return re;
 }
 
-function buildFromSpectra(id, spectra) {
+// Sine and cosine coefficients of one cycle given as tableSize samples.
+export function cycleSpectrum(cycle) {
+  const re = Float32Array.from(cycle);
+  const im = new Float32Array(tableSize);
+  fft(re, im);
+  const sin = new Float64Array(maxHarmonic + 1);
+  const cos = new Float64Array(maxHarmonic + 1);
+  for (let n = 1; n <= maxHarmonic; n++) {
+    cos[n] = (2 * re[n]) / tableSize;
+    sin[n] = (-2 * im[n]) / tableSize;
+  }
+  return { sin, cos };
+}
+
+// `normalize`: "frame" scales each frame so its full-band cycle peaks at 1,
+// the way a PeriodicWave is normalized; "table" scales the whole table by
+// its loudest frame, so quiet frames stay quiet. Near-silent frames stay
+// silent either way.
+export function buildFromSpectra(id, spectra, { normalize = "frame" } = {}) {
   const frames = spectra.length;
   const data = new Float32Array(levelLimits.length * frames * tableSize);
-  spectra.forEach((spectrum, f) => {
-    // Each frame is scaled so its full-band cycle peaks at 1, the way a
-    // PeriodicWave is normalized.
+  const peaks = spectra.map((spectrum) => {
     const full = synthesize(spectrum, maxHarmonic);
-    let peak = 1e-9;
+    let peak = 0;
     for (let i = 0; i < tableSize; i++) peak = Math.max(peak, Math.abs(full[i]));
+    return peak;
+  });
+  const loudest = Math.max(1e-9, ...peaks);
+  spectra.forEach((spectrum, f) => {
+    const silent = peaks[f] < loudest * 1e-3;
+    const scale = silent ? 0 : 1 / (normalize === "table" ? loudest : Math.max(peaks[f], 1e-9));
     levelLimits.forEach((limit, l) => {
+      if (!scale) return;
       const cycle = synthesize(spectrum, limit);
       const offset = (l * frames + f) * tableSize;
-      for (let i = 0; i < tableSize; i++) data[offset + i] = cycle[i] / peak;
+      for (let i = 0; i < tableSize; i++) data[offset + i] = cycle[i] * scale;
     });
   });
   return { id, frames, size: tableSize, limits: levelLimits, data };
 }
 
+// Tables built elsewhere (the sampler's), looked up by id. Only the most
+// recent few are kept; a sound naming one that is gone plays without it.
+const customTables = new Map();
+const maxCustomTables = 8;
+
+export function registerTable(table) {
+  customTables.delete(table.id);
+  customTables.set(table.id, table);
+  while (customTables.size > maxCustomTables) customTables.delete(customTables.keys().next().value);
+}
+
+export function hasTable(id) {
+  return customTables.has(id);
+}
+
 // The table an oscillator plays: one of the built-ins, or its own pair of
 // waves (from Morph in older patches).
 export function getOscillatorTableSpec(osc) {
+  if (typeof osc.table === "string" && osc.table.startsWith("sample:")) return { kind: "custom", id: osc.table };
   if (osc.table === "pair" && osc.tablePair) return { kind: "pair", a: osc.tablePair.a, b: osc.tablePair.b, phase: osc.phase ?? 0 };
   return { kind: builtInTables.some((table) => table.id === osc.table) ? osc.table : "harmonics" };
 }
 
 export function getTableId(spec) {
+  if (spec.kind === "custom") return spec.id;
   if (spec.kind !== "pair") return spec.kind;
   const describe = (wave) => (wave.type === "draw" ? `draw:${JSON.stringify(wave.wave || null)}` : wave.type);
   return `pair|${describe(spec.a)}|${describe(spec.b)}|${spec.phase || 0}`;
@@ -194,6 +237,7 @@ const tableCache = new Map();
 
 // The built table for a spec (cached; built-ins take a few ms the first time).
 export function getTable(spec) {
+  if (spec.kind === "custom") return customTables.get(spec.id) ?? null;
   const id = getTableId(spec);
   if (!tableCache.has(id)) {
     if (tableCache.size > 40) tableCache.clear();
@@ -211,6 +255,7 @@ export function getTable(spec) {
 const previewCache = new Map();
 export function getTablePreview(spec, points = 128) {
   const table = getTable(spec);
+  if (!table) return [];
   const key = `${table.id}|${points}`;
   if (!previewCache.has(key)) {
     if (previewCache.size > 40) previewCache.clear();

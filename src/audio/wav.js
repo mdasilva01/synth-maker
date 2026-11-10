@@ -41,7 +41,9 @@ export function normalizeAudioBuffer(buffer, targetDb = -15) {
   return buffer;
 }
 
-export function audioBufferToWav(buffer, rootMidiNote) {
+// `loop` ({ start, end }, in samples, end being the first sample after the
+// loop) is written into the smpl chunk as a forward loop.
+export function audioBufferToWav(buffer, rootMidiNote, loop = null) {
   const numChannels = buffer.numberOfChannels;
   const sampleRate = buffer.sampleRate;
   const length = buffer.length;
@@ -52,9 +54,11 @@ export function audioBufferToWav(buffer, rootMidiNote) {
   // The "smpl" chunk's MIDIUnityNote tells samplers (including Logic's
   // Sampler) which key this file plays back at native pitch, so dropping
   // the exported files straight into Logic auto-maps them with no manual
-  // root-key assignment.
+  // root-key assignment. Its loop, when there is one, keeps a held note
+  // going.
   const hasRootNote = typeof rootMidiNote === "number";
-  const smplChunkSize = 36;
+  const loopCount = hasRootNote && loop ? 1 : 0;
+  const smplChunkSize = 36 + loopCount * 24;
   const smplBytes = hasRootNote ? 8 + smplChunkSize : 0;
   const headerSize = 44 + smplBytes;
   const arrayBuffer = new ArrayBuffer(headerSize + dataSize);
@@ -90,8 +94,16 @@ export function audioBufferToWav(buffer, rootMidiNote) {
     view.setUint32(offset + 24, 0, true); // MIDI pitch fraction
     view.setUint32(offset + 28, 0, true); // SMPTE format
     view.setUint32(offset + 32, 0, true); // SMPTE offset
-    view.setUint32(offset + 36, 0, true); // num sample loops
+    view.setUint32(offset + 36, loopCount, true); // num sample loops
     view.setUint32(offset + 40, 0, true); // sampler data
+    if (loopCount) {
+      view.setUint32(offset + 44, 0, true); // cue point id
+      view.setUint32(offset + 48, 0, true); // type: forward
+      view.setUint32(offset + 52, loop.start, true);
+      view.setUint32(offset + 56, loop.end - 1, true); // last sample in the loop
+      view.setUint32(offset + 60, 0, true); // fraction
+      view.setUint32(offset + 64, 0, true); // play count: forever
+    }
     offset += smplBytes;
   }
 

@@ -5,11 +5,12 @@
 // letting go strikes there. `motion` scales the animation only.
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { createRenderer, showNoWebGlNote } from "../lib/webgl.js";
 import { evaluateMode, getModes } from "../lib/modal.js";
 
 const colorLow = new THREE.Color("#13301c");
-const colorMid = new THREE.Color("#8fdc8a");
-const colorHigh = new THREE.Color("#cfe86f");
+const colorMid = new THREE.Color("#ba682e");
+const colorHigh = new THREE.Color("#c99252");
 const strikeColor = new THREE.Color("#8f7bff");
 
 function wrapDistance(a, b) {
@@ -163,7 +164,18 @@ export default function ObjectViewer({ modal, getHit, onStrike, motion = 1 }) {
   // Renderer, camera and lights live for the component's lifetime.
   useEffect(() => {
     const container = containerRef.current;
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    const renderer = createRenderer({ antialias: true, alpha: true });
+    // No 3D in this browser: a note you can click to strike the object
+    // where it is set to be struck.
+    if (!renderer) {
+      const note = showNoWebGlNote(container, "The 3D view needs graphics acceleration, which this browser has switched off. Click here to strike the object.");
+      const strike = () => callbacksRef.current.onStrike?.(modalRef.current.strikeU, modalRef.current.strikeV);
+      note.addEventListener("click", strike);
+      return () => {
+        note.removeEventListener("click", strike);
+        note.remove();
+      };
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     container.appendChild(renderer.domElement);
 
@@ -347,7 +359,7 @@ export default function ObjectViewer({ modal, getHit, onStrike, motion = 1 }) {
     }
     const object = buildObject(modal.shape);
     const mesh = new THREE.Mesh(object.geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.25, side: THREE.DoubleSide }));
-    const wire = new THREE.Mesh(object.geometry, new THREE.MeshBasicMaterial({ color: "#8fdc8a", wireframe: true, transparent: true, opacity: 0.08 }));
+    const wire = new THREE.Mesh(object.geometry, new THREE.MeshBasicMaterial({ color: "#ba682e", wireframe: true, transparent: true, opacity: 0.08 }));
     state.group.rotation.set(object.tilt, 0, 0);
     state.group.add(mesh, wire);
     Object.assign(state, { object, mesh, wire });

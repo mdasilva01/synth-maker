@@ -1,19 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import katex from "katex";
 import "katex/dist/katex.min.css";
-import { ChevronRight, Hammer, Play, Square, Volume2, X } from "lucide-react";
-import { renderStageTaps, stageTapIds } from "../audio/render.js";
+import { ChevronRight, Play, Square, X } from "lucide-react";
+import { renderStageTaps } from "../audio/render.js";
 import { ampAt, buildFormulaTree, cutoffAt, lowestPeriod, noteOffTime, timelineEnd } from "../lib/patchMath.js";
 import { biquadMagnitude, sampleRate, spectrumDb, windowSize } from "../lib/spectrum.js";
 import "./MathPanel.css";
-
-const notes = [
-  ["C2", 65.41],
-  ["C3", 130.81],
-  ["C4", 261.63],
-  ["C5", 523.25],
-  ["C6", 1046.5],
-];
 
 const stageInfo = {
   source: { label: "1 · Sources", note: "Every oscillator, the noise and the object added together, before anything shapes them." },
@@ -139,18 +131,20 @@ const hzToX = (hz, width) => (Math.log(hz / minHz) / Math.log(maxHz / minHz)) * 
 
 // The math behind the current sound, stage by stage: a formula tree built
 // from the patch, and waveform and spectrum graphs recorded from the engine.
-// Opened from the top bar; it takes the scope's place on the right.
-export default function MathPanel({ sound, name, onClose }) {
-  const [noteIndex, setNoteIndex] = useState(2);
+// Opened from the top bar; it takes the scope's place on the right. The note
+// is the player's Key at its Oct; Time-lapse plays it through the synth
+// (`playNote` / `releaseNote`) while the graphs follow along in real time.
+export default function MathPanel({ sound, name, noteName, frequency: f0, ottDepth = 0, playNote, releaseNote, onClose }) {
   const [velocity, setVelocity] = useState(1);
   const [time, setTime] = useState(0.35);
   const [stage, setStage] = useState("filter");
-  const [build, setBuild] = useState(null); // { index, progress } while the build animation runs
   const [timelapse, setTimelapse] = useState(false);
   const [taps, setTaps] = useState(null);
-  const audioRef = useRef(null);
-
-  const [noteName, f0] = notes[noteIndex];
+  // The newest note functions and settings, for the time-lapse loop.
+  const latest = useRef({});
+  useEffect(() => {
+    latest.current = { playNote, releaseNote, f0, velocity };
+  });
   const context = useMemo(() => ({ baseFrequency: f0, velocity }), [f0, velocity]);
 
   // Record the whole note once, every stage at a time, through the engine.
@@ -175,53 +169,44 @@ export default function MathPanel({ sound, name, onClose }) {
   // oscillator so the wave holds still from frame to frame.
   const period = lowestPeriod(sound, f0);
   const windowStart = Math.round((Math.floor(time / period) * period) * sampleRate);
-  const shownStage = build ? stageTapIds[build.index] : stage;
-  const previousStage = build && build.index > 0 ? stageTapIds[build.index - 1] : null;
-  const slice = (id) => (taps ? taps[id].subarray(windowStart, windowStart + windowSize) : new Float32Array(windowSize));
-  const signal = slice(shownStage);
-  const previousSignal = previousStage ? slice(previousStage) : null;
+  const shownStage = stage;
+  const signal = useMemo(
+    () => (taps ? taps[shownStage].subarray(windowStart, windowStart + windowSize) : new Float32Array(windowSize)),
+    [taps, shownStage, windowStart]
+  );
   const spectrum = useMemo(() => spectrumDb(signal), [signal]);
-  const previousSpectrum = useMemo(() => (previousSignal ? spectrumDb(previousSignal) : null), [previousSignal]);
-  const tree = useMemo(() => buildFormulaTree(sound, context, time), [sound, context, time]);
+  const tree = useMemo(() => buildFormulaTree(sound, context, time, { ottDepth }), [sound, context, time, ottDepth]);
   const c = cutoffAt(time, sound, context);
 
-  // --- Animations ------------------------------------------------------------
-  useEffect(() => {
-    if (!build) return undefined;
-    const frame = requestAnimationFrame(() => {
-      const progress = build.progress + 0.012;
-      if (progress < 1) setBuild({ ...build, progress });
-      else if (build.index < stageTapIds.length - 1) setBuild({ index: build.index + 1, progress: 0 });
-      else {
-        setBuild(null);
-        setStage("tone");
-      }
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [build]);
-
+  // --- Time-lapse -------------------------------------------------------------
+  // Real time, so the graphs stay in step with the note: it starts with the
+  // time-lapse and is released at the note-off mark, like the recording.
   useEffect(() => {
     if (!timelapse) return undefined;
-    let last = performance.now();
+    const started = performance.now();
+    const { playNote: play, f0: frequency, velocity: level } = latest.current;
+    let handle = play?.(frequency, level) ?? null;
+    const release = () => {
+      if (handle) latest.current.releaseNote?.(handle);
+      handle = null;
+    };
     let frame;
     const tick = (now) => {
-      // Half speed, so the envelope and filter sweeps are easy to follow.
-      const dt = ((now - last) / 1000) * 0.5;
-      last = now;
-      let stopped = false;
-      setTime((current) => {
-        const next = current + dt;
-        if (next >= timelineEnd) {
-          stopped = true;
-          return timelineEnd;
-        }
-        return next;
-      });
-      if (stopped) setTimelapse(false);
-      else frame = requestAnimationFrame(tick);
+      const t = (now - started) / 1000;
+      if (t >= noteOffTime) release();
+      if (t >= timelineEnd) {
+        setTime(timelineEnd);
+        setTimelapse(false);
+        return;
+      }
+      setTime(t);
+      frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      release();
+    };
   }, [timelapse]);
 
   function startTimelapse() {
@@ -233,23 +218,6 @@ export default function MathPanel({ sound, name, onClose }) {
     setTimelapse(true);
   }
 
-  // Plays the selected stage: the whole recorded note at that point in the chain.
-  function hearStage() {
-    if (!taps) return;
-    const audioContext = audioRef.current || new AudioContext();
-    audioRef.current = audioContext;
-    const data = taps[stage];
-    let peak = 0;
-    data.forEach((value) => (peak = Math.max(peak, Math.abs(value))));
-    const buffer = audioContext.createBuffer(1, data.length, sampleRate);
-    const channel = buffer.getChannelData(0);
-    for (let i = 0; i < data.length; i++) channel[i] = (data[i] / Math.max(peak, 1e-6)) * 0.35;
-    const source = audioContext.createBufferSource();
-    source.buffer = buffer;
-    source.connect(audioContext.destination);
-    source.start();
-  }
-
   // --- Drawing ---------------------------------------------------------------
   const cycles = 2;
   const periodSamples = Math.round((sampleRate / f0) * cycles);
@@ -257,26 +225,20 @@ export default function MathPanel({ sound, name, onClose }) {
     (ctx, width, height) => {
       drawGrid(ctx, width, height);
       const view = signal.subarray(0, Math.min(windowSize, periodSamples));
-      const previous = previousSignal ? previousSignal.subarray(0, view.length) : null;
       let scale = 0;
-      [view, previous].forEach((values) => values?.forEach((value) => (scale = Math.max(scale, Math.abs(value)))));
+      view.forEach((value) => (scale = Math.max(scale, Math.abs(value))));
       scale = Math.max(scale, 1e-4);
-      if (previous) {
-        ctx.strokeStyle = "rgba(255,255,255,0.22)";
-        ctx.lineWidth = 1.5;
-        tracePath(ctx, previous, width, height, scale);
-      }
-      ctx.strokeStyle = "#8fdc8a";
+      ctx.strokeStyle = "#ba682e";
       ctx.lineWidth = 2;
-      ctx.shadowColor = "rgba(143,220,138,0.6)";
+      ctx.shadowColor = "rgba(186,104,46,0.6)";
       ctx.shadowBlur = 8;
-      tracePath(ctx, view, width, height, scale, build ? build.progress : 1);
+      tracePath(ctx, view, width, height, scale);
       ctx.shadowBlur = 0;
       ctx.fillStyle = "rgba(255,255,255,0.45)";
       ctx.font = "11px Inter, sans-serif";
       ctx.fillText(taps ? `peak ${fmt(scale, 3)}` : "rendering…", 8, 14);
     },
-    [signal, previousSignal, build, periodSamples, taps]
+    [signal, periodSamples, taps]
   );
 
   const spectrumRef = useCanvas(
@@ -293,7 +255,7 @@ export default function MathPanel({ sound, name, onClose }) {
         ctx.lineTo(x, height);
         ctx.stroke();
       }
-      const plot = (values, style, mix = 1) => {
+      const plot = (values, style) => {
         ctx.strokeStyle = style;
         ctx.beginPath();
         let started = false;
@@ -301,7 +263,7 @@ export default function MathPanel({ sound, name, onClose }) {
           const hz = k * binHz;
           if (hz < minHz || hz > maxHz) continue;
           const x = hzToX(hz, width);
-          const y = toY(values[k] * mix + (mix < 1 && previousSpectrum ? previousSpectrum[k] * (1 - mix) : 0));
+          const y = toY(values[k]);
           if (!started) {
             ctx.moveTo(x, y);
             started = true;
@@ -309,12 +271,8 @@ export default function MathPanel({ sound, name, onClose }) {
         }
         ctx.stroke();
       };
-      if (previousSpectrum) {
-        ctx.lineWidth = 1;
-        plot(previousSpectrum, "rgba(255,255,255,0.18)");
-      }
       ctx.lineWidth = 1.6;
-      plot(spectrum, "#f0b65a", build ? build.progress : 1);
+      plot(spectrum, "#c99252");
       // The filter's response, where it has a simple cutoff.
       const curve =
         shownStage === "filter" && sound.filterEnabled !== false && ["lowpass", "highpass", "bandpass"].includes(sound.filterType)
@@ -323,7 +281,7 @@ export default function MathPanel({ sound, name, onClose }) {
             ? ["lowpass", sound.toneCutoff, sound.toneResonance]
             : null;
       if (curve) {
-        ctx.strokeStyle = "rgba(207,232,111,0.8)";
+        ctx.strokeStyle = "rgba(201,146,82,0.8)";
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
         for (let x = 0; x <= width; x += 2) {
@@ -340,7 +298,7 @@ export default function MathPanel({ sound, name, onClose }) {
       ctx.font = "11px Inter, sans-serif";
       [100, 1000, 10000].forEach((hz) => ctx.fillText(hz >= 1000 ? `${hz / 1000}k` : `${hz}`, hzToX(hz, width) + 3, height - 4));
     },
-    [spectrum, previousSpectrum, build, shownStage, c, f0, sound]
+    [spectrum, shownStage, c, f0, sound]
   );
 
   const timelineRef = useCanvas(
@@ -354,8 +312,8 @@ export default function MathPanel({ sound, name, onClose }) {
       ctx.stroke();
       ctx.setLineDash([]);
       const series = [
-        ["#8fdc8a", (t) => ampAt(t, sound)],
-        ["#cfe86f", (t) => Math.min(1, cutoffAt(t, sound, context) / 10000)],
+        ["#ba682e", (t) => ampAt(t, sound)],
+        ["#c99252", (t) => Math.min(1, cutoffAt(t, sound, context) / 10000)],
       ];
       series.forEach(([color, fn]) => {
         ctx.strokeStyle = color;
@@ -368,7 +326,7 @@ export default function MathPanel({ sound, name, onClose }) {
         }
         ctx.stroke();
       });
-      ctx.strokeStyle = "#f0b65a";
+      ctx.strokeStyle = "#c99252";
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(xOf(time), 0);
@@ -394,16 +352,9 @@ export default function MathPanel({ sound, name, onClose }) {
       </header>
 
       <section className="md-controls">
-        <label>
-          Note
-          <select value={noteIndex} onChange={(e) => setNoteIndex(Number(e.target.value))}>
-            {notes.map(([label], index) => (
-              <option key={label} value={index}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <span className="md-note-readout" title="Set by Key and Oct under the keyboard">
+          Note <b>{noteName}</b>
+        </span>
         <label>
           Velocity <b>{fmt(velocity)}</b>
           <input type="range" min={0} max={1} step={0.01} value={velocity} onChange={(e) => setVelocity(Number(e.target.value))} />
@@ -415,17 +366,9 @@ export default function MathPanel({ sound, name, onClose }) {
           <div className="md-stage-head">
             <h2>{stageInfo[shownStage].label}</h2>
             <div className="md-actions">
-              <button type="button" className="patch-button" onClick={() => setBuild({ index: 0, progress: 0 })} disabled={Boolean(build) || !taps}>
-                <Hammer size={14} />
-                Build it
-              </button>
-              <button type="button" className="patch-button" onClick={startTimelapse} disabled={!taps}>
+              <button type="button" className="patch-button" onClick={startTimelapse} disabled={!taps} title="Play the note and watch it change over time">
                 {timelapse ? <Square size={13} /> : <Play size={13} />}
                 Time-lapse
-              </button>
-              <button type="button" className="patch-button" onClick={hearStage} disabled={!taps}>
-                <Volume2 size={14} />
-                Hear stage
               </button>
             </div>
           </div>
@@ -470,7 +413,8 @@ export default function MathPanel({ sound, name, onClose }) {
           ))}
           <p className="fx-after">
             Then, shared by all notes (not graphed): {tree.shared.length ? tree.shared.join(" → ") : "no chorus, delay or reverb"} → master.
-            {tree.modulators.length > 0 && ` Modulators: ${tree.modulators.join(", ")} (LFOs shown starting at phase 0).`}
+            {tree.modulators.length > 0 && ` Modulators: ${tree.modulators.join("; ")} (LFOs shown starting at phase 0).`}
+            {tree.panRouted && " Pan routes move the note left and right, which these one-channel graphs don't show."}
           </p>
           <details className="fx-glossary">
             <summary>What every symbol means</summary>
