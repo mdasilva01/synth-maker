@@ -1,5 +1,4 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import JSZip from "jszip";
 import {
   Keyboard,
   Layers,
@@ -39,7 +38,6 @@ import {
   builtinSources,
   createEnvelope,
   createLfo,
-  divisionSeconds,
   getCurveLength,
   getLfoRate,
   getModTarget,
@@ -52,13 +50,12 @@ import {
   migrateLegacyModulation,
   modTargets,
   nextModulatorId,
-  readModulation,
   sanitizeModulation,
 } from "./lib/modulation.js";
 import { ModulatorsPanel } from "./components/ModulatorsPanel.jsx";
 import { RoutingPanel } from "./components/RoutingPanel.jsx";
 import { RateControl } from "./components/RateControl.jsx";
-import { modalMaterials, modalShapes, sanitizeModal } from "./lib/modal.js";
+import { modalMaterials, modalShapes } from "./lib/modal.js";
 import {
   addSample,
   buildSampleTables,
@@ -69,7 +66,6 @@ import {
   getSampleTableIds,
   loadSampleFile,
   maxRegionSeconds,
-  sanitizeSample,
 } from "./lib/sampleTables.js";
 import { hasTable } from "./lib/wavetables.js";
 import { SamplerPanel } from "./components/SamplerPanel.jsx";
@@ -94,8 +90,6 @@ import { drumRecipe } from "./lib/drumPatches.js";
 import { Section, SectionGroup } from "./components/Section.jsx";
 import { audioBufferToWav } from "./audio/wav.js";
 import { measureSoundCalibration, renderSound } from "./audio/render.js";
-import { exportRootNotes, recordZone, sustains, zoneKeyRange } from "./audio/multisample.js";
-import { writeSoundFont } from "./audio/soundfont.js";
 import { Oscilloscope } from "./components/Oscilloscope.jsx";
 import {
   buildVoice,
@@ -136,19 +130,20 @@ import {
   randomWaveShape,
   rollShaper,
   envelopeDisplaySamples,
-  sanitizeShape,
 } from "./lib/shapes.js";
 import { builtInTables, getOscillatorTableSpec, getTablePreview } from "./lib/wavetables.js";
-import { addFilterEnvelope, addPitchDrop, getSpacePan, getTypeNoiseColor, getTypeNoiseSnap, noiseHeavyTypes, ringRateToRatio, soundVersion, upgradeSound } from "./lib/upgrade.js";
-import { waveTypes, filterTypes, filter2Types, vowelLabels, fmRatios, voiceModes, distortionTypes, randomizeModes, synthTypeOptions, characterOptions, motionOptions, spaceOptions, transientOptions, densityOptions, registerOptions, randomizeAxisLocks, effectLockKeys, voiceLockKeys, modulationLockKeys, sourceLockKeys, shapingLockKeys, noiseFilterTypes, noiseSnaps, ringRatios, chromaticNotes, rootOptions, maxLiveVoices, initPatch, initialOscillators, initialPatchState } from "./lib/patchDefaults.js";
+import { addFilterEnvelope, addPitchDrop, getSpacePan, getTypeNoiseColor, getTypeNoiseSnap, noiseHeavyTypes, ringRateToRatio, soundVersion } from "./lib/upgrade.js";
+import { waveTypes, filterTypes, filter2Types, vowelLabels, fmRatios, voiceModes, distortionTypes, randomizeModes, synthTypeOptions, characterOptions, motionOptions, spaceOptions, transientOptions, densityOptions, registerOptions, randomizeAxisLocks, effectLockKeys, voiceLockKeys, modulationLockKeys, sourceLockKeys, shapingLockKeys, noiseFilterTypes, noiseSnaps, ringRatios, chromaticNotes, rootOptions, maxLiveVoices, initPatch, initialPatchState } from "./lib/patchDefaults.js";
 import { isTextEntry } from "./lib/dom.js";
 import { clamp, rand, randInt, pick, sanitizeFileName, formatSeconds } from "./lib/helpers.js";
-import { noteNameToMidi, midiToNoteName, midiToFrequency, getScaleKeyboard } from "./lib/notes.js";
+import { noteNameToMidi, midiToFrequency, getScaleKeyboard } from "./lib/notes.js";
 import { PowerToggle } from "./components/Toggles.jsx";
 import { maxResonanceAt } from "./lib/helpers.js";
 import { oscLabel, tableLabel } from "./lib/labels.js";
 import { GroupLockButton } from "./components/Toggles.jsx";
-import { withSampleAudio } from "./lib/patchFile.js";
+import { buildPatchDownload, readPatch, readPatchFile } from "./lib/patchFile.js";
+import { downloadFile } from "./lib/download.js";
+import { buildLogicPack } from "./audio/logicExport.js";
 import { applyDrumRecipe } from "./lib/drumRecipe.js";
 
 function App() {
@@ -184,14 +179,8 @@ function App() {
   const modulationRef = useRef(modulation);
   const noteStartRef = useRef(0);
 
-
   // Beat-synced modulators count beats from here (the audio clock's start).
   const tempoEpoch = 0;
-
-
-
-
-
 
   const [keyboardRoot, setKeyboardRoot] = useState("C");
   const [keyboardOctave, setKeyboardOctave] = useState(4);
@@ -515,7 +504,6 @@ function App() {
   function toggleSection(id) {
     setOpenSections((current) => (current.includes(id) ? current.filter((openId) => openId !== id) : [...current, id]));
   }
-
 
   // Randomize skips values in locked sections.
   function setIfUnlocked(setter, value, groupKey) {
@@ -1157,8 +1145,6 @@ function App() {
     if (drum) applyDrumRecipe(drum, setters, isLocked);
   }
 
-
-
   // Chaos: every unlocked setting rolled evenly across its whole range.
   // Switches are 50/50, choices equally likely, and frequencies, rates and
   // times spread on a log scale (so each octave or doubling is equally
@@ -1749,7 +1735,6 @@ function App() {
     }
   }
 
-
   // --- Sampler -----------------------------------------------------------------
   function updateSample(changes) {
     if (isLocked("group-sample")) return;
@@ -2089,171 +2074,13 @@ function App() {
     };
   }
 
-  const legacySpaceIds = { cavern: "wide" };
-
-  function getValidOption(options, value, fallback) {
-    return options.some((option) => option.id === value) ? value : fallback;
-  }
-
-  // Loads a saved patch of any version. Older ones go through upgradeSound,
-  // which turns settings that used to be hidden into today's controls.
-  // `sampleId` names audio that came with the patch (from its zip).
+  // Loads a saved patch of any version (lib/patchFile.js reads it), as one
+  // undoable step, after the sound playing now has stopped.
   function applyImportedPatch(json, { sampleId = null } = {}) {
     if (!json || typeof json !== "object") return;
     cutAllSound();
     checkpoint();
-
-    const randomizer = json.randomizer || {};
-    const envelope = json.envelope || {};
-    const importedFilter = json.filter || {};
-    const importedFilter2 = importedFilter.filter2 || {};
-    const importedLfo = json.lfo || {};
-    const importedVoice = json.voice || {};
-    const modifiers = json.modifiers || {};
-    const noise = modifiers.noise || {};
-    const enabled = modifiers.enabled || {};
-    const fallback = initialPatchState;
-    const num = (value, defaultValue, min, max) => {
-      const parsed = Number(value);
-      return clamp(Number.isFinite(parsed) ? parsed : defaultValue, min, max);
-    };
-    const pickFrom = (list, value, defaultValue) => (list.includes(value) ? value : defaultValue);
-    const version = Number(json.version);
-    const isCurrent = version >= soundVersion;
-    // Patches from before the separate filter envelope used the amp envelope's timing.
-    const legacyFilterEnvelope = importedFilter.envelope || envelope;
-
-    const sections = json.sections || {};
-    const loaded = {
-      // An older patch keeps its version so upgradeSound runs only the
-      // steps it needs (a version 3 patch must not be converted from 2 again).
-      version: isCurrent ? soundVersion : Number.isFinite(version) ? version : undefined,
-      sourcesEnabled: sections.sources !== false,
-      shapingEnabled: sections.shaping !== false,
-      oscillatorsEnabled: sections.oscillators !== false,
-      voiceEnabled: sections.voice !== false,
-      filterSectionEnabled: sections.filter !== false,
-      modulationEnabled: sections.modulation !== false,
-      effectsEnabled: sections.effects !== false,
-      patchName: typeof json.name === "string" && json.name.trim() ? json.name : "Imported Patch",
-      synthType: getValidOption(synthTypeOptions, randomizer.type, "lead"),
-      synthCharacter: getValidOption(characterOptions, randomizer.character, "neutral"),
-      synthMotion: getValidOption(motionOptions, randomizer.motion, "subtle"),
-      synthSpace: getValidOption(spaceOptions, legacySpaceIds[randomizer.space] ?? randomizer.space, "room"),
-      oscillators: initialOscillators.map((fallbackOsc, index) => {
-        const imported = (Array.isArray(json.oscillators) && json.oscillators[index]) || {};
-        return {
-          ...fallbackOsc,
-          enabled: Boolean(imported.enabled ?? fallbackOsc.enabled),
-          added: Boolean(imported.added ?? imported.enabled ?? fallbackOsc.added),
-          type: pickFrom(waveTypes, imported.type, fallbackOsc.type),
-          octave: num(imported.octave, fallbackOsc.octave, -2, 2),
-          detune: num(imported.detune, fallbackOsc.detune, -50, 50),
-          gain: num(imported.gain, fallbackOsc.gain, 0, 0.8),
-          pan: num(imported.pan, 0, -1, 1),
-          // No longer a control; older patches keep theirs so they sound the same.
-          phase: num(imported.phase, 0, 0, 360),
-          wave: sanitizeShape(imported.wave, fallbackOsc.wave),
-          unison: Math.round(num(imported.unison, 1, 1, 7)),
-          unisonSpread: num(imported.unisonSpread, 20, 0, 100),
-          skew: num(imported.skew, 0, -0.9, 0.9),
-          mod: pickFrom(["none", "fm", "sync"], imported.mod, "none"),
-          modAmount: num(imported.modAmount, 2, 0, 16),
-          modRatio: fmRatios.includes(Number(imported.modRatio)) ? Number(imported.modRatio) : 1,
-          table: pickFrom([...builtInTables.map((table) => table.id), "pair"], imported.table, "harmonics"),
-          tablePosition: num(imported.tablePosition, 0, 0, 1),
-          tablePair: imported.tablePair ?? undefined,
-          // Read only by upgradeSound, for patches from before wavetables.
-          morph: num(imported.morph, 0, 0, 1),
-          morphType: pickFrom(waveTypes, imported.morphType, "square"),
-          morphWave: sanitizeShape(imported.morphWave, undefined),
-        };
-      }),
-      attack: num(envelope.attack, fallback.attack, 0.001, 1),
-      decay: num(envelope.decay, fallback.decay, 0.001, 4),
-      sustain: num(envelope.sustain, fallback.sustain, 0, 1),
-      release: num(envelope.release, fallback.release, 0.01, 2),
-      filterEnabled: importedFilter.enabled !== false,
-      filterType: pickFrom(filterTypes, importedFilter.type, "lowpass"),
-      filterCutoff: num(importedFilter.cutoff, fallback.filterCutoff, 80, 12000),
-      filterResonance: num(importedFilter.resonance, fallback.filterResonance, 0.1, 18),
-      filterDrive: num(importedFilter.drive, 0, 0, 1),
-      filterVowel: num(importedFilter.vowel, 0, 0, 4),
-      filter2Enabled: Boolean(importedFilter2.enabled),
-      filter2Type: pickFrom(filter2Types, importedFilter2.type, "highpass"),
-      filter2Cutoff: num(importedFilter2.cutoff, 180, 20, 16000),
-      filter2Resonance: num(importedFilter2.resonance, 0.7, 0.1, 18),
-      filter2Routing: importedFilter2.routing === "parallel" ? "parallel" : "serial",
-      voiceMode: pickFrom(voiceModes, importedVoice.mode, "poly"),
-      glideTime: num(importedVoice.glide, 0.08, 0, 1),
-      ottEnabled: Boolean(modifiers.ott?.enabled),
-      ottDepth: num(modifiers.ott?.depth, 0.5, 0, 1),
-      // Older patches (one LFO, three shapers, mod matrix) convert to modulators.
-      modulation: readModulation({
-        modulation: json.modulation,
-        lfoTarget: importedLfo.target,
-        lfoRate: importedLfo.rate,
-        lfoDepth: importedLfo.depth,
-        shapers: json.shapers,
-        modMatrix: json.modulation?.matrix,
-        lfo2Rate: json.modulation?.lfo2?.rate,
-        lfo2Wave: json.modulation?.lfo2?.wave,
-      }),
-      modal: sanitizeModal(json.object),
-      sample: withSampleAudio(sanitizeSample(json.sample), sampleId),
-      noiseEnabled: Boolean(enabled.noise),
-      noiseLevel: num(modifiers.noiseLevel, 0, 0, 0.3),
-      noiseFilterType: pickFrom(noiseFilterTypes.map(([id]) => id), noise.filterType, "bandpass"),
-      noiseColor: num(noise.color, 2500, 40, 16000),
-      noiseResonance: num(noise.resonance, 0.8, 0.1, 18),
-      noiseSnap: pickFrom(noiseSnaps.map(([id]) => id), noise.snap, "off"),
-      noiseDecay: num(noise.decay, 0, 0, 4),
-      driveEnabled: enabled.drive !== false,
-      drive: num(modifiers.drive, 0, 0, 1),
-      distortionType: pickFrom(distortionTypes, modifiers.distortionType, "softClip"),
-      toneCutoff: num(modifiers.toneCutoff, 16000, 400, 16000),
-      toneResonance: num(modifiers.toneResonance, 0.7, 0.1, 8),
-      bitcrushEnabled: Boolean(enabled.bitcrush),
-      bitcrushBits: num(modifiers.bitcrushBits, 16, 2, 16),
-      bitcrushAmount: num(modifiers.bitcrushAmount, 0, 0, 1),
-      ringModEnabled: Boolean(enabled.ringMod),
-      ringModRatio: num(modifiers.ringModRatio, 1, 0.5, 8),
-      ringModMix: num(modifiers.ringModMix, 0, 0, 1),
-      chorusEnabled: Boolean(enabled.chorus),
-      chorusMix: num(modifiers.chorusMix, 0, 0, 1),
-      chorusRate: num(modifiers.chorusRate, 0.8, 0.05, 8),
-      chorusDepthMs: num(modifiers.chorusDepthMs, 4, 0, 18),
-      // Older patches could run free in Hz or seconds: those become the
-      // nearest note length at 120 BPM.
-      chorusSync: true,
-      chorusDivision: modifiers.chorusSync && shaperDivisions[modifiers.chorusDivision] ? modifiers.chorusDivision : nearestDivision(1 / num(modifiers.chorusRate, 0.8, 0.05, 8)),
-      delayEnabled: Boolean(enabled.delay),
-      delayTime: num(modifiers.delayTime, 0.25, 0.04, 1.2),
-      delayFeedback: num(modifiers.delayFeedback, 0, 0, 0.85),
-      delayMix: num(modifiers.delayMix, 0, 0, 0.75),
-      delaySync: true,
-      delayDivision: modifiers.delaySync && delayDivisions.includes(modifiers.delayDivision)
-        ? modifiers.delayDivision
-        : nearestDivision(modifiers.delaySync && shaperDivisions[modifiers.delayDivision] ? divisionSeconds(modifiers.delayDivision, 120) : num(modifiers.delayTime, 0.25, 0.04, 1.2), 120, delayDivisions),
-      reverbEnabled: Boolean(enabled.reverb),
-      reverbDecay: num(modifiers.reverbDecay, 1.2, 0.2, 6),
-      reverbMix: num(modifiers.reverbMix, 0, 0, 0.75),
-      // Read only by upgradeSound, for patches from before version 3.
-      filterEnvelopeAmount: num(importedFilter.envelopeAmount, 0, -5000, 8000),
-      filterAttack: num(legacyFilterEnvelope.attack, 0.005, 0.001, 2),
-      filterDecay: num(legacyFilterEnvelope.decay, 0.25, 0.001, 2),
-      filterSustain: num(legacyFilterEnvelope.sustain, 0.4, 0, 1),
-      filterRelease: num(legacyFilterEnvelope.release, 0.3, 0.01, 3),
-      ringModRate: num(modifiers.ringModRate, 48, 1, 600),
-    };
-
-    const upgraded = isCurrent ? loaded : upgradeSound(loaded);
-    setPatch({
-      ...Object.fromEntries(Object.keys(initialPatchState).map((key) => [key, upgraded[key]])),
-      // Morph fields only matter to upgradeSound.
-      oscillators: upgraded.oscillators.map(({ morph, morphType, morphWave, ...osc }) => osc), // eslint-disable-line no-unused-vars
-      modulation: sanitizeModulation(upgraded.modulation),
-    });
+    setPatch(readPatch(json, { sampleId }));
   }
 
   // The sampler's recording as a wav, if one is loaded and used.
@@ -2265,75 +2092,20 @@ function App() {
     return audioBufferToWav(buffer);
   }
 
-  function downloadFile(blob, fileName) {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    // Safari reads the file after the click returns; releasing it at once
-    // can cancel the download.
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  }
-
-  // A patch file, or a zip of the patch and its sample's audio when the
-  // sampler has a recording (Import reads either).
+  // Save patch: the patch file, or a zip with the sampler's recording.
   async function downloadPatchJson() {
-    const safeName = sanitizeFileName(patchName);
-    const json = JSON.stringify(getPatchJson(), null, 2);
-    const sampleWav = getSampleWav();
-    if (!sampleWav) {
-      downloadFile(new Blob([json], { type: "application/json" }), `${safeName}.json`);
-      return;
-    }
-    const zip = new JSZip();
-    zip.file(`${safeName}_patch.json`, json);
-    zip.file(`${safeName}_sample.wav`, sampleWav);
-    downloadFile(await zip.generateAsync({ type: "blob" }), `${safeName}.zip`);
+    const { blob, fileName } = await buildPatchDownload({ json: getPatchJson(), sampleWav: getSampleWav(), safeName: sanitizeFileName(patchName) });
+    downloadFile(blob, fileName);
   }
 
-  // Reads a patch file, or a zip with one (and maybe its sample). A file
-  // that can't be read leaves the sound as it was and says so in the File menu.
+  // Import patch (lib/patchFile.js reads the file). A file that can't be
+  // read leaves the sound as it was and says why in the File menu.
   async function handleImportPatchFile(event) {
     const file = event.target.files?.[0];
     if (!file) return;
     setFileError("");
-
     try {
-      const isZip = file.name.toLowerCase().endsWith(".zip");
-      let zip;
-      try {
-        zip = isZip ? await JSZip.loadAsync(await file.arrayBuffer()) : null;
-      } catch {
-        throw new Error("That zip couldn't be opened.");
-      }
-      const entries = zip ? Object.values(zip.files).filter((entry) => !entry.dir) : [];
-      const patchFile = zip
-        ? entries.find((entry) => entry.name.toLowerCase().endsWith("_patch.json")) ??
-          entries.find((entry) => entry.name.toLowerCase().endsWith(".json"))
-        : null;
-      if (zip && !patchFile) throw new Error("That zip has no patch in it.");
-      const patchText = patchFile ? await patchFile.async("string") : await file.text();
-
-      let json;
-      try {
-        json = JSON.parse(patchText);
-      } catch {
-        throw new Error("That file isn't a Foliage patch.");
-      }
-      if (!json || typeof json !== "object" || Array.isArray(json)) throw new Error("That file isn't a Foliage patch.");
-
-      // The sample loads only once the patch is known to be good.
-      let sampleId = null;
-      const sampleFile = entries.find((entry) => entry.name.toLowerCase().endsWith("_sample.wav"));
-      if (sampleFile) {
-        const name = sampleFile.name.split("/").pop().replace(/_sample\.wav$/i, "");
-        const blob = new File([await sampleFile.async("arraybuffer")], `${name}.wav`);
-        sampleId = await loadSampleFile(blob, getAudioContext()).catch(() => null);
-      }
-
+      const { json, sampleId } = await readPatchFile(file, { loadSample: (wav) => loadSampleFile(wav, getAudioContext()) });
       applyImportedPatch(json, { sampleId });
     } catch (error) {
       setFileError(error instanceof Error && error.message.startsWith("That ") ? error.message : "That file couldn't be imported.");
@@ -2343,111 +2115,24 @@ function App() {
     }
   }
 
-  // Mappings of the pack's WAVs for other samplers (SFZ) and for reading
-  // (CSV): each recording, the keys it covers, and its loop.
-  function getSamplerMapping(zones, safeName) {
-    const fileOf = (zone) => `${safeName}_samples/${safeName}_${midiToNoteName(zone.root)}.wav`;
-    const sfzRegions = zones
-      .map((zone) => {
-        const { lo, hi } = zoneKeyRange(zone.root);
-        const loop = zone.loop ? ` loop_mode=loop_continuous loop_start=${zone.loop.start} loop_end=${zone.loop.end - 1}` : " loop_mode=no_loop";
-        return `<region> sample=${fileOf(zone)} pitch_keycenter=${zone.root} lokey=${lo} hikey=${hi}${loop}`;
-      })
-      .join("\n");
-
-    const csvRows = [
-      "file,root note,root midi,lowest key,highest key,loop start,loop end",
-      ...zones.map((zone) => {
-        const { lo, hi } = zoneKeyRange(zone.root);
-        return `${fileOf(zone)},${midiToNoteName(zone.root)},${zone.root},${lo},${hi},${zone.loop?.start ?? ""},${zone.loop ? zone.loop.end - 1 : ""}`;
-      }),
-    ].join("\n");
-
-    return {
-      sfz: [`// ${patchName}`, "// For samplers that read SFZ (Logic doesn't: use the .sf2 or the WAV folder).", `<control> default_path=./`, `<global> ampeg_release=${release.toFixed(3)}`, sfzRegions].join("\n"),
-      csv: csvRows,
-    };
-  }
-
-  // The sound as a playable instrument for Logic (and other samplers): a
-  // recording every third key (lib: audio/multisample.js), held notes
-  // looped, packed as one SoundFont plus a folder of WAVs.
+  // Export for Logic (audio/logicExport.js builds the pack), with progress
+  // on the button and a message in the File menu if it fails.
   async function exportLogicSamplerPack() {
     if (isExporting) return;
     setFileError("");
     setIsExporting(true);
     setExportProgress(0);
-
     try {
-      const safeName = sanitizeFileName(patchName);
-      const zones = [];
-      for (const root of exportRootNotes) {
-        const zone = await recordZone(sound, root, (frequency, seconds, noteOff) => renderSampleOffline(frequency, seconds, { noteOff }));
-        zones.push({ ...zone, ...zoneKeyRange(root) });
-        setExportProgress(zones.length / exportRootNotes.length);
-      }
-
-      const zip = new JSZip();
-      zip.file(`${safeName}.sf2`, writeSoundFont({ name: patchName, zones, release: clamp(release, 0.01, 2) }));
-
-      const samplesFolder = zip.folder(`${safeName}_samples`);
-      zones.forEach((zone) => {
-        const buffer = new AudioBuffer({ length: zone.channels[0].length, numberOfChannels: zone.channels.length, sampleRate: zone.sampleRate });
-        zone.channels.forEach((channel, c) => buffer.copyToChannel(channel, c));
-        samplesFolder.file(`${safeName}_${midiToNoteName(zone.root)}.wav`, audioBufferToWav(buffer, zone.root, zone.loop));
+      const { blob, fileName } = await buildLogicPack({
+        sound,
+        patchName,
+        release,
+        patchJson: getPatchJson(),
+        sampleWav: getSampleWav(),
+        render: (frequency, seconds, noteOff) => renderSampleOffline(frequency, seconds, { noteOff }),
+        onProgress: setExportProgress,
       });
-
-      const samplerMapping = getSamplerMapping(zones, safeName);
-      zip.file(`${safeName}_patch.json`, JSON.stringify(getPatchJson(), null, 2));
-      const sampleWav = getSampleWav();
-      if (sampleWav) zip.file(`${safeName}_sample.wav`, sampleWav);
-      zip.file(`${safeName}.sfz`, samplerMapping.sfz);
-      zip.file(`${safeName}_sample_map.csv`, samplerMapping.csv);
-
-      const held = sustains(sound);
-      zip.file(
-        "README_IMPORT_INTO_LOGIC.txt",
-        [
-          `${patchName}`,
-          "",
-          "A sampled version of your Foliage sound: a recording every third key",
-          "across the piano (A0 to C8, 30 in all), each playing its own key and",
-          "the ones either side, so the whole keyboard plays.",
-          held
-            ? "Each note loops while you hold the key, so it lasts as long as you do."
-            : "This sound dies away by itself, so each note plays once, tail and all.",
-          "",
-          "THE QUICK WAY (the .sf2 file)",
-          "1. Unzip this file.",
-          `2. In Finder, choose Go > Go to Folder and paste:`,
-          "      ~/Music/Audio Music Apps/Sampler Instruments",
-          "   (make the folder if it isn't there).",
-          `3. Copy ${safeName}.sf2 into it.`,
-          "4. In Logic, add a Software Instrument track with Sampler on it, open",
-          "   Sampler's instrument menu at the top of its window, and pick",
-          `   ${patchName}. Logic converts the SoundFont the first time.`,
-          "",
-          "THE MANUAL WAY (the WAV folder)",
-          "1. Add a Software Instrument track with Sampler on it.",
-          `2. Select every WAV in ${safeName}_samples/ in Finder.`,
-          "3. Drag them onto Sampler and drop them on \"Chromatic\" > \"Zone per",
-          "   File\". Each WAV carries its root key and loop, which Sampler reads.",
-          `4. If any land on the wrong keys, ${safeName}_sample_map.csv lists`,
-          "   where each one belongs.",
-          "",
-          "Don't drag the files onto the Tracks area: that makes audio regions,",
-          "not an instrument.",
-          "",
-          "Included files:",
-          `- ${safeName}.sf2: the whole instrument in one file`,
-          `- ${safeName}_samples/: the same 30 recordings as WAVs, with root keys${held ? " and loops" : ""}`,
-          `- ${safeName}.sfz: a mapping for SFZ samplers (not Logic)`,
-          `- ${safeName}_sample_map.csv: each recording's keys and loop`,
-          `- ${safeName}_patch.json: the Foliage patch; import it to edit the sound`,
-        ].join("\n")
-      );
-
-      downloadFile(await zip.generateAsync({ type: "blob" }), `${safeName}_Logic_Sampler_Pack.zip`);
+      downloadFile(blob, fileName);
     } catch (error) {
       console.error(error);
       setFileError("The Logic export failed, so nothing was downloaded. Try again.");
