@@ -5,7 +5,8 @@ import { SliderControl } from "./Controls.jsx";
 import { RateControl } from "./RateControl.jsx";
 import { ChoiceLabel, InfoTip } from "./Explain.jsx";
 import { ShapeEditor, WavePreview } from "./ShapeEditor.jsx";
-import { buildPreset, envelopeDisplaySamples, sampleShape, shaperDivisions } from "../lib/shapes.js";
+import { modulatorPreviewValues } from "../lib/visuals.js";
+import { buildPreset, shaperDivisions } from "../lib/shapes.js";
 import {
   createEnvelope,
   createLfo,
@@ -19,7 +20,6 @@ import {
   maxRoutes,
   modTargets,
   nextModulatorId,
-  sampleLfo,
 } from "../lib/modulation.js";
 
 function formatAmount(route) {
@@ -28,17 +28,12 @@ function formatAmount(route) {
   return `${target.label} ${value > 0 ? "+" : ""}${value}${target.unit === "%" ? "%" : ` ${target.unit}`}`;
 }
 
+// Every modulator follows the BPM, so its timing is a note length.
 function timingLabel(modulator) {
-  if (modulator.sync) return shaperDivisions[modulator.division]?.label ?? modulator.division;
-  if (modulator.kind === "lfo") return `${modulator.rate} Hz`;
-  return `${modulator.length} s`;
+  return shaperDivisions[modulator.division]?.label ?? modulator.division;
 }
 
-function previewValues(modulator) {
-  if (modulator.kind === "lfo") return sampleLfo(modulator, 48);
-  if (modulator.style === "curve") return sampleShape(modulator.shape, 48, { inclusive: true });
-  return envelopeDisplaySamples(Math.max(modulator.attack, 0.006), modulator.decay, modulator.sustain, modulator.release, 48);
-}
+const previewValues = (modulator) => modulatorPreviewValues(modulator);
 
 // The list of LFOs and envelopes. Each card edits its modulator and shows
 // where it is routed; "Route to" adds a route, which the Routing panel owns.
@@ -153,13 +148,9 @@ export function ModulatorsPanel({ modulation, onChange, getPlayhead, disabled = 
                 <RateControl
                   info="lfoRate"
                   label="Rate"
-                  sync={modulator.sync}
                   division={modulator.division}
-                  value={modulator.rate}
-                  min={0.02}
-                  max={80}
                   disabled={disabled}
-                  onChange={({ value, ...changes }) => set(value === undefined ? changes : { rate: value })}
+                  onChange={set}
                 />
               </>
             )}
@@ -198,13 +189,9 @@ export function ModulatorsPanel({ modulation, onChange, getPlayhead, disabled = 
                       info="envLength"
                       kind="time"
                       label="Length"
-                      sync={modulator.sync}
                       division={modulator.division}
-                      value={modulator.length}
-                      min={0.02}
-                      max={8}
                       disabled={disabled}
-                      onChange={({ value, ...changes }) => set(value === undefined ? changes : { length: value })}
+                      onChange={set}
                     />
                   </>
                 )}

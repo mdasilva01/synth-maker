@@ -2,7 +2,9 @@
 // [0, 1] (0.5 = silence) so they can all be drawn by <WavePreview>.
 import { getStageMagnitude } from "../audio/engine.js";
 import { createDriveCurve } from "./dsp.js";
-import { skewPhase, waveValueAt } from "./shapes.js";
+import { envelopeDisplaySamples, sampleShape, skewPhase, waveValueAt } from "./shapes.js";
+import { getModalSpectrum } from "./modal.js";
+import { sampleLfo } from "./modulation.js";
 import { getOscillatorTableSpec, getTablePreview } from "./wavetables.js";
 
 const COUNT = 72;
@@ -202,4 +204,47 @@ export function oscillatorCycle(osc) {
 export function oscillatorWaveSamples(osc, count = COUNT) {
   const cycle = oscillatorCycle(osc);
   return Float32Array.from({ length: count }, (_, i) => (cycle(i / (count - 1)) + 1) / 2);
+}
+
+// One modulator's shape over a cycle (LFO) or a note (envelope).
+export function modulatorPreviewValues(modulator, count = 48) {
+  if (modulator.kind === "lfo") return sampleLfo(modulator, count);
+  if (modulator.style === "curve") return sampleShape(modulator.shape, count, { inclusive: true });
+  return envelopeDisplaySamples(Math.max(modulator.attack, 0.006), modulator.decay, modulator.sustain, modulator.release, count);
+}
+
+// The struck object ringing out: its modes added up, each fading at its
+// own rate (higher modes faster), squeezed into a few cycles to be seen.
+export function objectRingSamples(modal, count = 64) {
+  const modes = getModalSpectrum(modal).slice(0, 8);
+  const values = Array.from({ length: count }, (_, i) => {
+    const x = i / (count - 1);
+    return modes.reduce((sum, mode) => sum + mode.amp * Math.exp((-x * 1.5) / Math.max(0.15, Math.min(mode.decay, 3))) * Math.sin(2 * Math.PI * mode.ratio * 5 * x), 0);
+  });
+  const peak = Math.max(1e-6, ...values.map(Math.abs));
+  return values.map((value) => value / peak);
+}
+
+// A still picture of the noise for its header: the same seeded random
+// values every time, smoothed more for a darker colour (lower cutoff) and
+// thinned toward the middle for a band-pass, so it reads like the setting.
+export function noisePreviewSamples({ noiseColor = 2500, noiseFilterType = "lowpass", noiseLevel = 0.1 }, count = 48) {
+  let seed = 7;
+  const random = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  const brightness = Math.min(1, Math.max(0, Math.log2(noiseColor / 100) / Math.log2(12000 / 100)));
+  const smoothing = noiseFilterType === "highpass" ? 0 : 0.85 * (1 - brightness);
+  // Louder noise draws taller (0.3 to 0.45 of the box either side).
+  const height = (0.3 + Math.min(1, noiseLevel / 0.15) * 0.15) * (noiseFilterType === "bandpass" ? 0.75 : 1);
+  const raw = [];
+  let previous = 0;
+  for (let i = 0; i < count; i++) {
+    previous = previous * smoothing + (random() * 2 - 1) * (1 - smoothing);
+    raw.push(previous);
+  }
+  // Smoothing shrinks the swing, so scale it back up to fill the height.
+  const peak = Math.max(1e-6, ...raw.map(Math.abs));
+  return raw.map((value) => 0.5 + (value / peak) * height);
 }

@@ -6,7 +6,7 @@ import { isWorkletReady, loadWorklets } from "./worklets.js";
 import { divisionSeconds, getActiveRoutes, getCurveLength, getLfoRate, getSourceInfo, sampleLfo } from "../lib/modulation.js";
 import { getMalletSeconds, getModalSpectrum } from "../lib/modal.js";
 import { upgradeSound } from "../lib/upgrade.js";
-import { getOscillatorTableSpec, getTable } from "../lib/wavetables.js";
+import { getOscillatorTableSpec, getTable, hasTable } from "../lib/wavetables.js";
 
 // Which wavetables each audio context has been sent (see createSource).
 const sentTables = new WeakMap();
@@ -25,6 +25,26 @@ export function centsToMultiplier(cents) {
 
 export function octaveToMultiplier(octave) {
   return 2 ** octave;
+}
+
+// The sampler as virtual Table oscillators, if it is on and its tables are
+// built (see lib/sampleTables.js); none if its audio isn't loaded.
+export function samplerOscillators(sample) {
+  if (!sample?.enabled || !sample.tables?.length || !sample.tables.every(hasTable)) return [];
+  const stereo = sample.tables.length > 1;
+  return sample.tables.map((table, index) => ({
+    id: `sample${index}`,
+    enabled: true,
+    type: "table",
+    table,
+    tablePosition: sample.position ?? 0,
+    gain: (sample.level ?? 0.7) * (stereo ? 0.75 : 1),
+    octave: sample.octave ?? 0,
+    detune: 0,
+    pan: stereo ? (index === 0 ? -1 : 1) : 0,
+    unison: 1,
+    mod: "none",
+  }));
 }
 
 export function getOscillatorFrequency(baseFrequency, oscillator) {
@@ -931,6 +951,9 @@ export function createEffectsBus(audioContext, destination, settings, { leveler 
   const reverb = wetDry(delay.out);
   let convolver = null;
   let impulseKey = null;
+  // The bus's last stage, so the whole bus (echo and reverb tails
+  // included) can be faded out when it is retired.
+  const output = gain(1);
   if (leveler) {
     const compressor = audioContext.createDynamicsCompressor();
     compressor.threshold.value = -30;
@@ -941,10 +964,11 @@ export function createEffectsBus(audioContext, destination, settings, { leveler 
     const trim = gain(effectsLevelerTrim);
     reverb.out.connect(compressor);
     compressor.connect(trim);
-    trim.connect(destination);
+    trim.connect(output);
   } else {
-    reverb.out.connect(destination);
+    reverb.out.connect(output);
   }
+  output.connect(destination);
 
   function setReverb(mix, decay) {
     const key = (Math.round(clamp(decay, 0.2, 6) * 10) / 10).toFixed(1);
@@ -987,8 +1011,28 @@ export function createEffectsBus(audioContext, destination, settings, { leveler 
     setReverb(next.reverbMix, next.reverbDecay);
   }
 
+  // Fades the bus out over `seconds` (tails and all) and then takes it
+  // apart; a new bus takes its place for the next notes.
+  function retire(seconds = 0.3) {
+    const time = audioContext.currentTime;
+    output.gain.cancelScheduledValues(time);
+    output.gain.setValueAtTime(output.gain.value, time);
+    output.gain.linearRampToValueAtTime(0, time + seconds);
+    setTimeout(() => {
+      try {
+        chorusLfo.stop();
+        input.disconnect();
+        output.disconnect();
+        convolver?.disconnect();
+        feedback.disconnect();
+      } catch {
+        // Best-effort cleanup.
+      }
+    }, (seconds + 0.1) * 1000);
+  }
+
   update(settings, 0);
-  return { input, update };
+  return { input, update, retire };
 }
 
 // Delay time in seconds, from the Time setting or the tempo when synced.
@@ -1060,7 +1104,9 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
   const lfoGains = [];
   const nodes = [];
 
-  const enabledOscillators = oscillators.filter((osc) => osc.enabled);
+  // The sampler plays as one more Table oscillator (two, hard left and
+  // right, for stereo), reading the table built from your audio.
+  const enabledOscillators = [...oscillators.filter((osc) => osc.enabled), ...samplerOscillators(sound.sample)];
   const effectiveNoiseLevel = noiseEnabled ? noiseLevel : 0;
   const effectiveChorusMix = chorusEnabled ? chorusMix : 0;
   const effectiveDelayMix = delayEnabled ? delayMix : 0;
@@ -1162,6 +1208,7 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
     if (oscSpec.type === "table") {
       if (!isWorkletReady(audioContext)) return null;
       const table = getTable(getOscillatorTableSpec(oscSpec));
+      if (!table) return null;
       // Each table crosses into an audio context once; later notes name it.
       let sent = sentTables.get(audioContext);
       if (!sent) sentTables.set(audioContext, (sent = new Set()));
@@ -1544,6 +1591,20 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
     });
   }
 
+  // A tape stop: every pitch slides down `octaves` over `seconds` from
+  // wherever it is (for cutting a sound off when another replaces it).
+  function pitchDrop(time, seconds, octaves = 3) {
+    const factor = 2 ** -octaves;
+    pitchTargets.forEach(({ param, ratio }) => {
+      if (ratio <= 0) return;
+      const current = Math.max(1, param.value);
+      if (typeof param.cancelAndHoldAtTime === "function") param.cancelAndHoldAtTime(time);
+      else param.cancelScheduledValues(time);
+      param.setValueAtTime(current, time);
+      param.exponentialRampToValueAtTime(Math.max(1, current * factor), time + seconds);
+    });
+  }
+
   // Envelope release, run alongside the amp release.
   function releaseFilter(time) {
     modulationNodes.release(time);
@@ -1551,7 +1612,7 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
 
   // Points along the chain the math panel listens to.
   const taps = { source: sourceBus, envelope: patchGain, filter: filterOut, drive: driveOut, tone: toneOut };
-  return { sources, lfos, lfoGains, nodes: [...nodes, sourceBus], controllerLinks, ampGain, outputNode: outputLeveler.output, setPitch, releaseFilter, taps };
+  return { sources, lfos, lfoGains, nodes: [...nodes, sourceBus], controllerLinks, ampGain, outputNode: outputLeveler.output, setPitch, pitchDrop, releaseFilter, taps };
 }
 
 // Starts a voice's release at `time` (amp + filter envelopes) and stops its

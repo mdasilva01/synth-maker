@@ -1,26 +1,16 @@
 // Explanations for controls (text in src/lib/explanations.js).
 //   <InfoTip>      a small (i). Hovering about a second, or tapping, opens a
-//                  popover with the full explanation: what it does, the
-//                  formula with the current value, and how it interacts.
-//   <ExplainLine>  the one-line version, shown under a control while the
-//                  Explain toggle (lib/explainContext.js) is on.
-//   <ChoiceLabel>  a small heading for a choice group, with both of the above
-//                  describing the selected option.
-import { useContext, useEffect, useRef, useState } from "react";
+//                  popover with a plain-language explanation: what it does,
+//                  what the current setting means, and how it interacts.
+//   <ChoiceLabel>  a small heading for a choice group, with an (i) that also
+//                  describes the selected option.
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import katex from "katex";
-import "katex/dist/katex.min.css";
 import { Info } from "lucide-react";
-import { ExplainContext } from "../lib/explainContext.js";
 import { explanations, getChoiceText } from "../lib/explanations.js";
 
 const hoverDelayMs = 900;
 const popoverWidth = 300;
-
-function TeX({ tex }) {
-  const html = katex.renderToString(tex, { throwOnError: false, output: "html" });
-  return <div className="info-math" dangerouslySetInnerHTML={{ __html: html }} />;
-}
 
 // With `children` (a control's name), hovering the name opens it too.
 export function InfoTip({ id, value, choice, children }) {
@@ -59,19 +49,17 @@ export function InfoTip({ id, value, choice, children }) {
 
   if (!entry) return null;
   const choiceText = choice !== undefined ? getChoiceText(id, choice) : null;
-  // A formula needs the control's value; one that can't be filled in (no
-  // value passed, or not a number it understands) is left out rather than
-  // showing NaN.
-  const filled = (make) => {
+  // `now` describes the current setting in words; one that can't be filled
+  // in (no value passed, or not one it understands) is left out.
+  let nowText = null;
+  if (entry.now) {
     try {
-      const out = make(value);
-      return out === null || out === undefined || /NaN|undefined|Infinity/.test(String(out)) ? null : out;
+      const out = entry.now(value);
+      nowText = out === null || out === undefined || /NaN|undefined|Infinity/.test(String(out)) ? null : out;
     } catch {
-      return null;
+      nowText = null;
     }
-  };
-  const mathTex = entry.math ? filled(entry.math) : null;
-  const extraText = entry.extra ? filled(entry.extra) : null;
+  }
 
   return (
     <span
@@ -114,8 +102,7 @@ export function InfoTip({ id, value, choice, children }) {
             <div className="info-title">{entry.title}</div>
             <p>{entry.short}</p>
             {choiceText && <p className="info-choice">{choiceText}</p>}
-            {mathTex && <TeX tex={mathTex} />}
-            {extraText && <p className="info-extra">{extraText}</p>}
+            {nowText && <p className="info-now">{nowText}</p>}
             {entry.interacts && (
               <p className="info-interacts">
                 <span>How it interacts</span>
@@ -129,23 +116,12 @@ export function InfoTip({ id, value, choice, children }) {
   );
 }
 
-export function ExplainLine({ id, choice }) {
-  const inline = useContext(ExplainContext);
-  const entry = explanations[id];
-  if (!inline || !entry) return null;
-  const text = (choice !== undefined && getChoiceText(id, choice)) || entry.short;
-  return <p className="explain-line">{text}</p>;
-}
-
 export function ChoiceLabel({ id, choice, children }) {
   return (
-    <>
-      <div className="choice-label">
-        <InfoTip id={id} choice={choice}>
-          {children ?? explanations[id]?.title}
-        </InfoTip>
-      </div>
-      <ExplainLine id={id} choice={choice} />
-    </>
+    <div className="choice-label">
+      <InfoTip id={id} choice={choice}>
+        {children ?? explanations[id]?.title}
+      </InfoTip>
+    </div>
   );
 }

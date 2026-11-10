@@ -25,7 +25,9 @@ function midiToFrequency(midi) {
 
 // Measurement (`measure`) reads the raw voice level: no master bus, unity
 // gain, the note held for the whole render, and no normalization.
-export async function renderSound(sound, { baseFrequency, durationSeconds = 2.5, measure = false, master = {}, perVoiceCompressor = true, light = false }) {
+// `noteOff`: when the key is let go, in seconds; null holds it to the end
+// (for samples a sampler loops while the key is down).
+export async function renderSound(sound, { baseFrequency, durationSeconds = 2.5, measure = false, master = {}, perVoiceCompressor = true, light = false, noteOff = 0.7 }) {
   const sampleRate = 44100;
   const audioContext = new OfflineAudioContext(2, Math.ceil(sampleRate * durationSeconds), sampleRate);
   await loadBitcrusherModule(audioContext).catch(() => {});
@@ -45,9 +47,9 @@ export async function renderSound(sound, { baseFrequency, durationSeconds = 2.5,
     sharedEffects: true,
   });
 
-  // Exports release after 0.7 s exactly as a live note does (amp, filter
+  // Exports release at `noteOff` exactly as a live note does (amp, filter
   // and modulation envelopes together). Measurements hold the note.
-  if (!measure) releaseVoiceAt(voice, 0.7, clamp(sound.release, 0.045, 2.5));
+  if (!measure && noteOff != null) releaseVoiceAt(voice, noteOff, clamp(sound.release, 0.045, 2.5));
 
   [...voice.sources, ...voice.lfos].forEach((source) => {
     try {

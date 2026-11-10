@@ -178,7 +178,12 @@ export const shaperTargets = {
 };
 
 // Tempo-synced shaper lengths, in beats (quarter notes) per cycle.
+// Every rate and time in the synth is one of these, so all of it follows the
+// BPM. The long ones are for slow drifts and sweeps.
 export const shaperDivisions = {
+  "8/1": { label: "8 bars", beats: 32 },
+  "4/1": { label: "4 bars", beats: 16 },
+  "2/1": { label: "2 bars", beats: 8 },
   "1/1": { label: "1 bar", beats: 4 },
   "1/2": { label: "1/2", beats: 2 },
   "1/4": { label: "1/4", beats: 1 },
@@ -190,7 +195,30 @@ export const shaperDivisions = {
   "1/16": { label: "1/16", beats: 0.25 },
   "1/16T": { label: "1/16 triplet", beats: 1 / 6 },
   "1/32": { label: "1/32", beats: 0.125 },
+  // Very short: drum pitch drops and clicks (16 ms at 120 BPM), fast growls.
+  "1/64": { label: "1/64", beats: 0.0625 },
+  "1/128": { label: "1/128", beats: 0.03125 },
 };
+
+// The delay's choices: up to a half note (1 s at 120 BPM). Longer gaps stop
+// sounding like an echo of the note and start sounding like a second note.
+export const delayDivisions = ["1/32", "1/16T", "1/16", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2"];
+
+// The division nearest (on a log scale) to a length in seconds at a tempo:
+// how older patches' Hz and seconds settings become synced ones.
+export function nearestDivision(seconds, tempo = 120, choices = Object.keys(shaperDivisions)) {
+  const beats = Math.max(1e-6, Number(seconds) || 0.5) / (60 / (tempo || 120));
+  let best = "1/8";
+  let bestDistance = Infinity;
+  choices.forEach((id) => {
+    const distance = Math.abs(Math.log(shaperDivisions[id].beats / beats));
+    if (distance < bestDistance) {
+      best = id;
+      bestDistance = distance;
+    }
+  });
+  return best;
+}
 
 // A shaper's loop rate (Hz) and one-shot length (s), from Hz/seconds or from
 // the tempo when it is synced.

@@ -5,14 +5,57 @@
 :root {
   --bg: #06140d;
   /* Deep forest: moss-tinted panels, warm off-white text. */
-  --panel: rgba(214, 240, 200, 0.045);
-  --panel-2: rgba(0, 0, 0, 0.22);
-  --border: rgba(214, 240, 200, 0.1);
+  /* Frosted: mostly opaque tinted glass, so the leaves show through only
+     faintly (no blur, which made the page stutter). */
+  --panel: linear-gradient(180deg, rgba(255, 236, 214, 0.035), rgba(255, 236, 214, 0.01)), rgba(13, 30, 20, 0.8);
+  /* Translucent buttons: a wash of the title's orange over the dark,
+     with text in a pale tint of its gold. */
+  --button: linear-gradient(135deg, rgba(213, 163, 105, 0.14), rgba(212, 120, 56, 0.16) 50%, rgba(160, 72, 34, 0.18)), rgba(22, 24, 14, 0.82);
+  --button-text: #f7dc9c;
+  --panel-2: rgba(5, 16, 10, 0.6);
+  --border: rgba(212, 120, 56, 0.2);
   --text: #eef3e6;
   --muted: rgba(226, 236, 214, 0.6);
-  --accent: #8fdc8a;
-  --green: #cfe86f;
+  /* The accent (orange) and its gold, a little brighter than the logo's
+     first orange so names and buttons stand out. */
+  --accent: #d47838;
+  --green: #d5a369;
   --shadow: 0 16px 48px rgba(0, 0, 0, 0.28);
+
+  /* The rest of the look as settings, so a look (src/lib/looks.js, the
+     [data-look] blocks at the end of this file) can change it all. These
+     are Autumn Canopy's. Colours used at several strengths are kept as
+     "r, g, b" for rgba(var(--x-rgb), alpha). */
+  --accent-rgb: 212, 120, 56;
+  --gold-rgb: 213, 163, 105;
+  --panel-rgb: 13, 30, 20;
+  --deep-rgb: 3, 12, 7;
+  --menu-rgb: 6, 20, 13;
+  --ember-dark-rgb: 80, 28, 8;
+  --ember-mid-rgb: 120, 45, 12;
+  --cream-rgb: 255, 236, 214;
+  --leaf-rgb: 143, 220, 138;
+  --leaf-2-rgb: 95, 179, 138;
+  /* Text on the orange and gold fills. */
+  --ink: #0b1a0e;
+  /* The title screen's sky, top to bottom. */
+  --sky-1: #6ea4d4;
+  --sky-2: #4f87bc;
+  --sky-3: #3a6c9e;
+  --sky-4: #2f5b87;
+  /* The leaf in the logo, light to dark. */
+  --logo-1: #d49258;
+  --logo-2: #d47838;
+  --logo-3: #bf622b;
+  /* Type: running text, headings, and their sizes. */
+  --font-body: "Fredericka the Great", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-heading: var(--font-body);
+  --heading-weight: 800;
+  --heading-scale: 1;
+  --group-title-size: 0.7rem;
+  --group-title-tracking: 0.08em;
+  --tile-title-size: 1.5rem;
+  --button-size: 0.78rem;
 }
 
 html,
@@ -23,10 +66,17 @@ body,
 
 body {
   margin: 0;
-  background: var(--bg);
+  background:
+    radial-gradient(circle at 75% 18%, rgba(var(--leaf-rgb), 0.1), transparent 30%),
+    radial-gradient(circle at 22% 80%, rgba(var(--leaf-2-rgb), 0.11), transparent 32%),
+    var(--bg);
+  background-attachment: fixed;
   color: var(--text);
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", sans-serif;
+  /* Fredericka the Great everywhere, bold, Trade Winds for the name (see
+  .brand-title). */
+  font-family: var(--font-body);
+  /* Fredericka has one weight, so its bold is drawn by the browser. */
+  font-synthesis: weight;
 }
 
 button,
@@ -50,16 +100,14 @@ button {
   gap: 10px;
   overflow: hidden;
   padding: 10px;
-  background:
-    radial-gradient(circle at 75% 18%, rgba(143, 220, 138, 0.1), transparent 30%),
-    radial-gradient(circle at 22% 80%, rgba(95, 179, 138, 0.11), transparent 32%),
-    #06140d;
+  /* The page's green is on the body (see body), under the title screen's
+     sky, so the sky can clear to it after the page has faded in. */
+  background: none;
 }
 
 .topbar {
   border: 1px solid var(--border);
   background: var(--panel);
-  backdrop-filter: blur(16px);
   border-radius: 18px;
   box-shadow: var(--shadow);
 }
@@ -100,13 +148,6 @@ button {
   line-height: 1.1;
 }
 
-.patch-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
 .patch-name-input {
   width: 150px;
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -119,7 +160,7 @@ button {
 }
 
 .patch-name-input:focus {
-  border-color: rgba(143, 220, 138, 0.5);
+  border-color: rgba(var(--accent-rgb), 0.5);
 }
 
 .macro-strip {
@@ -135,13 +176,13 @@ button {
   align-items: center;
   column-gap: 4px;
   padding: 5px 5px 5px 8px;
-  border: 1px solid rgba(143, 220, 138, 0.12);
+  border: 1px solid rgba(var(--accent-rgb), 0.12);
   border-radius: 12px;
-  background: rgba(0, 0, 0, 0.16);
+  background: var(--button);
 }
 
 .macro-field.locked {
-  border-color: rgba(207, 232, 111, 0.32);
+  border-color: rgba(var(--gold-rgb), 0.32);
 }
 
 .macro-field-label {
@@ -169,7 +210,7 @@ button {
   border: 0;
   border-radius: 8px;
   color: rgba(255, 255, 255, 0.5);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--button);
   cursor: pointer;
 }
 
@@ -178,7 +219,7 @@ button {
 }
 
 .axis-lock.is-locked {
-  color: #0b1a0e;
+  color: var(--ink);
   background: var(--green);
 }
 
@@ -187,7 +228,7 @@ button {
 .topbar .patch-button {
   padding: 6px 11px;
   gap: 6px;
-  font-size: 0.78rem;
+  font-size: var(--button-size);
 }
 
 .topbar .preset-label {
@@ -209,10 +250,10 @@ button {
   gap: 7px;
   min-height: 36px;
   padding: 3px 5px 3px 9px;
-  border: 1px solid rgba(143, 220, 138, 0.12);
+  border: 1px solid rgba(var(--accent-rgb), 0.12);
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.16);
-  color: rgba(255, 255, 255, 0.72);
+  background: var(--button);
+  color: var(--button-text);
   font-size: 0.78rem;
   white-space: nowrap;
 }
@@ -229,7 +270,7 @@ button {
   border: 0;
   border-radius: 999px;
   padding: 8px 12px;
-  color: #0b1a0e;
+  color: var(--ink);
   font-weight: 900;
   cursor: pointer;
   display: flex;
@@ -238,18 +279,14 @@ button {
   flex-shrink: 0;
 }
 
-.randomize-button {
-  background: var(--accent);
-}
-
 .export-button {
   background: var(--green);
 }
 
 .patch-button {
-  border: 1px solid rgba(143, 220, 138, 0.28);
-  color: #e8f6dc;
-  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(var(--accent-rgb), 0.28);
+  color: var(--button-text);
+  background: var(--button);
 }
 
 .randomize-button:hover,
@@ -288,12 +325,13 @@ button {
   flex-direction: column;
   overflow: hidden;
   border-radius: 16px;
-  border: 1px solid rgba(207, 232, 111, 0.16);
+  border: 1px solid #1c1a10;
+  /* The bezel: solid and darker than the screen, nothing shows through. */
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 12%),
-    rgba(0, 0, 0, 0.32);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent 14%),
+    #050604;
   box-shadow:
-    inset 0 0 32px rgba(207, 232, 111, 0.08),
+    inset 0 0 32px rgba(var(--gold-rgb), 0.08),
     0 18px 50px rgba(0, 0, 0, 0.24);
 }
 
@@ -310,7 +348,7 @@ button {
   align-items: center;
   min-height: 0;
   padding: 12px;
-  background: radial-gradient(circle at 50% 50%, rgba(207, 232, 111, 0.07), transparent 55%);
+  background: radial-gradient(circle at 50% 50%, rgba(var(--gold-rgb), 0.07), transparent 55%);
 }
 
 .wave-svg {
@@ -323,7 +361,8 @@ button {
   fill: none;
   stroke: var(--green);
   stroke-width: 3.2;
-  stroke-linecap: round;
+  /* Cut square at the screen's edges, not rounded off. */
+  stroke-linecap: butt;
 }
 
 .glow-path {
@@ -332,16 +371,19 @@ button {
   filter: blur(3px);
 }
 
+/* Icon only: a padlock, open or shut. */
 .group-lock-button {
   min-height: 24px;
+  min-width: 24px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 999px;
-  padding: 4px 8px;
+  padding: 4px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
   color: rgba(255, 255, 255, 0.64);
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--button);
   font-size: 0.63rem;
   font-weight: 900;
   letter-spacing: 0.04em;
@@ -351,11 +393,11 @@ button {
 
 .group-lock-button:hover {
   color: white;
-  border-color: rgba(143, 220, 138, 0.32);
+  border-color: rgba(var(--accent-rgb), 0.32);
 }
 
 .group-lock-button.is-locked {
-  color: #0b1a0e;
+  color: var(--ink);
   border-color: transparent;
   background: var(--green);
 }
@@ -408,7 +450,7 @@ button {
   gap: 4px;
   padding: 3px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--button);
 }
 
 .segmented button {
@@ -416,7 +458,7 @@ button {
   border: 0;
   border-radius: 9px;
   padding: 6px 4px;
-  color: rgba(255, 255, 255, 0.72);
+  color: var(--button-text);
   background: transparent;
   font-size: 0.72rem;
   font-weight: 700;
@@ -424,7 +466,7 @@ button {
 }
 
 .segmented button.active {
-  color: #0b1a0e;
+  color: var(--ink);
   background: var(--accent);
 }
 
@@ -454,7 +496,7 @@ button {
 }
 
 .shape-fill {
-  fill: rgba(143, 220, 138, 0.12);
+  fill: rgba(var(--accent-rgb), 0.12);
 }
 
 .shape-line {
@@ -465,7 +507,7 @@ button {
 }
 
 .shape-point {
-  fill: #0b1a0e;
+  fill: var(--ink);
   stroke: var(--accent);
   stroke-width: 2;
   cursor: grab;
@@ -483,7 +525,7 @@ button {
 
 .shape-playhead-dot {
   fill: var(--green);
-  filter: drop-shadow(0 0 6px rgba(207, 232, 111, 0.8));
+  filter: drop-shadow(0 0 6px rgba(var(--gold-rgb), 0.8));
   pointer-events: none;
 }
 
@@ -502,8 +544,8 @@ button {
   border: 0;
   border-radius: 8px;
   padding: 5px 8px;
-  color: rgba(255, 255, 255, 0.72);
-  background: rgba(255, 255, 255, 0.08);
+  color: var(--button-text);
+  background: var(--button);
   font-size: 0.68rem;
   font-weight: 700;
   cursor: pointer;
@@ -514,7 +556,7 @@ button {
 }
 
 .shape-toolbar button.active {
-  color: #0b1a0e;
+  color: var(--ink);
   background: var(--green);
 }
 
@@ -522,8 +564,8 @@ button {
   border: 0;
   border-radius: 999px;
   padding: 6px 10px;
-  color: rgba(255, 255, 255, 0.72);
-  background: rgba(255, 255, 255, 0.1);
+  color: var(--button-text);
+  background: var(--button);
   cursor: pointer;
   font-size: 0.74rem;
   font-weight: 800;
@@ -531,7 +573,7 @@ button {
 }
 
 .toggle.active {
-  color: #0b1a0e;
+  color: var(--ink);
   background: var(--accent);
 }
 
@@ -553,7 +595,7 @@ button {
   border-radius: 12px;
   padding: 8px 8px;
   color: rgba(255, 255, 255, 0.76);
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--button);
   text-transform: capitalize;
   cursor: pointer;
 }
@@ -565,7 +607,7 @@ button {
 
 .wave-buttons button.active {
   background: var(--accent);
-  color: #0b1a0e;
+  color: var(--ink);
   font-weight: 800;
 }
 
@@ -598,10 +640,10 @@ label {
 .number-box input,
 .number-field {
   width: 64px;
-  border: 1px solid rgba(143, 220, 138, 0.28);
+  border: 1px solid rgba(var(--accent-rgb), 0.28);
   border-radius: 9px;
   padding: 4px 7px;
-  color: #dcf1cc;
+  color: var(--text);
   background: rgba(0, 0, 0, 0.3);
   outline: none;
   text-align: right;
@@ -616,7 +658,7 @@ label {
 
 .number-box input:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgba(143, 220, 138, 0.14);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.14);
 }
 
 .number-box span {
@@ -655,10 +697,10 @@ select {
   border: 0;
   border-radius: 10px;
   padding: 6px 26px 6px 10px;
-  color: #0b1a0e;
+  color: var(--ink);
   background:
-    linear-gradient(45deg, transparent 50%, #0b1a0e 50%),
-    linear-gradient(135deg, #0b1a0e 50%, transparent 50%),
+    linear-gradient(45deg, transparent 50%, var(--ink) 50%),
+    linear-gradient(135deg, var(--ink) 50%, transparent 50%),
     var(--accent);
   background-position:
     calc(100% - 14px) 50%,
@@ -688,19 +730,19 @@ select {
   border: 0;
   border-radius: 0 0 12px 12px;
   background: rgba(255, 255, 255, 0.93);
-  color: #0b1a0e;
+  color: var(--ink);
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 3px;
-  box-shadow: inset 0 -8px 14px rgba(3, 12, 7, 0.12);
+  box-shadow: inset 0 -8px 14px rgba(var(--deep-rgb), 0.12);
 }
 
 .key:hover {
-  background: #e8f6dc;
-  transform: translateY(1px);
+  background: var(--text);
+  transform: translateY(0.5px);
 }
 
 .key:active,
@@ -708,8 +750,8 @@ select {
   background: var(--accent);
   transform: translateY(3px);
   box-shadow:
-    inset 0 -4px 10px rgba(3, 12, 7, 0.18),
-    0 0 20px rgba(143, 220, 138, 0.28);
+    inset 0 -4px 10px rgba(var(--deep-rgb), 0.18),
+    0 0 20px rgba(var(--accent-rgb), 0.28);
 }
 
 .key span {
@@ -718,7 +760,7 @@ select {
 }
 
 .key small {
-  color: rgba(3, 12, 7, 0.55);
+  color: rgba(var(--deep-rgb), 0.55);
   font-size: 0.62rem;
 }
 
@@ -752,28 +794,141 @@ select:disabled {
     flex-wrap: nowrap;
   }
 
-  .patch-actions {
-    flex-wrap: nowrap;
-  }
 }
 
-.patch-actions .patch-name-input {
-  width: 130px;
+/* File menu: the name, Save, Import and Export, opened from one button. */
+.file-menu {
+  position: relative;
+}
+
+.file-menu-chevron {
+  transition: transform 0.15s ease;
+}
+
+.file-menu-toggle.active .file-menu-chevron {
+  transform: rotate(180deg);
+}
+
+.file-menu-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 40;
+  width: 230px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: rgba(var(--menu-rgb), 0.97);
+  box-shadow: var(--shadow);
+}
+
+.file-menu-panel .patch-button,
+.file-menu-panel .export-button {
+  justify-content: flex-start;
+}
+
+.file-menu-name {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* For the one frame a new look goes on, nothing fades: every colour on the
+   page changes together (App's look effect). */
+.look-switching *,
+.look-switching *::before,
+.look-switching *::after {
+  transition: none !important;
+}
+
+/* The Look picker: styled like the name field, with a line on what the
+   look is. */
+.look-select {
+  width: 100%;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  padding: 7px 10px;
+  color: var(--text);
+  background: rgba(0, 0, 0, 0.24);
+  font: inherit;
+  font-size: 0.8rem;
+  letter-spacing: 0;
+  text-transform: none;
+  outline: none;
+}
+
+.look-select:focus {
+  border-color: rgba(var(--accent-rgb), 0.5);
+}
+
+.look-select option {
+  color: #111;
+}
+
+.file-menu-name .patch-name-input {
+  width: 100%;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 400;
+}
+
+/* The categories pill: the dropdown toggle, with a lock at its right end. */
+.categories-group {
+  flex: 0 1 350px;
+  min-width: 140px;
+  display: flex;
+  align-items: center;
+  border: 1px solid rgba(var(--accent-rgb), 0.14);
+  border-radius: 999px;
+  background: var(--button);
 }
 
 .categories-toggle {
-  flex: 0 1 320px;
-  min-width: 110px;
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid rgba(143, 220, 138, 0.14);
-  border-radius: 999px;
-  padding: 6px 12px 6px 8px;
+  border: 0;
+  border-radius: 999px 0 0 999px;
+  padding: 6px 8px 6px 8px;
   color: var(--muted);
-  background: rgba(0, 0, 0, 0.18);
+  background: transparent;
   font-size: 0.74rem;
   cursor: pointer;
+}
+
+.categories-lock {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 24px;
+  margin-right: 3px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.categories-lock:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.categories-lock.is-locked {
+  color: var(--ink);
+  background: var(--green);
 }
 
 .categories-toggle span {
@@ -813,6 +968,16 @@ select:disabled {
   display: flex;
 }
 
+.scope-holder {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+.scope-holder[hidden] {
+  display: none;
+}
+
 .workspace-scope .scope {
   flex: 1;
   height: auto;
@@ -829,6 +994,54 @@ select:disabled {
   scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
 }
 
+/* A labelled frame around related sections (Sound sources): a thin
+   orange outline, the sections inside stacked as usual. */
+.section-group {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: rgba(var(--accent-rgb), 0.04);
+}
+
+.section-group-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.section-group-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  text-align: left;
+}
+
+.section-group-title {
+  font-family: var(--font-heading);
+  font-size: var(--group-title-size);
+  font-weight: var(--heading-weight);
+  letter-spacing: var(--group-title-tracking);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+
+.section-group.disabled .section-group-toggle {
+  opacity: 0.55;
+}
+
 
 
 /* Collapsible sections */
@@ -838,7 +1051,6 @@ select:disabled {
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--panel);
-  backdrop-filter: blur(16px);
 }
 
 .section-level-2 {
@@ -879,7 +1091,7 @@ select:disabled {
   transition: transform 0.15s ease;
 }
 
-.section.open > .section-header > .section-chevron {
+.section.open > .section-header .section-chevron {
   transform: rotate(90deg);
 }
 
@@ -891,19 +1103,20 @@ select:disabled {
 
 .section-header:hover .wave-preview,
 .section-header:focus-visible .wave-preview {
-  width: 76px;
-  height: 30px;
+  width: 58px;
+  height: 22px;
 }
 
 .section-header h3 {
   flex: none;
   margin: 0;
-  font-size: 0.86rem;
-  font-weight: 800;
+  font-family: var(--font-heading);
+  font-size: calc(0.86rem * var(--heading-scale));
+  font-weight: var(--heading-weight);
 }
 
 .section-level-2 > .section-header h3 {
-  font-size: 0.8rem;
+  font-size: calc(0.8rem * var(--heading-scale));
   font-weight: 700;
 }
 
@@ -922,10 +1135,13 @@ select:disabled {
   gap: 6px;
 }
 
+/* The same width whether it says On or Off, so nothing shifts. */
 .section-actions .toggle {
+  width: 40px;
   min-width: 0;
-  padding: 5px 10px;
+  padding: 5px 0;
   font-size: 0.68rem;
+  text-align: center;
 }
 
 .section-body {
@@ -944,7 +1160,7 @@ select:disabled {
 }
 
 .section.frozen {
-  border-color: rgba(207, 232, 111, 0.3);
+  border-color: rgba(var(--gold-rgb), 0.3);
 }
 
 .param-grid {
@@ -974,12 +1190,11 @@ select:disabled {
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--panel);
-  backdrop-filter: blur(16px);
   outline: none;
 }
 
 .keyboard-dock:focus-within {
-  border-color: rgba(143, 220, 138, 0.3);
+  border-color: rgba(var(--accent-rgb), 0.3);
 }
 
 .keyboard-dock-controls {
@@ -1023,7 +1238,7 @@ select:disabled {
   border: 0;
   border-radius: 10px;
   padding: 6px 8px;
-  color: #0b1a0e;
+  color: var(--ink);
   background: var(--accent);
   font: inherit;
   font-size: 0.8rem;
@@ -1042,7 +1257,7 @@ select:disabled {
 }
 
 .keyboard-dock .key small {
-  color: rgba(3, 12, 7, 0.4);
+  color: rgba(var(--deep-rgb), 0.4);
 }
 
 @media (max-width: 1100px) {
@@ -1110,13 +1325,14 @@ and motion.
    ------------------------------------------------------------------ */
 
 :root {
-  --pink: #f0b65a;
-  --violet: #5fb38a;
+  --pink: #d5a369;
+  --violet: #8e3f1f;
   --level: 0;
 }
 
 .app {
   position: relative;
+  z-index: 1;
   isolation: isolate;
 }
 
@@ -1128,11 +1344,13 @@ and motion.
   pointer-events: none;
   background:
     /* Canopy light: a little sun through the leaves over deep moss. */
-    radial-gradient(circle at 22% 28%, rgba(240, 182, 90, 0.07), transparent 30%),
-    radial-gradient(circle at 78% 18%, rgba(143, 220, 138, 0.13), transparent 34%),
+    radial-gradient(circle at 22% 28%, rgba(var(--gold-rgb), 0.07), transparent 30%),
+    radial-gradient(circle at 78% 18%, rgba(var(--leaf-rgb), 0.13), transparent 34%),
     radial-gradient(circle at 62% 82%, rgba(46, 130, 88, 0.2), transparent 40%);
-  opacity: calc(0.55 + var(--level) * 0.35);
-  animation: ambient-drift 28s ease-in-out infinite alternate;
+  /* Still on purpose: a background that drifts or brightens with the sound
+     has to be repainted (with everything over it) on every frame, which
+     made the page stutter. */
+  opacity: 0.6;
 }
 
 /* A faint grain over everything, like paper or bark, so the dark greens
@@ -1148,46 +1366,196 @@ and motion.
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-@keyframes ambient-drift {
-  0% { transform: translate3d(0, 0, 0) rotate(0deg); }
-  50% { transform: translate3d(3%, -2%, 0) rotate(5deg); }
-  100% { transform: translate3d(-3%, 2%, 0) rotate(-4deg); }
-}
-
 /* Brand */
 .brand-inline h1 {
   /* The leaf's fall colours, gold at the stem to red at the tip. */
-  background: linear-gradient(90deg, #f2c14e 5%, #f08a24 45%, #d1451b 95%);
+  background: linear-gradient(90deg, var(--green) 5%, var(--accent) 45%, var(--violet) 95%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
 .brand-inline svg {
-  filter: drop-shadow(0 0 calc(var(--level) * 4px) rgba(240, 138, 36, 0.6));
+  filter: drop-shadow(0 0 calc(var(--level) * 4px) rgba(var(--accent-rgb), 0.6));
 }
 
 /* Oscilloscope */
 .scope {
   box-shadow:
-    inset 0 0 calc(24px + var(--level) * 70px) rgba(207, 232, 111, calc(0.06 + var(--level) * 0.22)),
+    inset 0 0 calc(24px + var(--level) * 70px) rgba(var(--gold-rgb), calc(0.06 + var(--level) * 0.22)),
     0 18px 50px rgba(0, 0, 0, 0.24);
 }
 
+/* The screen: a hard-edged rectangle inset in the bezel, with a faint
+   pixel grid. The trace runs edge to edge and is cut off sharply there,
+   glow included, the way a display stops where its pixels stop. */
 .scope-screen {
   align-items: stretch;
+  /* The bezel around the glass. */
+  margin: 18px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 3px;
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.22) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.16) 0 1px, transparent 1px 3px),
+    radial-gradient(circle at 50% 50%, rgba(var(--gold-rgb), 0.06), transparent 70%),
+    #0a0d08;
+  /* The glass meets the bezel in a dark rim, a little darker toward the
+     corners. */
+  box-shadow:
+    inset 0 0 0 1px #000,
+    inset 0 0 18px rgba(0, 0, 0, 0.55);
 }
 
 .wave-svg {
   display: block;
   width: 100%;
   height: 100%;
-  overflow: visible;
+  overflow: hidden;
+}
+
+/* The power button, on the bezel below the screen's bottom-right corner:
+   an empty ring while off, lit orange while on. Tapping it switches the
+   scope off or on (with the TV effect below). */
+.scope {
+  position: relative;
+}
+
+.scope-power {
+  position: absolute;
+  right: 12px;
+  bottom: 0;
+  width: 22px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  z-index: 1;
+}
+
+.scope-power > span {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(var(--accent-rgb), 0.5);
+  background: transparent;
+  transition: background-color 0.12s ease, box-shadow 0.3s ease, border-color 0.12s ease, transform 0.12s ease;
+}
+
+.scope-power:hover > span {
+  border-color: var(--accent);
+}
+
+.scope-power:active > span {
+  transform: scale(0.85);
+}
+
+.scope-power:focus-visible {
+  outline: none;
+}
+
+.scope-power:focus-visible > span {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.scope.is-on .scope-power > span {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: 0 0 8px rgba(var(--accent-rgb), 0.85);
+}
+
+/* Off, the screen is dark glass. Switching on zaps like an old TV: a
+   bright point in the middle snaps out sideways into a line, the line
+   opens into the picture (a touch past, then settling), and the picture
+   cools to its usual brightness. Switching off runs it backwards: the
+   picture squeezes to a line, the line pulls in to a point in the
+   middle, and the point fades. */
+.scope:not(.is-on):not(.is-switching-off) .wave-svg {
+  opacity: 0;
+}
+
+.scope.is-on .wave-svg {
+  animation: scope-tv-on 0.55s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+.scope.is-switching-off .wave-svg {
+  animation: scope-tv-off 0.45s cubic-bezier(0.5, 0, 0.8, 0.4) forwards;
+}
+
+/* The beam: a flat, hard-edged bright line across the middle of the glass.
+   On the way on it snaps out from a point in the middle to both sides,
+   then fades to show the picture; on the way off it appears across the
+   screen, pulls in from the sides to a point in the middle, and goes out.
+   It shows the effect even when the picture is a flat line. */
+.scope-screen {
+  position: relative;
+}
+
+.scope-screen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: rgba(247, 220, 156, 0.85);
+  opacity: 0;
+  transform: scale(0, 0);
+}
+
+.scope.is-on .scope-screen::after {
+  animation: scope-raster-on 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+.scope.is-switching-off .scope-screen::after {
+  animation: scope-raster-off 0.45s cubic-bezier(0.5, 0, 0.8, 0.4) forwards;
+}
+
+@keyframes scope-raster-on {
+  0% { opacity: 1; transform: scale(0.015, 0.03); }
+  12% { opacity: 1; transform: scale(0.03, 0.03); }
+  40% { opacity: 1; transform: scale(1, 0.03); }
+  100% { opacity: 0; transform: scale(1, 0.03); }
+}
+
+@keyframes scope-raster-off {
+  0% { opacity: 0; transform: scale(1, 0.03); }
+  20% { opacity: 1; transform: scale(1, 0.03); }
+  75% { opacity: 1; transform: scale(0.03, 0.03); }
+  100% { opacity: 0; transform: scale(0, 0.03); }
+}
+
+@keyframes scope-tv-on {
+  0% { transform: scale(0.004, 0.012); opacity: 1; filter: brightness(5); }
+  12% { transform: scale(0.03, 0.012); filter: brightness(5); }
+  32% { transform: scale(1, 0.012); filter: brightness(3.5); }
+  62% { transform: scale(1, 1.06); filter: brightness(1.8); }
+  78% { transform: scale(1, 0.98); }
+  100% { transform: scale(1, 1); filter: brightness(1); }
+}
+
+@keyframes scope-tv-off {
+  0% { transform: scale(1, 1); opacity: 1; filter: brightness(1); }
+  40% { transform: scale(1, 0.012); filter: brightness(3); }
+  75% { transform: scale(0.02, 0.012); opacity: 1; filter: brightness(5); }
+  100% { transform: scale(0, 0); opacity: 0; filter: brightness(5); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scope.is-on .wave-svg,
+  .scope.is-switching-off .wave-svg,
+  .scope.is-on .scope-screen::after,
+  .scope.is-switching-off .scope-screen::after {
+    animation: none;
+  }
 }
 
 .wave-path {
   stroke: url(#scope-trace);
-  stroke-width: 2.6;
+  stroke-width: 3.9;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 }
@@ -1205,17 +1573,17 @@ and motion.
 }
 
 .topbar:hover {
-  border-color: rgba(143, 220, 138, 0.18);
+  border-color: rgba(var(--accent-rgb), 0.18);
 }
 
 .macro-field:hover {
-  transform: translateY(-1px);
-  border-color: rgba(143, 220, 138, 0.24);
+  transform: translateY(-0.5px);
+  border-color: rgba(var(--accent-rgb), 0.24);
 }
 
 .shape-line {
   filter: drop-shadow(0 0 5px currentColor);
-  color: rgba(143, 220, 138, 0.45);
+  color: rgba(var(--accent-rgb), 0.45);
 }
 
 /* Buttons */
@@ -1230,39 +1598,79 @@ and motion.
   transition: transform 0.15s ease, background-color 0.15s ease, background-position 0.4s ease, box-shadow 0.2s ease, color 0.15s ease;
 }
 
-.randomize-button {
-  background: linear-gradient(120deg, var(--accent), var(--violet) 55%, var(--pink));
-  background-size: 200% 100%;
-}
-
-.randomize-button:hover {
-  background-position: 100% 0;
-  box-shadow: 0 0 22px rgba(240, 182, 90, 0.38);
-  transform: translateY(-1px);
-}
-
+/* Top-bar icons on hover. Randomize: the crossing arrows flip over each
+   other in 3D. Chaos: the dice shake, then flip. Reset: one slow turn to
+   the left. Math mode: the sigma grows, then pulses. */
 .randomize-button svg {
-  transition: transform 0.45s ease;
+  transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .randomize-button:hover svg {
-  transform: rotate(180deg);
+  transform: perspective(60px) rotateX(180deg);
+}
+
+/* Chaos: the dice shake while hovered, and roll when clicked. */
+.chaos-button:hover:not(:disabled) svg {
+  animation: dice-shake 0.5s ease-in-out infinite;
+}
+
+.chaos-button.is-rolling svg,
+.chaos-button.is-rolling:hover:not(:disabled) svg {
+  animation: dice-roll 0.7s cubic-bezier(0.3, 0.7, 0.4, 1);
+}
+
+@keyframes dice-shake {
+  0%, 100% { transform: rotate(0); }
+  20% { transform: rotate(-7deg); }
+  40% { transform: rotate(6deg); }
+  60% { transform: rotate(-4deg); }
+  80% { transform: rotate(3deg); }
+}
+
+@keyframes dice-roll {
+  0% { transform: translateY(0) rotate(0); }
+  35% { transform: translateY(-2px) rotate(300deg); }
+  70% { transform: translateY(0) rotate(600deg); }
+  85% { transform: translateY(-0.5px) rotate(705deg); }
+  100% { transform: translateY(0) rotate(720deg); }
+}
+
+.reset-button svg {
+  transition: transform 0.9s ease;
+}
+
+.reset-button:hover:not(:disabled) svg {
+  transform: rotate(-360deg);
+}
+
+.math-button:hover:not(:disabled) svg {
+  animation: sigma-grow 0.25s ease-out forwards, sigma-pulse 1.1s ease-in-out 0.25s infinite;
+}
+
+@keyframes sigma-grow {
+  from { transform: scale(1); }
+  to { transform: scale(1.18); }
+}
+
+@keyframes sigma-pulse {
+  0%, 100% { transform: scale(1.18); }
+  50% { transform: scale(1.08); }
 }
 
 .export-button {
-  background: linear-gradient(120deg, var(--green), #dff09a 50%, var(--accent));
+  background: linear-gradient(120deg, var(--green), var(--green) 50%, var(--accent));
   background-size: 200% 100%;
 }
 
 .export-button:hover:not(:disabled) {
   background-position: 100% 0;
-  box-shadow: 0 0 20px rgba(207, 232, 111, 0.35);
-  transform: translateY(-1px);
+  box-shadow: 0 0 20px rgba(var(--gold-rgb), 0.35);
+  transform: translateY(-0.5px);
 }
 
 .patch-button:hover:not(:disabled),
 .toggle:hover:not(:disabled) {
-  transform: translateY(-1px);
+  transform: translateY(-0.5px);
 }
 
 .randomize-button:active,
@@ -1275,7 +1683,7 @@ and motion.
 }
 
 .toggle.active {
-  box-shadow: 0 0 14px rgba(143, 220, 138, 0.3);
+  box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.3);
 }
 
 /* Keyboard */
@@ -1287,8 +1695,8 @@ and motion.
 .key.is-playing {
   background: linear-gradient(180deg, var(--accent), var(--pink));
   box-shadow:
-    inset 0 -4px 10px rgba(3, 12, 7, 0.18),
-    0 0 calc(18px + var(--level) * 34px) rgba(240, 182, 90, 0.5);
+    inset 0 -4px 10px rgba(var(--deep-rgb), 0.18),
+    0 0 calc(18px + var(--level) * 34px) rgba(var(--gold-rgb), 0.5);
 }
 
 /* Entrance */
@@ -1316,8 +1724,8 @@ and motion.
 
 @keyframes randomize-flash {
   0% {
-    border-color: rgba(240, 182, 90, 0.7);
-    box-shadow: 0 0 0 1px rgba(240, 182, 90, 0.45), 0 0 28px rgba(240, 182, 90, 0.35);
+    border-color: rgba(var(--gold-rgb), 0.7);
+    box-shadow: 0 0 0 1px rgba(var(--gold-rgb), 0.45), 0 0 28px rgba(var(--gold-rgb), 0.35);
   }
 }
 
@@ -1327,24 +1735,24 @@ and motion.
 }
 
 .section:hover {
-  border-color: rgba(143, 220, 138, 0.2);
+  border-color: rgba(var(--accent-rgb), 0.2);
 }
 
 .section-level-2:not(.open):hover {
-  transform: translateY(-1px);
+  transform: translateY(-0.5px);
 }
 
 .section.open.section-level-2 {
-  border-color: rgba(143, 220, 138, 0.22);
+  border-color: rgba(var(--accent-rgb), 0.22);
 }
 
 .section:not(.disabled) .section-header .wave-preview .wave-line {
-  filter: drop-shadow(0 0 4px rgba(143, 220, 138, 0.6));
+  filter: drop-shadow(0 0 4px rgba(var(--accent-rgb), 0.6));
 }
 
 .section.shaper:not(.disabled) {
-  border-color: rgba(240, 182, 90, 0.34);
-  box-shadow: 0 0 calc(var(--level) * 30px) rgba(240, 182, 90, calc(var(--level) * 0.38));
+  border-color: rgba(var(--gold-rgb), 0.34);
+  box-shadow: 0 0 calc(var(--level) * 30px) rgba(var(--gold-rgb), calc(var(--level) * 0.38));
 }
 
 .section.shaper:not(.disabled) .section-header .wave-preview path,
@@ -1354,11 +1762,11 @@ and motion.
 }
 
 .section.shaper:not(.disabled) .shape-fill {
-  fill: rgba(240, 182, 90, 0.14);
+  fill: rgba(var(--gold-rgb), 0.14);
 }
 
 .section.shaper:not(.disabled) .shape-line {
-  color: rgba(240, 182, 90, 0.5);
+  color: rgba(var(--gold-rgb), 0.5);
 }
 
 .section.shaper .toggle.active,
@@ -1367,7 +1775,7 @@ and motion.
 }
 
 .keyboard-dock {
-  box-shadow: var(--shadow), 0 0 calc(var(--level) * 44px) rgba(143, 220, 138, calc(var(--level) * 0.28));
+  box-shadow: var(--shadow), 0 0 calc(var(--level) * 44px) rgba(var(--accent-rgb), calc(var(--level) * 0.28));
 }
 
 .workspace-column {
@@ -1378,6 +1786,7 @@ and motion.
 .workspace-column:nth-child(3) { animation-delay: 0.12s; }
 
 .app.is-randomizing .workspace-column > .section,
+.app.is-randomizing .section-group > .section,
 .app.is-randomizing .section-level-2 {
   animation: randomize-flash 0.7s ease-out both;
 }
@@ -1390,19 +1799,27 @@ and motion.
   .topbar,
   .workspace-column,
   .app.is-randomizing .workspace-column > .section,
+  .app.is-randomizing .section-group > .section,
   .app.is-randomizing .section-level-2,
   .app.is-randomizing .macro-field {
     animation: none !important;
   }
 
   .randomize-button:hover svg,
+  .reset-button:hover svg,
   .macro-field:hover {
     transform: none;
+  }
+
+  .chaos-button:hover svg,
+  .chaos-button.is-rolling svg,
+  .math-button:hover svg {
+    animation: none;
   }
 }
 
 .section.shaper.frozen {
-  border-color: rgba(207, 232, 111, 0.4);
+  border-color: rgba(var(--gold-rgb), 0.4);
 }
 
 /* Auto-play controls in the keyboard dock */
@@ -1415,6 +1832,16 @@ and motion.
   min-width: 210px;
 }
 
+.autoplay-mode {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.autoplay-mode .segmented {
+  flex: 1;
+}
+
 .autoplay-controls .segmented button {
   display: inline-flex;
   align-items: center;
@@ -1423,9 +1850,9 @@ and motion.
 }
 
 .autoplay-controls .segmented button.active {
-  color: #0b1a0e;
+  color: var(--ink);
   background: linear-gradient(120deg, var(--accent), var(--pink));
-  box-shadow: 0 0 calc(10px + var(--level) * 20px) rgba(240, 182, 90, 0.45);
+  box-shadow: 0 0 calc(10px + var(--level) * 20px) rgba(var(--gold-rgb), 0.45);
 }
 
 .autoplay-settings {
@@ -1555,41 +1982,10 @@ and motion.
 }
 
 /* MIDI connect button in the keyboard dock */
-.midi-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  max-width: 170px;
-  padding: 4px 9px;
-  border: 1px solid rgba(143, 220, 138, 0.28);
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.28);
-  color: #e8f6dc;
-  font-size: 0.72rem;
-  font-weight: 800;
-  cursor: pointer;
-}
 
-.midi-button span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
-.midi-button.is-on {
-  border-color: rgba(207, 232, 111, 0.5);
-  color: var(--green);
-}
 
-.midi-button.is-denied {
-  border-color: rgba(226, 140, 96, 0.5);
-  color: #efc29a;
-}
 
-.midi-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
 
 /* 3D struck-object view */
 .object-viewer {
@@ -1599,7 +1995,7 @@ and motion.
   border: 1px solid var(--border);
   border-radius: 12px;
   overflow: hidden;
-  background: radial-gradient(circle at 50% 35%, rgba(143, 220, 138, 0.08), rgba(0, 0, 0, 0.3) 70%);
+  background: radial-gradient(circle at 50% 35%, rgba(var(--accent-rgb), 0.08), rgba(0, 0, 0, 0.3) 70%);
   cursor: crosshair;
 }
 
@@ -1751,19 +2147,10 @@ and motion.
     display: none;
   }
 
-  .topbar.menu-open .categories-toggle {
+  .topbar.menu-open .categories-group {
     flex: 1 1 100%;
   }
 
-  .topbar.menu-open .patch-actions {
-    flex: 1 1 100%;
-  }
-
-  .topbar.menu-open .patch-name-input {
-    flex: 1 1 auto;
-    min-width: 0;
-    width: auto;
-  }
 
   .keyboard-dock {
     gap: 6px;
@@ -1820,9 +2207,6 @@ and motion.
     display: none;
   }
 
-  .midi-button {
-    padding: 3px 8px;
-  }
 
   .keyboard-dock-title {
     display: none;
@@ -1850,11 +2234,6 @@ and motion.
   }
 
   .autoplay-note:empty {
-    display: none;
-  }
-
-  /* Phones keep one control row: tempo shows with the auto-play panel. */
-  .keyboard-dock:not(.autoplay-open) .tempo-label {
     display: none;
   }
 
@@ -1993,7 +2372,7 @@ and motion.
   flex: 1;
   height: 6px;
   border-radius: 3px;
-  background: linear-gradient(90deg, #13301c, #8fdc8a 50%, #cfe86f);
+  background: linear-gradient(90deg, rgb(var(--panel-rgb)), var(--accent) 50%, var(--green));
 }
 
 /* Filter 1's own switch, inside the Filter category. */
@@ -2022,7 +2401,7 @@ and motion.
 
 .info-tip:hover,
 .info-tip[aria-expanded="true"] {
-  color: #0b1a0e;
+  color: var(--ink);
   border-color: var(--accent);
   background: var(--accent);
 }
@@ -2036,10 +2415,10 @@ and motion.
   position: fixed;
   z-index: 1000;
   padding: 12px 14px;
-  border: 1px solid rgba(143, 220, 138, 0.28);
+  border: 1px solid rgba(var(--accent-rgb), 0.28);
   border-radius: 12px;
   color: var(--text);
-  background: #0c1f14;
+  background: rgb(var(--panel-rgb));
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
   font-size: 0.74rem;
   line-height: 1.45;
@@ -2064,16 +2443,8 @@ and motion.
   color: var(--green);
 }
 
-.info-math {
-  margin: 4px 0 10px;
-  padding: 8px 10px;
-  overflow-x: auto;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.3);
-  font-size: 0.95rem;
-}
-
-.info-interacts {
+.info-interacts,
+.info-now {
   color: var(--muted);
 }
 
@@ -2085,13 +2456,6 @@ and motion.
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-}
-
-.explain-line {
-  margin: 4px 0 2px;
-  color: var(--muted);
-  font-size: 0.7rem;
-  line-height: 1.4;
 }
 
 .choice-label {
@@ -2111,7 +2475,7 @@ and motion.
 }
 
 .explain-toggle.active {
-  color: #0b1a0e;
+  color: var(--ink);
   border-color: var(--accent);
   background: var(--accent);
 }
@@ -2131,7 +2495,7 @@ and motion.
   height: 200px;
   margin: 8px 0;
   border-radius: 12px;
-  background: radial-gradient(circle at 50% 70%, rgba(143, 220, 138, 0.08), rgba(0, 0, 0, 0.3) 70%);
+  background: radial-gradient(circle at 50% 70%, rgba(var(--accent-rgb), 0.08), rgba(0, 0, 0, 0.3) 70%);
   cursor: ns-resize;
   touch-action: none;
 }
@@ -2150,151 +2514,9 @@ and motion.
   flex-wrap: wrap;
 }
 
-/* Band: takes the categories' place in the left column. */
-.workspace-column[hidden],
-.band-panel[hidden] {
-  display: none !important;
-}
-
-.band-panel {
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px;
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  background: var(--panel);
-  scrollbar-width: thin;
-}
-
-.band-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.band-header h2 {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  font-size: 1.1rem;
-}
-
-.band-header p {
-  color: var(--muted);
-  font-size: 0.74rem;
-}
-
-.band-transport {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.band-progress {
-  position: relative;
-  flex: 1;
-  height: 6px;
-  border-radius: 3px;
-  background: rgba(214, 240, 200, 0.1);
-}
-
-.band-playhead {
-  position: absolute;
-  top: -3px;
-  width: 4px;
-  height: 12px;
-  border-radius: 2px;
-  background: var(--pink);
-  box-shadow: 0 0 8px var(--pink);
-}
-
-.band-settings {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.band-selects {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-}
-
-.band-part {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: rgba(0, 0, 0, 0.18);
-}
-
-.band-part.is-muted {
-  opacity: 0.55;
-}
-
-.band-part header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.band-part h3 {
-  margin: 0;
-  font-size: 0.9rem;
-}
-
-.band-part-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 0.74rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.band-part-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.band-part.is-linked {
-  border-color: rgba(143, 220, 138, 0.6);
-}
-
-.band-octave {
-  align-self: flex-start;
-}
-
-/* Shown in the synth while a band part follows it. */
-.band-link-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border: 1px solid rgba(143, 220, 138, 0.6);
-  border-radius: 10px;
-  background: rgba(63, 143, 90, 0.18);
-  font-size: 0.8rem;
-}
-
-.band-link-banner span {
-  flex: 1;
-  min-width: 12rem;
-}
-
 /* A switch that is on but silent because a switch above it is off. */
 .toggle.held-off {
-  outline: 1px dashed rgba(143, 220, 138, 0.45);
+  outline: 1px dashed rgba(var(--accent-rgb), 0.45);
   outline-offset: -2px;
 }
 
@@ -2319,7 +2541,7 @@ and motion.
   border: 0;
   border-radius: 10px;
   padding: 6px 8px;
-  color: #0b1a0e;
+  color: var(--ink);
   background: var(--accent);
   font: inherit;
   font-size: 0.8rem;
@@ -2327,7 +2549,6 @@ and motion.
   text-align: center;
 }
 
-.band-chords,
 .info-extra {
   color: var(--muted);
   font-size: 0.72rem;
@@ -2379,42 +2600,45 @@ and motion.
   z-index: 1;
 }
 
+/* Lightning between the trees (components/Lightning): in front of the far
+   and middle layers, behind the nearest. Drawn only when it strikes, and
+   invisible the rest of the time. As tall as the header (set when it
+   strikes), not the whole bush. */
+.lightning {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Pinned to the top of the header and as tall as the whole bush, trunks
+   included (set by the component); the header shows as much as fits. */
 .leafy-waves {
   position: absolute;
   left: 0;
   top: 0;
   width: 100%;
-  height: 120px;
-  -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent);
-  mask-image: linear-gradient(to bottom, #000 45%, transparent);
+  /* The bush is drawn solid (so leaves cover each other) and faded here as
+     a whole (by a quarter), so the controls on top stay readable. (Leaves
+     behind the logo and name are drawn fainter by the component itself.) */
+  opacity: 0.75;
 }
 
-.leafy-far {
-  opacity: 0.16;
-  transform-origin: 50% 50%;
-  animation: leafy-sway 17s ease-in-out infinite alternate;
+/* Its two layers (back: far and middle trees; front: the nearest) fill it. */
+.leafy-waves > canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
 }
 
-.leafy-near {
-  opacity: 0.26;
-  transform-origin: 50% 55%;
-  animation: leafy-sway 11s ease-in-out infinite alternate-reverse;
-}
-
-@keyframes leafy-sway {
-  from {
-    transform: translateX(-6px) skewX(-1.5deg);
-  }
-  to {
-    transform: translateX(6px) skewX(1.5deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .leafy-far,
-  .leafy-near {
-    animation: none;
-  }
+/* The logo's veins open with the sound. --level (0..1, from the scope) is
+   around 0.15-0.3 for a normal note, so it is scaled up into --energy. */
+.brand-hero {
+  --energy: min(1, calc(var(--level, 0) * 4));
 }
 
 .brand-hero {
@@ -2425,19 +2649,72 @@ and motion.
   padding: 6px 0 2px;
 }
 
+/* Each letter is its own colour (see BrandTitle), so nothing is clipped:
+   the line is tall enough for the g's descender. Letters ripple with the
+   sound; at rest --energy is 0 and they hold still. */
 .brand-hero h1 {
   margin: 0;
-  font-size: 1.9rem;
+  padding-bottom: 0.08em;
+  font-size: 2.6rem;
   letter-spacing: -0.04em;
-  line-height: 1;
-  background: linear-gradient(90deg, #f2c14e 5%, #f08a24 45%, #d1451b 95%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.brand-letter {
+  display: inline-block;
+  animation: letter-ripple 1.4s ease-in-out infinite;
+}
+
+/* The leaf after the name, riding the same ripple. */
+.brand-mark {
+  margin-left: 0.3em;
+  vertical-align: -0.12em;
+  line-height: 0;
+}
+
+@keyframes letter-ripple {
+  0%,
+  100% {
+    transform: translateY(calc(var(--energy) * 5px)) rotate(calc(var(--energy) * -5deg));
+  }
+  50% {
+    transform: translateY(calc(var(--energy) * -6px)) rotate(calc(var(--energy) * 5deg));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-letter {
+    animation: none;
+  }
 }
 
 .brand-hero svg {
-  filter: drop-shadow(0 0 calc(var(--level) * 4px) rgba(240, 138, 36, 0.6));
+  filter: drop-shadow(0 0 calc(var(--level) * 4px) rgba(var(--accent-rgb), 0.6));
+}
+
+/* The leaf flutters as one piece with the sound, swinging from its stem
+   (on top of riding the name's ripple); at rest it holds still. */
+.leaf-logo {
+  transform-box: view-box;
+  transform-origin: 38.6px 54.9px;
+  animation: leaf-flutter 0.9s ease-in-out infinite;
+}
+
+@keyframes leaf-flutter {
+  0%,
+  100% {
+    transform: rotate(calc(var(--energy) * -7deg));
+  }
+  50% {
+    transform: rotate(calc(var(--energy) * 7deg));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .leaf-logo {
+    animation: none;
+  }
 }
 
 /* A unit after a number field (Swing %, Humanize %). */
@@ -2445,4 +2722,694 @@ and motion.
   margin-left: -2px;
   color: var(--muted);
   font-size: 0.78rem;
+}
+
+/* Sampler: load a recording, pick its region, cut it into a wavetable. */
+.sample-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 12px;
+  border: 1px dashed rgba(var(--accent-rgb), 0.35);
+  border-radius: 14px;
+  color: var(--muted);
+  background: rgba(0, 0, 0, 0.16);
+  font-size: 0.8rem;
+  text-align: center;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.sample-drop.is-over {
+  border-color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.08);
+}
+
+.sample-drop p {
+  margin: 0;
+}
+
+.sample-actions,
+.sample-head-actions,
+.sample-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.sampler {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sample-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  color: var(--accent);
+}
+
+.sample-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sample-meta,
+.sample-region-readout {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.sample-head-actions {
+  margin-left: auto;
+}
+
+.sample-head-actions .patch-button {
+  padding: 4px 9px;
+  font-size: 0.72rem;
+}
+
+.sample-region {
+  width: 100%;
+  height: 84px;
+  border-radius: 10px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.sample-region.is-disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.sample-error {
+  margin: 0;
+  color: var(--pink);
+  font-size: 0.75rem;
+}
+
+/* Shown in place of a 3D view the browser couldn't start, or a view that
+   failed. */
+.no-webgl-note {
+  margin: 8px 0;
+  padding: 14px 12px;
+  border: 1px dashed rgba(var(--accent-rgb), 0.3);
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  text-align: center;
+  cursor: pointer;
+}
+
+/* The indicator light in a switchable section's header: lit when on. */
+.power-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(var(--accent-rgb), 0.55);
+  background: transparent;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.is-on > .section-header .power-dot,
+.is-on > .section-group-header .power-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: 0 0 6px rgba(var(--accent-rgb), 0.7);
+}
+
+/* Folded groups are big tiles that share whatever room is left, so the
+   page opens on three tiles filling the screen. Opening one shrinks just
+   that one to the usual layout; the folded ones stay tiles around it.
+   The scope stays beside them throughout. */
+
+.workspace-column > .section-group:not(.open) {
+  flex: 1 1 0;
+  min-height: 96px;
+  padding: 14px 18px;
+  background: var(--panel);
+}
+
+.workspace-column > .section-group:not(.open):hover {
+  border-color: rgba(var(--accent-rgb), 0.4);
+}
+
+.workspace-column > .section-group:not(.open):not(.is-closing) > .section-group-header {
+  flex: 1;
+  align-items: stretch;
+}
+
+/* Light and name on one line, the summary under them. */
+.workspace-column > .section-group:not(.open) .section-group-toggle {
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 4px;
+  padding: 0 6px;
+}
+
+.workspace-column > .section-group:not(.open) .section-group-title {
+  font-size: var(--tile-title-size);
+  letter-spacing: 0.06em;
+}
+
+
+.workspace-column > .section-group:not(.open) > .section-group-header > .section-actions {
+  align-self: flex-start;
+}
+
+/* When a group opens or folds, its name and summary don't resize in
+   place: they fade back in at their new size (the height itself glides in
+   App's layout effect). Two keyframe names, so the fade replays each time
+   the group switches between tile and heading. */
+.section-group.open .section-group-title {
+  animation: words-in-heading 0.3s ease-out both;
+}
+
+.section-group:not(.open) .section-group-title {
+  animation: words-in-tile 0.3s ease-out both;
+}
+
+@keyframes words-in-heading {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes words-in-tile {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section-group .section-group-title {
+    animation: none;
+  }
+}
+
+/* A folding group keeps its sections for a moment while its height glides
+   down; they are clipped and fade, and can't be clicked. */
+.section-group.is-closing {
+  overflow: hidden;
+}
+
+.section-group.is-closing > .section {
+  pointer-events: none;
+  animation: group-content-out 0.45s ease-out forwards;
+}
+
+@keyframes group-content-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* While a group folds, its name and summary stay hidden, and fade in only
+   once the tile has settled, already centred. */
+.section-group.is-closing .section-group-title {
+  animation: none;
+  opacity: 0;
+}
+
+/* The indicator light sits at one fixed spot in the group's top-left
+   corner, open or folded, so it never jumps or reappears when the group
+   changes; the toggle leaves room for it. */
+.workspace-column > .section-group {
+  position: relative;
+}
+
+.workspace-column > .section-group > .section-group-header .power-dot {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  width: 9px;
+  height: 9px;
+}
+
+.workspace-column > .section-group > .section-group-header .section-group-toggle {
+  padding-left: 22px;
+}
+
+/* For one synchronous measurement in App: where the groups settle once a
+   folding group's sections are gone. Never painted. */
+.workspace-column.is-measuring > .section-group.is-closing > .section {
+  display: none;
+}
+
+.workspace-column.is-measuring > .section-group.is-closing > .section-group-header {
+  flex: 1;
+}
+
+/* The title screen: the name and leaf, large, over the forest background,
+   waving on their own (the header's version only moves with the sound).
+   Clicking fades it out to the synth. */
+.title-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 101;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  border: 0;
+  padding: 24px;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  background: none;
+  isolation: isolate;
+}
+
+/* The sky sits under the page (which is see-through while the sky is up),
+   and clears to the page's green as the page fades in. */
+.title-sky {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  /* A clear autumn sky, blue all the way down: lighter at the top with a
+     little warm light, deeper toward the bottom. */
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 236, 200, 0.2), transparent 55%),
+    linear-gradient(180deg, var(--sky-1) 0%, var(--sky-2) 40%, var(--sky-3) 75%, var(--sky-4) 100%);
+  transition: opacity 0.75s ease;
+}
+
+.title-screen.is-leaving {
+  pointer-events: none;
+}
+
+.title-screen.is-leaving .title-screen-hint {
+  opacity: 0;
+  transition: opacity 0.25s ease-out;
+}
+
+/* The sky clears to the page's green as the page fades in, in step. */
+.title-sky.is-leaving {
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+
+/* The page's own glow and grain wait with the sky, and come in as it goes. */
+.app::before,
+.app::after {
+  transition: opacity 0.5s ease;
+}
+
+.app.has-sky::before,
+.app.has-sky::after {
+  opacity: 0;
+}
+
+.title-screen.is-leaving .title-screen-hint {
+  animation: none;
+}
+
+/* The name holds still on the title screen. */
+.title-screen-brand {
+  --energy: 0;
+}
+
+.title-screen-brand .brand-letter {
+  animation: none;
+}
+
+.title-screen-brand h1 {
+  margin: 0;
+  font-size: clamp(3rem, 11vw, 7.5rem);
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+
+/* The same size relative to the name as in the header, and at rest like
+   the header's (only the letters wave here), so it is the same logo at
+   any scale and lands true. */
+.title-screen-brand .leaf-logo {
+  --energy: 0;
+  width: 0.98em;
+  height: 0.98em;
+}
+
+/* The hint, in the name's gold with the same outline and thin 3D edge. */
+.title-screen-hint {
+  color: var(--green);
+  font-size: 1.15rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  -webkit-text-stroke: 0.022em rgba(0, 0, 0, 0.55);
+  paint-order: stroke fill;
+  text-shadow:
+    0 0.007em 0 rgba(var(--ember-mid-rgb), 0.95),
+    0 0.015em 0 rgba(var(--ember-dark-rgb), 0.9),
+    0 0.023em 0.017em rgba(0, 0, 0, 0.4);
+  animation: title-hint 2.4s ease-in-out infinite;
+}
+
+@keyframes title-hint {
+  0%,
+  100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .title-screen-hint {
+    animation: none;
+  }
+}
+
+/* Until the title screen is clicked, the page waits unseen behind it (laid
+   out, so the name knows where to land). It fades in once the far leaves
+   have faded out (0.25 s after the click) and finishes as the name lands
+   (0.75 s); the header's own name appears the moment the flying one
+   lands. */
+.app > *,
+.app .topbar > :not(.brand-hero),
+.app .topbar {
+  transition: opacity 0.5s ease, background-color 0.5s ease, border-color 0.5s ease, box-shadow 0.5s ease;
+}
+
+.app.is-waiting > :not(.topbar),
+.app.is-waiting .topbar > :not(.brand-hero) {
+  opacity: 0;
+}
+
+/* The bush stays shown: it grows up out of the ground on the way in and
+   sinks back on the way out (components/LeafyWaves), so it is empty while
+   the title screen shows. */
+.app.is-waiting .topbar > .topbar-backdrop {
+  opacity: 1;
+}
+
+/* While the bush rises from the bottom of the screen (or sinks back), the
+   header lets it out of its box and sits behind the panels, so it passes
+   behind them. Below the header's bottom edge (--ground) its stems show
+   at --below strength: whole near the ground, fading to nothing as it
+   settles, so the header's clip never cuts anything visible. */
+.topbar.is-rising {
+  z-index: -1;
+}
+
+.topbar.is-rising > .topbar-backdrop {
+  overflow: visible;
+}
+
+.topbar.is-rising .leafy-waves {
+  -webkit-mask-image: linear-gradient(to bottom, #000 var(--ground, 200px), rgb(0 0 0 / var(--below, 0)) calc(var(--ground, 200px) + 40px));
+  mask-image: linear-gradient(to bottom, #000 var(--ground, 200px), rgb(0 0 0 / var(--below, 0)) calc(var(--ground, 200px) + 40px));
+}
+
+.app.is-waiting .topbar {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.app.title-flying .brand-hero {
+  visibility: hidden;
+}
+
+/* The falling leaves: over the title screen's sky, under its name; after
+   the click they keep falling over the page (never blocking it) until
+   they're all gone. */
+.falling-leaves {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* All text but the name (and the maths, which keeps its own type) is bold. */
+body,
+body :where(*:not(.katex):not(.katex *)) {
+  font-weight: 700 !important;
+}
+
+/* The name (title screen and header) in Trade Winds, at its own single
+   weight, never thickened. */
+.brand-title,
+.brand-title * {
+  font-family: "Trade Winds", "Fredericka the Great", Inter, ui-sans-serif, system-ui, sans-serif;
+  font-weight: 400 !important;
+  font-synthesis: none;
+}
+
+/* Going back to the title screen: the sky comes back as the page fades
+   out, in step (0.5 s). */
+.title-sky.is-arriving {
+  animation: sky-in 0.5s ease both;
+}
+
+@keyframes sky-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ... and the hint appears once the name has flown back down. */
+.title-screen.is-returning .title-screen-hint {
+  animation: hint-in 0.3s ease 0.75s both, title-hint 2.4s ease-in-out 1.05s infinite;
+}
+
+@keyframes hint-in {
+  from { opacity: 0; }
+  to { opacity: 0.45; }
+}
+
+/* The leaves fade in when they (re)appear. */
+.falling-leaves {
+  animation: leaves-in 0.25s ease both;
+}
+
+@keyframes leaves-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* The name in the header takes you back to the title screen. */
+/* Only the leaf itself is the button, not the whole header strip. */
+.brand-home {
+  display: inline-block;
+  cursor: pointer;
+  border-radius: 12px;
+}
+
+.brand-home:focus-visible {
+  outline: 2px solid rgba(var(--accent-rgb), 0.6);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .title-sky.is-arriving,
+  .title-screen.is-returning .title-screen-hint,
+  .falling-leaves {
+    animation: none;
+  }
+}
+
+.title-screen.is-returning.is-leaving .title-screen-hint {
+  animation: none;
+  opacity: 0;
+}
+
+/* The name and leaf: a light dark outline and a slight raised, 3D edge
+   (a few stacked shadows just below, darkening). All in em, so it looks
+   the same at the title screen's size and the header's. */
+.brand-title .brand-letter {
+  -webkit-text-stroke: 0.022em rgba(0, 0, 0, 0.55);
+  paint-order: stroke fill;
+  text-shadow:
+    0 0.007em 0 rgba(var(--ember-mid-rgb), 0.95),
+    0 0.015em 0 rgba(var(--ember-dark-rgb), 0.9),
+    0 0.023em 0.017em rgba(0, 0, 0, 0.4);
+}
+
+.brand-title .brand-mark {
+  filter:
+    drop-shadow(0 0 0.012em rgba(0, 0, 0, 0.75))
+    drop-shadow(0 0.007em 0 rgba(var(--ember-mid-rgb), 0.95))
+    drop-shadow(0 0.007em 0 rgba(var(--ember-dark-rgb), 0.9))
+    drop-shadow(0 0.01em 0.013em rgba(0, 0, 0, 0.4));
+}
+
+/* The questions panel (? beside File): centred over the page, scrolling
+   on its own, in the page's frosted panel style. */
+.faq-backdrop {
+  position: fixed;
+  inset: 0;
+  /* Above the last falling leaves too. */
+  z-index: 110;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(3, 10, 6, 0.55);
+}
+
+.faq-panel {
+  width: min(640px, 100%);
+  max-height: min(80vh, 760px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--panel);
+  background-color: rgba(var(--panel-rgb), 0.96);
+  box-shadow: var(--shadow);
+  outline: none;
+}
+
+.faq-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 8px;
+}
+
+.faq-head h2 {
+  margin: 0;
+  font-size: 1.3rem;
+  color: var(--accent);
+}
+
+.faq-body {
+  overflow-y: auto;
+  padding: 0 16px 16px;
+}
+
+.faq-section h3 {
+  margin: 14px 0 6px;
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.faq-item {
+  border-top: 1px solid rgba(var(--accent-rgb), 0.12);
+}
+
+.faq-question {
+  width: 100%;
+  padding: 10px 2px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 0.95rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.faq-question:hover,
+.faq-item.open .faq-question {
+  color: var(--accent);
+}
+
+.faq-answer {
+  margin: 0 2px 12px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+/* The stencil leaf name (StencilMark). The word inside is Trade Winds at
+   its own weight. --u is one header pixel at this size, so the outline and
+   the thin 3D edge look the same in the header and on the title screen. */
+.stencil-word {
+  font-family: "Trade Winds", "Fredericka the Great", serif;
+  font-weight: 400 !important;
+  font-synthesis: none;
+}
+
+.stencil-mark {
+  display: block;
+  height: auto;
+  overflow: visible;
+  filter:
+    drop-shadow(0 0 calc(var(--u) * 0.6) rgba(0, 0, 0, 0.7))
+    drop-shadow(0 calc(var(--u) * 0.7) 0 rgba(var(--ember-mid-rgb), 0.95))
+    drop-shadow(0 calc(var(--u) * 0.7) 0 rgba(var(--ember-dark-rgb), 0.9))
+    drop-shadow(0 calc(var(--u) * 1) calc(var(--u) * 1) rgba(0, 0, 0, 0.4));
+}
+
+.brand-hero .stencil-mark {
+  --u: 1px;
+  width: 300px;
+  /* Sways a little from its stem with the sound; still when quiet. */
+  transform-origin: 92% 50%;
+  animation: mark-flutter 1.4s ease-in-out infinite;
+}
+
+.title-screen-brand .stencil-mark {
+  --u: calc(min(84vw, 900px) / 300);
+  width: min(84vw, 900px);
+}
+
+@keyframes mark-flutter {
+  0%,
+  100% { transform: rotate(calc(var(--energy) * -1.5deg)); }
+  50% { transform: rotate(calc(var(--energy) * 1.5deg)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-hero .stencil-mark {
+    animation: none;
+  }
+}
+
+/* Leaves shaken out of the header's bush: over the page, never blocking it. */
+.leaf-drops {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Only the leaf's shape takes clicks and hover (see .stencil-hit); the rest
+   of its box lets them through to the bush behind. Hovering the leaf shakes
+   it. */
+.brand-home,
+.brand-home .stencil-mark {
+  pointer-events: none;
+}
+
+.brand-home .stencil-hit {
+  pointer-events: all;
+  cursor: pointer;
+}
+
+.brand-home:has(.stencil-hit:hover) .stencil-mark {
+  animation: leaf-shake 0.5s ease-in-out 1;
+}
+
+@keyframes leaf-shake {
+  0%, 100% { transform: rotate(0deg); }
+  20% { transform: rotate(-2.5deg); }
+  40% { transform: rotate(2deg); }
+  60% { transform: rotate(-1.5deg); }
+  80% { transform: rotate(1deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-home:has(.stencil-hit:hover) .stencil-mark {
+    animation: none;
+  }
 }

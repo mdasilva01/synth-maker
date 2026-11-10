@@ -1,6 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { detectPeriod } from "../lib/dsp.js";
 import { pointsToPath } from "../lib/shapes.js";
+import { scopeTrace } from "../lib/scopeTrace.js";
+import { currentLookColors } from "../lib/looks.js";
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
@@ -12,31 +14,49 @@ const scopeFreeRunSamples = 2048;
 const cycleAspect = 1.1;
 const maxCycles = 8;
 
-// The trace's colors run along this scale, moss -> leaf -> sunlit amber.
-const pitchColors = [
-  [63, 143, 90],
-  [143, 220, 138],
-  [207, 232, 111],
-  [240, 182, 90],
-];
+// The trace's colors run along this scale, ember -> orange -> gold.
+// The trace's colour scale comes from the look (lib/looks.js).
+const pitchColors = () => currentLookColors().trace;
 const lowHz = 55;
 const highHz = 1760;
 
 function colorAt(t) {
-  const position = clamp(t, 0, 1) * (pitchColors.length - 1);
-  const index = Math.min(pitchColors.length - 2, Math.floor(position));
+  const colors = pitchColors();
+  const position = clamp(t, 0, 1) * (colors.length - 1);
+  const index = Math.min(colors.length - 2, Math.floor(position));
   const f = position - index;
-  const [a, b] = [pitchColors[index], pitchColors[index + 1]];
+  const [a, b] = [colors[index], colors[index + 1]];
   return `rgb(${a.map((value, i) => Math.round(value + (b[i] - value) * f)).join(",")})`;
 }
 
 // Draws the output waveform, nothing else, and publishes a smoothed output
-// level as the --level CSS variable (0..1) so the page can react to sound.
+// level as the --level CSS variable (0..1), and the pitch as --pitch (0 low
+// to 1 high), so the page can react to sound.
 // When the signal repeats, the trace is locked to the repeating portion:
 // it starts on a rising zero crossing and shows exactly one cycle. Its
-// gradient slides along the moss-to-amber scale with the pitch: low notes
-// run moss into leaf, high notes leaf into amber.
-export function Oscilloscope({ analyserRef }) {
+// gradient slides along the ember-to-gold scale with the pitch: low notes
+// run ember into orange, high notes orange into gold.
+// `on`: the screen is lit. It zaps on like an old TV, from a bright point
+// in the middle that snaps out to a line and opens to the picture, and
+// switched off it does the same backwards: the picture squeezes to a line,
+// the line to a point in the middle, and the point fades (App.css). The
+// power light on the bezel shows which.
+const switchOffMs = 450;
+
+// `onToggle`: the power button on the bezel was pressed.
+export function Oscilloscope({ analyserRef, on = true, onToggle }) {
+  // Switching off plays for a moment before the screen is dark.
+  const [wasOn, setWasOn] = useState(on);
+  const [switchingOff, setSwitchingOff] = useState(false);
+  if (wasOn !== on) {
+    setWasOn(on);
+    setSwitchingOff(!on);
+  }
+  useEffect(() => {
+    if (!switchingOff) return undefined;
+    const timer = setTimeout(() => setSwitchingOff(false), switchOffMs);
+    return () => clearTimeout(timer);
+  }, [switchingOff]);
   const glowPathRef = useRef(null);
   const tracePathRef = useRef(null);
   const stopRefs = useRef([]);
@@ -90,7 +110,11 @@ export function Oscilloscope({ analyserRef }) {
         const period = detectPeriod(data, sampleRate);
         // Hold the previous period through small wobbles so the trace stays still.
         if (period && (!lockedPeriod || Math.abs(period - lockedPeriod) / lockedPeriod > 0.03)) lockedPeriod = period;
-        if (!period) lockedPeriod = 0;
+        // In silence keep the last period, so the view stays zoomed to the
+        // last note's frequency and the next note starts from there instead
+        // of from the zoomed-out free-running view. Only a sound with no
+        // pitch (noise) lets it go.
+        if (!period && rms > 0.003) lockedPeriod = 0;
 
         let start = recentStart;
         let span = scopeFreeRunSamples - 1;
@@ -149,6 +173,10 @@ export function Oscilloscope({ analyserRef }) {
           tracePoints.push({ x: (i / pointCount) * width, y: clamp(height / 2 - sample * height * 0.45, 2, height - 2) });
         }
         shownSamples = nextSamples;
+        let peak = 0;
+        for (let i = 0; i < nextSamples.length; i++) peak = Math.max(peak, Math.abs(nextSamples[i]));
+        scopeTrace.samples = nextSamples;
+        scopeTrace.peak = peak;
 
         path = pointsToPath(tracePoints);
       }
@@ -165,6 +193,7 @@ export function Oscilloscope({ analyserRef }) {
         const target = Math.log2(pitchHz / lowHz) / Math.log2(highHz / lowHz);
         pitch += (clamp(target, 0, 1) - pitch) * 0.12;
       }
+      root.style.setProperty("--pitch", pitch.toFixed(3));
       [pitch - 0.3, pitch, pitch + 0.3].forEach((t, i) => stopRefs.current[i]?.setAttribute("stop-color", colorAt(t)));
       frameId = requestAnimationFrame(draw);
     }
@@ -174,12 +203,16 @@ export function Oscilloscope({ analyserRef }) {
       cancelAnimationFrame(frameId);
       observer.disconnect();
       root.style.removeProperty("--level");
+      root.style.removeProperty("--pitch");
     };
   }, [analyserRef]);
 
   return (
-    <div className="scope" aria-label="Output waveform" role="img">
-      <div className="scope-screen">
+    <div className={`scope ${on ? "is-on" : ""} ${switchingOff ? "is-switching-off" : ""}`}>
+      <button type="button" className="scope-power" onClick={onToggle} aria-pressed={on} aria-label={on ? "Turn the scope off" : "Turn the scope on"} title={on ? "Turn the scope off" : "Turn the scope on"}>
+        <span />
+      </button>
+      <div className="scope-screen" aria-label="Output waveform" role="img">
         <svg ref={svgRef} viewBox="0 0 720 220" className="wave-svg">
           <defs>
             {/* In the scope's own units: a gradient sized to the trace's box

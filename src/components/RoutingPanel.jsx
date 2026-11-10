@@ -1,5 +1,6 @@
 import { ArrowRight, Plus, X } from "lucide-react";
 import { SliderControl } from "./Controls.jsx";
+import { InfoTip } from "./Explain.jsx";
 import { builtinSources, defaultRouteAmounts, getModTarget, getModulatorLabel, getSourceInfo, maxRoutes, modTargets } from "../lib/modulation.js";
 
 // Every route in the patch: source -> target with an amount in the target's
@@ -27,13 +28,21 @@ export function RoutingPanel({ modulation, onChange, disabled = false }) {
   }
 
   function addRoute() {
-    const source = modulators[0]?.id ?? "modwheel";
+    const source = modulators[0]?.id ?? "velocity";
     onChange({ modulators, routes: [...routes, { source, target: "filter", amount: defaultRouteAmounts.filter }] });
   }
 
   return (
     <div className="mod-matrix">
-      {routes.length === 0 && <p className="section-note">No routes yet.</p>}
+      {routes.length === 0 ? (
+        <p className="section-note">No routes yet.</p>
+      ) : (
+        <div className="choice-label mod-matrix-head">
+          <InfoTip id="routeSource">Source</InfoTip>
+          <ArrowRight size={11} aria-hidden="true" />
+          <InfoTip id="routeTarget">Target</InfoTip>
+        </div>
+      )}
 
       {routes.map((route, index) => {
         const target = getModTarget(route.target);

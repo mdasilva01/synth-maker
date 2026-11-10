@@ -1,54 +1,30 @@
-import { SliderControl } from "./Controls.jsx";
-import { ExplainLine, InfoTip } from "./Explain.jsx";
+import { InfoTip } from "./Explain.jsx";
 import { shaperDivisions } from "../lib/shapes.js";
 
-// One control for every rate or time in the synth: free (Hz or seconds) or
-// synced to the tempo as a note division. `kind` "rate" shows Hz, "time"
-// shows seconds.
-export function RateControl({ kind = "rate", sync, division, value, min, max, label, onChange, disabled = false, info }) {
+// One control for every rate or time in the synth. They all follow the BPM,
+// so it is a note length: "every 1/4" for a rate (one cycle per quarter
+// note), "1/4" for a time. `kind` "rate" or "time" picks the wording.
+// `choices` limits the note lengths offered (the delay stops at a half note).
+export function RateControl({ kind = "rate", division, label, onChange, disabled = false, info, choices = Object.keys(shaperDivisions) }) {
   const isRate = kind === "rate";
   return (
-    <div className="rate-control">
-      <div className="rate-control-head">
-        <span className="control-label">
-          {info ? (
-            <InfoTip id={info} value={sync ? division : value}>
-              {label}
-            </InfoTip>
-          ) : (
-            label
-          )}
-        </span>
-        <div className="segmented compact">
-          {[[false, isRate ? "Hz" : "Time"], [true, "Sync"]].map(([syncOption, text]) => (
-            <button key={text} type="button" className={Boolean(sync) === syncOption ? "active" : ""} disabled={disabled} onClick={() => onChange({ sync: syncOption })}>
-              {text}
-            </button>
-          ))}
-        </div>
-      </div>
-      {sync ? (
-        <select value={division} disabled={disabled} onChange={(e) => onChange({ division: e.target.value })} aria-label={`${label} division`}>
-          {Object.entries(shaperDivisions).map(([id, item]) => (
-            <option key={id} value={id}>
-              {isRate ? `every ${item.label}` : item.label}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <SliderControl
-          label=""
-          value={value}
-          min={min}
-          max={max}
-          unit={isRate ? "Hz" : "s"}
-          decimals={isRate ? 2 : 3}
-          log
-          disabled={disabled}
-          onChange={(next) => onChange({ value: next })}
-        />
-      )}
-      {info && <ExplainLine id={info} />}
-    </div>
+    <label className="rate-control">
+      <span className="control-label">
+        {info ? (
+          <InfoTip id={info} value={division}>
+            {label}
+          </InfoTip>
+        ) : (
+          label
+        )}
+      </span>
+      <select value={division} disabled={disabled} onChange={(e) => onChange({ sync: true, division: e.target.value })} aria-label={`${label}, as a note length at the BPM`}>
+        {choices.map((id) => (
+          <option key={id} value={id}>
+            {isRate ? `every ${shaperDivisions[id].label}` : shaperDivisions[id].label}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

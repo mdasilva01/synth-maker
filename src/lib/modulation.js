@@ -12,16 +12,14 @@
 //
 // Route: { source, target, amount }, with `amount` in the target's own units
 // (semitones, octaves, %, dB). Sources are modulator ids or built-ins.
-import { buildPreset, sampleShape, sanitizeShape, shaperDivisions } from "./shapes.js";
+import { buildPreset, nearestDivision, sampleShape, sanitizeShape, shaperDivisions } from "./shapes.js";
 
 export const maxLfos = 8;
 export const maxEnvelopes = 6;
 export const maxRoutes = 16;
 
 export const builtinSources = [
-  { id: "velocity", label: "Velocity", bipolar: false, note: "how hard the note was played (on-screen keys play at full velocity)" },
-  { id: "modwheel", label: "Mod wheel", bipolar: false, note: "MIDI CC1" },
-  { id: "aftertouch", label: "Aftertouch", bipolar: false, note: "MIDI channel pressure" },
+  { id: "velocity", label: "Velocity", bipolar: false, note: "how hard the note was played: on-screen keys are softer near the top, number keys always play at full strength" },
   { id: "keytrack", label: "Key track", bipolar: true, note: "note position: -1 four octaves below middle C, +1 four above" },
   { id: "random", label: "Random", bipolar: true, note: "a new random value for every note" },
 ];
@@ -105,8 +103,17 @@ export function nextModulatorId(modulators, kind) {
   for (let n = 1; ; n++) if (!used.has(`${kind}${n}`)) return `${kind}${n}`;
 }
 
+// Modulators always follow the BPM. Asked for a free rate (Hz) or length
+// (seconds) without a division, or with sync off, they take the note
+// length nearest to it at 120 BPM, so a short drum drop stays short.
+function timingFrom(changes, freeSeconds, fallback) {
+  const free = changes.sync === false || changes.division === undefined;
+  return { sync: true, division: free && freeSeconds ? nearestDivision(freeSeconds) : changes.division ?? fallback };
+}
+
 export function createLfo(id, changes = {}) {
-  return { id, kind: "lfo", enabled: true, polarity: "bipolar", wave: "sine", shape: buildPreset("sine"), sync: false, rate: 2, division: "1/4", ...changes };
+  const timing = timingFrom(changes, changes.rate ? 1 / changes.rate : null, "1/4");
+  return { id, kind: "lfo", enabled: true, polarity: "bipolar", wave: "sine", shape: buildPreset("sine"), rate: 2, ...changes, ...timing };
 }
 
 export function createEnvelope(id, changes = {}) {
@@ -121,10 +128,9 @@ export function createEnvelope(id, changes = {}) {
     sustain: 0.4,
     release: 0.3,
     shape: buildPreset("zap"),
-    sync: false,
     length: 0.3,
-    division: "1/8",
     ...changes,
+    ...timingFrom(changes, changes.length ?? null, "1/8"),
   };
 }
 
@@ -133,21 +139,26 @@ export function divisionSeconds(division, tempo) {
   return (shaperDivisions[division] || shaperDivisions["1/8"]).beats * (60 / (tempo || 120));
 }
 
+// Always from the division: every modulator follows the BPM. (`rate` and
+// `length` are only read once, to convert an older free-running setting.)
 export function getLfoRate(modulator, tempo) {
-  return modulator.sync ? 1 / divisionSeconds(modulator.division, tempo) : modulator.rate;
+  return 1 / divisionSeconds(modulator.division, tempo);
 }
 
 export function getCurveLength(modulator, tempo) {
-  return modulator.sync ? divisionSeconds(modulator.division, tempo) : modulator.length;
+  return divisionSeconds(modulator.division, tempo);
 }
 
 function sanitizeModulator(raw) {
   if (!raw || typeof raw !== "object" || !/^(lfo|env)\d+$/.test(raw.id || "")) return null;
   const polarity = raw.polarity === "unipolar" ? "unipolar" : "bipolar";
+  // Always synced. A free-running one (from an older patch, or rolled in
+  // Hz/seconds) becomes the division nearest its speed at 120 BPM.
+  const freeSeconds = raw.kind === "lfo" ? 1 / number(raw.rate, 2, 0.02, 80) : number(raw.length, 0.5, 0.02, 8);
   const timing = {
     enabled: raw.enabled !== false,
-    sync: Boolean(raw.sync),
-    division: shaperDivisions[raw.division] ? raw.division : "1/8",
+    sync: true,
+    division: raw.sync && shaperDivisions[raw.division] ? raw.division : nearestDivision(freeSeconds),
   };
 
   if (raw.kind === "lfo" && raw.id.startsWith("lfo")) {

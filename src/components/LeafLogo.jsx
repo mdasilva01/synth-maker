@@ -1,32 +1,84 @@
-// The Foliage mark: a leaf drawn from wave lines that pinch together at the
-// tips like veins, in fall colours (gold at the stem to deep red at the tip).
-// Generated once; public/favicon.svg is the same drawing.
-const waves = [
-  "M10.0 56.0 L9.6 54.1 L9.5 52.4 L9.4 50.9 L9.5 49.4 L9.6 48.0 L9.7 46.5 L9.8 45.1 L9.9 43.7 L10.0 42.2 L10.1 40.7 L10.1 39.2 L10.1 37.7 L10.1 36.2 L10.2 34.7 L10.3 33.3 L10.5 31.9 L10.7 30.6 L11.1 29.4 L11.5 28.3 L12.1 27.3 L12.8 26.5 L13.6 25.7 L14.5 25.0 L15.5 24.4 L16.4 23.8 L17.4 23.2 L18.4 22.6 L19.4 22.0 L20.3 21.4 L21.1 20.6 L21.9 19.9 L22.7 19.0 L23.4 18.2 L24.0 17.3 L24.7 16.4 L25.4 15.5 L26.1 14.6 L26.9 13.8 L27.7 13.1 L28.7 12.5 L29.7 12.0 L30.8 11.5 L32.1 11.2 L33.4 10.9 L34.8 10.7 L36.2 10.5 L37.7 10.4 L39.2 10.3 L40.6 10.1 L42.1 10.0 L43.5 9.8 L44.9 9.6 L46.2 9.4 L47.5 9.1 L48.8 8.8 L50.2 8.5 L51.5 8.3 L52.9 8.1 L54.3 7.9 L56.0 8.0",
-  "M10.0 56.0 L10.1 54.6 L10.4 53.3 L10.7 52.0 L10.9 50.8 L11.2 49.5 L11.4 48.2 L11.6 46.8 L11.8 45.4 L11.9 44.0 L12.0 42.5 L12.1 41.1 L12.2 39.7 L12.4 38.4 L12.7 37.1 L13.2 36.0 L13.7 35.0 L14.3 34.1 L15.1 33.3 L16.0 32.6 L17.0 32.0 L18.0 31.4 L19.1 30.9 L20.1 30.4 L21.1 29.8 L22.0 29.2 L22.9 28.4 L23.6 27.6 L24.3 26.7 L24.8 25.7 L25.3 24.6 L25.7 23.5 L26.1 22.4 L26.6 21.2 L27.0 20.1 L27.6 19.1 L28.2 18.2 L28.9 17.4 L29.8 16.7 L30.8 16.1 L31.9 15.6 L33.2 15.3 L34.5 15.0 L35.8 14.8 L37.2 14.5 L38.6 14.3 L39.9 14.1 L41.2 13.8 L42.5 13.5 L43.7 13.1 L44.8 12.6 L45.9 12.1 L46.9 11.5 L47.9 11.0 L48.9 10.4 L49.9 9.8 L51.0 9.3 L52.1 8.9 L53.3 8.5 L54.5 8.1 L56.0 8.0",
-  "M10.0 56.0 L10.5 55.0 L11.1 54.0 L11.5 52.9 L12.0 51.7 L12.3 50.5 L12.6 49.3 L12.9 48.0 L13.1 46.7 L13.4 45.5 L13.8 44.3 L14.2 43.1 L14.7 42.1 L15.4 41.2 L16.2 40.4 L17.1 39.8 L18.1 39.2 L19.2 38.7 L20.4 38.3 L21.5 37.9 L22.6 37.4 L23.7 36.9 L24.6 36.3 L25.5 35.5 L26.1 34.6 L26.7 33.6 L27.1 32.5 L27.4 31.3 L27.7 30.0 L27.9 28.7 L28.1 27.3 L28.4 26.1 L28.8 24.9 L29.3 23.8 L29.9 22.9 L30.7 22.1 L31.6 21.4 L32.7 20.9 L33.8 20.5 L35.1 20.2 L36.5 20.0 L37.8 19.7 L39.1 19.5 L40.4 19.2 L41.6 18.8 L42.7 18.3 L43.7 17.7 L44.6 17.1 L45.5 16.3 L46.2 15.5 L46.9 14.6 L47.6 13.8 L48.3 12.9 L49.0 12.1 L49.8 11.3 L50.7 10.6 L51.6 9.9 L52.6 9.3 L53.6 8.8 L54.8 8.4 L56.0 8.0",
-  "M10.0 56.0 L10.8 55.2 L11.5 54.4 L12.1 53.4 L12.6 52.4 L13.1 51.3 L13.6 50.3 L14.2 49.3 L14.8 48.3 L15.5 47.5 L16.4 46.8 L17.4 46.2 L18.4 45.7 L19.6 45.3 L20.9 45.0 L22.2 44.7 L23.5 44.4 L24.7 44.0 L25.9 43.6 L26.9 43.0 L27.7 42.3 L28.4 41.4 L28.9 40.3 L29.3 39.2 L29.5 37.8 L29.6 36.4 L29.7 35.0 L29.8 33.6 L30.0 32.2 L30.3 30.9 L30.7 29.8 L31.3 28.8 L32.0 28.0 L32.9 27.3 L34.0 26.9 L35.3 26.5 L36.6 26.2 L37.9 26.0 L39.3 25.8 L40.7 25.5 L41.9 25.2 L43.0 24.7 L44.0 24.2 L44.9 23.4 L45.6 22.6 L46.2 21.6 L46.7 20.5 L47.1 19.4 L47.4 18.2 L47.8 17.0 L48.2 15.9 L48.7 14.8 L49.3 13.8 L49.9 12.9 L50.6 12.1 L51.5 11.3 L52.3 10.6 L53.3 10.0 L54.2 9.3 L55.1 8.7 L56.0 8.0",
-  "M10.0 56.0 L11.0 55.5 L12.0 54.8 L12.8 54.1 L13.7 53.4 L14.6 52.8 L15.6 52.2 L16.7 51.6 L17.8 51.2 L19.0 50.8 L20.2 50.5 L21.6 50.2 L22.9 49.9 L24.2 49.6 L25.4 49.3 L26.6 48.9 L27.7 48.4 L28.6 47.7 L29.4 46.9 L30.0 46.0 L30.5 44.9 L30.9 43.8 L31.2 42.6 L31.5 41.3 L31.8 40.0 L32.1 38.8 L32.5 37.7 L33.1 36.7 L33.7 35.8 L34.5 35.0 L35.5 34.4 L36.5 33.8 L37.7 33.4 L38.9 33.1 L40.1 32.7 L41.4 32.4 L42.6 32.0 L43.6 31.5 L44.6 30.9 L45.5 30.1 L46.2 29.3 L46.7 28.3 L47.2 27.2 L47.5 25.9 L47.8 24.7 L48.0 23.4 L48.2 22.0 L48.5 20.8 L48.8 19.5 L49.2 18.3 L49.6 17.2 L50.2 16.2 L50.8 15.3 L51.5 14.4 L52.2 13.6 L52.9 12.7 L53.7 11.9 L54.4 11.0 L55.0 10.1 L55.6 9.1 L56.0 8.0",
-  "M10.0 56.0 L11.4 55.8 L12.7 55.5 L14.0 55.2 L15.3 55.0 L16.7 54.7 L18.0 54.5 L19.5 54.3 L20.9 54.2 L22.3 54.0 L23.8 53.8 L25.1 53.6 L26.4 53.3 L27.6 52.9 L28.7 52.4 L29.6 51.8 L30.5 51.1 L31.2 50.2 L31.9 49.3 L32.4 48.3 L33.0 47.3 L33.5 46.3 L34.1 45.3 L34.7 44.4 L35.4 43.5 L36.2 42.7 L37.1 42.0 L38.0 41.4 L39.1 40.9 L40.2 40.5 L41.4 40.0 L42.6 39.6 L43.7 39.2 L44.7 38.7 L45.7 38.1 L46.6 37.3 L47.3 36.5 L47.9 35.5 L48.4 34.5 L48.7 33.3 L49.0 32.0 L49.2 30.7 L49.4 29.3 L49.5 27.9 L49.7 26.5 L49.9 25.2 L50.2 23.9 L50.5 22.7 L50.9 21.6 L51.4 20.5 L51.9 19.4 L52.5 18.4 L53.0 17.4 L53.6 16.4 L54.1 15.4 L54.6 14.4 L55.1 13.3 L55.4 12.1 L55.7 10.8 L56.0 9.5 L56.0 8.0",
-  "M10.0 56.0 L11.9 56.3 L13.6 56.4 L15.3 56.5 L17.0 56.6 L18.7 56.6 L20.3 56.7 L21.9 56.7 L23.5 56.7 L25.0 56.6 L26.4 56.4 L27.7 56.1 L29.0 55.8 L30.1 55.3 L31.1 54.8 L32.1 54.1 L33.0 53.5 L33.8 52.8 L34.7 52.0 L35.5 51.3 L36.4 50.6 L37.3 49.9 L38.3 49.3 L39.3 48.8 L40.4 48.3 L41.5 47.8 L42.6 47.4 L43.8 46.9 L44.9 46.5 L46.0 45.9 L47.0 45.4 L47.9 44.7 L48.7 43.9 L49.4 43.1 L49.9 42.1 L50.4 41.0 L50.8 39.8 L51.0 38.5 L51.2 37.2 L51.4 35.8 L51.6 34.4 L51.7 33.1 L51.9 31.7 L52.1 30.4 L52.4 29.1 L52.7 27.9 L53.1 26.7 L53.5 25.5 L53.9 24.4 L54.3 23.2 L54.7 22.1 L55.1 20.9 L55.4 19.7 L55.7 18.5 L56.0 17.2 L56.1 15.8 L56.2 14.4 L56.3 12.9 L56.3 11.4 L56.2 9.8 L56.0 8.0",
-];
-const stem = "M10.0 56.0 Q8.0 60.0 5.0 62.0";
+import { leafPaths } from "../lib/leafLogoPaths.js";
+
+// The Foliage mark: a maple leaf in line art. Its outline (five
+// pointed lobes, toothed edges, deep notches) is a single stroke; a main
+// vein runs from where the lobes meet out to each lobe's tip, with smaller
+// veins off each toward the teeth. Like a real leaf, the veins are thickest
+// at the base and taper toward their ends. Coloured in a narrow band around
+// the title's middle orange. The whole leaf flutters from its stem with
+// the output level (--energy, see App.css), so it moves when a note plays.
+// public/favicon.svg is the same drawing at rest.
+
+const paths = leafPaths();
+
+function Half({ half, className }) {
+  return (
+    <g className={`leaf-side ${className}`}>
+      <path d={half.outline} fill="none" stroke="url(#leaf-fall)" strokeWidth="2" />
+      {half.veins.map((d) => (
+        <path key={d} d={d} fill="url(#leaf-fall)" stroke="none" />
+      ))}
+    </g>
+  );
+}
 
 export default function LeafLogo({ size = 22 }) {
   return (
-    <svg className="leaf-logo" width={size} height={size} viewBox="0 0 64 64" fill="none" stroke="url(#leaf-fall)" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg className="leaf-logo" width={size} height={size} viewBox="0 0 64 64" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <defs>
         <linearGradient id="leaf-fall" gradientUnits="userSpaceOnUse" x1="8" y1="58" x2="56" y2="8">
-          <stop offset="0" stopColor="#f2c14e" />
-          <stop offset="0.35" stopColor="#f08a24" />
-          <stop offset="0.7" stopColor="#d1451b" />
-          <stop offset="1" stopColor="#8e1b1b" />
+          <stop offset="0" style={{ stopColor: "var(--logo-1)" }} />
+          <stop offset="0.5" style={{ stopColor: "var(--logo-2)" }} />
+          <stop offset="1" style={{ stopColor: "var(--logo-3)" }} />
         </linearGradient>
       </defs>
-      {waves.map((d) => (
-        <path key={d} d={d} />
-      ))}
-      <path d={stem} strokeWidth="3" />
+      <Half half={paths.left} className="leaf-left" />
+      <Half half={paths.right} className="leaf-right" />
+      <path d={paths.midrib} fill="url(#leaf-fall)" />
+      <path d={paths.stem} stroke="url(#leaf-fall)" strokeWidth="3" />
     </svg>
+  );
+}
+
+// The title, letter by letter, coloured along a gentle orange gradient. The
+// letters ripple with the sound (--energy), so the name moves with the
+// leaves; when quiet they rest.
+// A gentle spread around the middle orange, not gold to red.
+const titleStops = [
+  [0, [200, 128, 64]],
+  [0.45, [186, 104, 46]],
+  [1, [158, 84, 40]],
+];
+
+function titleColor(t) {
+  const i = t <= titleStops[1][0] ? 0 : 1;
+  const [t0, c0] = titleStops[i];
+  const [t1, c1] = titleStops[i + 1];
+  const f = (t - t0) / (t1 - t0);
+  return `rgb(${c0.map((value, k) => Math.round(value + (c1[k] - value) * f)).join(",")})`;
+}
+
+// `logo` rides after the last letter as one more step of the ripple, so it
+// moves with the name.
+export function BrandTitle({ text, logo }) {
+  const letters = [...text];
+  return (
+    <h1 className="brand-title" aria-label={text}>
+      {letters.map((letter, index) => (
+        <span
+          key={index}
+          aria-hidden="true"
+          className={letter === " " ? "brand-space" : "brand-letter"}
+          style={{ color: titleColor(index / Math.max(1, letters.length - 1)), animationDelay: `${index * -0.09}s` }}
+        >
+          {letter === " " ? "\u00a0" : letter}
+        </span>
+      ))}
+      {logo && (
+        <span aria-hidden="true" className="brand-letter brand-mark" style={{ animationDelay: `${letters.length * -0.09}s` }}>
+          {logo}
+        </span>
+      )}
+    </h1>
   );
 }
