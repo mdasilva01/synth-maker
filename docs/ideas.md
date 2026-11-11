@@ -87,6 +87,19 @@ Still to decide:
 
 The two ideas could join up. The Field Guide's "grow a branch" reward could be the Sound Tree itself.
 
+## Weather on the title screen
+
+The idea: clouds drifting across the title screen's sky, with occasional distant lightning behind the trees.
+
+- **Clouds:** soft shapes in a few layers that move at different speeds, tinted by the current look so Autumn, Blossoms and the rest each get their own sky.
+- **Lightning:** rare and random, every 8–20 seconds or so. A faint branching bolt plus a brief brightening of the sky and the cloud undersides. It sits behind the far trees, like the in-app lightning.
+- **Optional:** a soft, low rumble a moment after a flash, but only once audio has been unlocked, never on page load.
+- **Ties in:** reuse `Lightning.jsx` (bolt drawing and fade) and the look colours from `looks.js`. On "Start", the storm could clear as the trees grow, which fits the title sequence in `useTitleSequence.js`.
+- **Care:**
+  - Respect `prefers-reduced-motion` by turning off flashes and slowing the clouds.
+  - Keep flashes dim and infrequent; bright, repeated flashing is an accessibility (photosensitivity) problem.
+  - Draw on one canvas and pause when the tab is hidden.
+
 ## Smaller ideas and to-dos
 
 - Test the SoundFont export in Logic properly.
