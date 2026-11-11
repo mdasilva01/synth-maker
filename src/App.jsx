@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Keyboard,
+  AudioWaveform,
   Layers,
   Gauge,
   Flame,
@@ -48,9 +49,11 @@ import {
   maxLfos,
   maxRoutes,
   migrateLegacyModulation,
-  modTargets,
   nextModulatorId,
   sanitizeModulation,
+  freeLfoRange,
+  listModTargets,
+  modTargetLabel,
 } from "./lib/modulation.js";
 import { ModulatorsPanel } from "./components/ModulatorsPanel.jsx";
 import { RoutingPanel } from "./components/RoutingPanel.jsx";
@@ -98,14 +101,13 @@ import {
   createEffectsBus,
   createMasterBus,
   getEffectsSettings,
-  getCalibratedGain,
   getDelaySeconds,
-  getDistortionLabel,
   getSyncedPhase,
   loadBitcrusherModule,
   releaseVoiceAt,
   voiceOutputGain,
 } from "./audio/engine.js";
+import { getCalibratedGain } from "./audio/loudness.js";
 import { chordsLine, scales } from "./lib/melody.js";
 import {
   chorusSamples,
@@ -134,13 +136,13 @@ import {
   envelopeDisplaySamples,
 } from "./lib/shapes.js";
 import { builtInTables, getOscillatorTableSpec, getTablePreview } from "./lib/wavetables.js";
-import { addFilterEnvelope, addPitchDrop, getSpacePan, getTypeNoiseColor, getTypeNoiseSnap, noiseHeavyTypes, ringRateToRatio, soundVersion } from "./lib/upgrade.js";
+import { addFilterEnvelope, addPitchDrop, getSpacePan, getTypeNoiseColor, getTypeNoiseSnap, noiseHeavyTypes, soundVersion } from "./lib/upgrade.js";
 import { waveTypes, filterTypes, filter2Types, vowelLabels, fmRatios, voiceModes, distortionTypes, randomizeModes, synthTypeOptions, characterOptions, motionOptions, spaceOptions, transientOptions, densityOptions, registerOptions, randomizeAxisLocks, effectLockKeys, voiceLockKeys, modulationLockKeys, sourceLockKeys, shapingLockKeys, noiseFilterTypes, noiseSnaps, ringRatios, chromaticNotes, rootOptions, maxLiveVoices, initPatch, initialPatchState } from "./lib/patchDefaults.js";
 import { isTextEntry } from "./lib/dom.js";
 import { clamp, formatSeconds, maxResonanceAt, pick, rand, randInt, sanitizeFileName } from "./lib/helpers.js";
 import { noteNameToMidi, midiToFrequency, getScaleKeyboard } from "./lib/notes.js";
 import { GroupLockButton, PowerToggle } from "./components/Toggles.jsx";
-import { oscLabel, tableLabel } from "./lib/labels.js";
+import { getDistortionLabel, oscLabel, tableLabel } from "./lib/labels.js";
 import { buildPatchDownload, readPatch, readPatchFile } from "./lib/patchFile.js";
 import { downloadFile } from "./lib/download.js";
 import { buildLogicPack } from "./audio/logicExport.js";
@@ -165,7 +167,7 @@ function App() {
     setFilterResonance, setFilterDrive, setFilterVowel, setFilter2Enabled, setFilter2Type, setFilter2Cutoff,
     setFilter2Resonance, setFilter2Routing, setVoiceMode, setGlideTime, setOttEnabled, setOttDepth,
     setNoiseLevel, setNoiseFilterType, setNoiseColor, setNoiseResonance, setNoiseSnap, setNoiseDecay, setDrive,
-    setChorusMix, setChorusRate, setChorusDepthMs, setDelayTime, setDelayFeedback,
+    setChorusMix, setChorusDepthMs, setDelayTime, setDelayFeedback,
     setDelayMix, setDistortionType, setBitcrushBits, setBitcrushAmount, setRingModRatio, setRingModMix,
     setToneCutoff, setToneResonance, setReverbDecay, setReverbMix, setNoiseEnabled, setChorusEnabled, setDelayEnabled,
     setBitcrushEnabled, setRingModEnabled, setReverbEnabled, setSynthType, setSynthCharacter, setSynthMotion,
@@ -260,6 +262,8 @@ function App() {
 
         const { tempo, epoch } = playheadTimingRef.current;
         if (modulator.kind === "env") return Math.min(1, (performance.now() - noteStartRef.current) / 1000 / getCurveLength(modulator, tempo));
+        // A restarting LFO counts from the latest note; others run on the song clock.
+        if (modulator.retrigger) return getSyncedPhase((performance.now() - noteStartRef.current) / 1000, getLfoRate(modulator, tempo));
         return getSyncedPhase((audioContextRef.current?.currentTime ?? 0) - epoch, getLfoRate(modulator, tempo));
       };
     }
@@ -377,6 +381,167 @@ function App() {
   // (hooks/useTitleSequence.js).
   const { revealing, entered, setEntered, leavesFallen, setLeavesFallen, skyGone, returning, treesUp, setTreesUp, scopeOn, setScopeOn, returnToTitle, startFromTitle } = useTitleSequence();
 
+  // Switching the scope off with its power light also sends it away, and
+  // the categories (Sources, Shaping, Effects) take over its space:
+  //   1. the scope switches off like a TV;
+  //   2. it slides out to the right while, at the same time, Shaping and
+  //      Effects slide straight across (keeping their height and size) to
+  //      where their columns will be; then all three zoom to fill their
+  //      columns (seven eighths of the width, side by side);
+  //   3. a glowing button slides in, in the middle of the free eighth.
+  // Its press runs it all backwards: the button slides out, the categories
+  // zoom back to their stacked size and height while staying in their
+  // columns, then slide home across as the scope slides back in, and the
+  // scope switches on.
+  // scopePlace: "in" | "leaving" (scope sliding out) | "spreading"
+  // (categories moving out) | "away" (button showing) | "recalling" (button
+  // sliding out) | "returning" (categories shrinking) | "arriving"
+  // (categories sliding home, scope sliding in).
+  const [scopePlace, setScopePlace] = useState("in");
+  const scopeTimers = useRef([]);
+  const workspaceRef = useRef(null);
+  const scopeHolderRef = useRef(null);
+  const clearScopeTimers = () => {
+    scopeTimers.current.forEach(clearTimeout);
+    scopeTimers.current = [];
+  };
+  useEffect(() => clearScopeTimers, []);
+  const later = (ms, fn) => scopeTimers.current.push(setTimeout(fn, ms));
+  const tvOffMs = 450;
+  const scopeSlideMs = 550;
+  // Going away: the slide across, then the zoom.
+  const spreadSlideMs = 550;
+  const spreadGrowMs = 650;
+  // Coming back (slower): the button out, the zoom down, the slide home.
+  const buttonOutMs = 380;
+  const gatherShrinkMs = 800;
+  const gatherSlideMs = 750;
+  const groupEasing = "cubic-bezier(0.45, 0, 0.25, 1)";
+
+  const groupRects = () => new Map([...(groupColumnRef.current?.querySelectorAll(":scope > .section-group") ?? [])].map((group) => [group, group.getBoundingClientRect()]));
+  const reducedMotion = () => Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+
+  // Animates each category from where it was (`before`, measured before
+  // the layout changed) to where it is now, in two steps. Each box is
+  // laid out at its new place and size; transforms (from its top-left
+  // corner) show it elsewhere and at another size, zooming it like a
+  // picture, text and all.
+  //   "spread": first across only (old height and size), then the zoom.
+  //   "gather": first the zoom down (staying in its column, at its new
+  //             height), then across only.
+  // Returns false when nothing animates.
+  function moveGroups(before, mode) {
+    const column = groupColumnRef.current;
+    if (!column || !before || reducedMotion()) return false;
+    const [first, second] = mode === "spread" ? [spreadSlideMs, spreadGrowMs] : [gatherShrinkMs, gatherSlideMs];
+    const duration = first + second;
+    const split = first / duration;
+    let moved = false;
+    column.querySelectorAll(":scope > .section-group").forEach((group) => {
+      const from = before.get(group);
+      if (!from) return;
+      const to = group.getBoundingClientRect();
+      const dx = from.left - to.left;
+      const dy = from.top - to.top;
+      const sx = from.width / Math.max(to.width, 1);
+      const sy = from.height / Math.max(to.height, 1);
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.01) return;
+      moved = true;
+      const frame = (x, y, scaleX, scaleY, offset) => ({ offset, transform: `translate(${x}px, ${y}px) scale(${scaleX}, ${scaleY})`, transformOrigin: "0 0" });
+      const keyframes =
+        mode === "spread"
+          ? // Stacked look -> across to its column (same height and size) -> its column.
+            [frame(dx, dy, sx, sy, 0), frame(0, dy, sx, sy, split), frame(0, 0, 1, 1, 1)]
+          : // Column look -> stacked size and height, still in its column -> home.
+            [frame(dx, dy, sx, sy, 0), frame(dx, 0, 1, 1, split), frame(0, 0, 1, 1, 1)];
+      group.animate(keyframes, { duration, easing: groupEasing });
+    });
+    if (moved) {
+      // Free to travel outside the column.
+      column.style.overflow = "visible";
+      later(duration + 30, () => {
+        column.style.overflow = "";
+      });
+    }
+    return moved;
+  }
+
+  // The layout changes as the scope starts to leave, which shrinks its
+  // column, so it is held at the size and place it had and slides out
+  // from there, off the right of the screen.
+  function slideScopeOut(holder, from) {
+    const cell = holder.parentElement;
+    holder.style.width = `${from.width}px`;
+    holder.style.height = `${from.height}px`;
+    holder.style.flex = "none";
+    cell.style.overflow = "visible";
+    const to = holder.getBoundingClientRect();
+    const startX = from.left - to.left;
+    const startY = from.top - to.top;
+    const slide = holder.animate(
+      [{ transform: `translate(${startX}px, ${startY}px)` }, { transform: `translate(${window.innerWidth - to.left + 48}px, ${startY}px)` }],
+      { duration: scopeSlideMs, easing: "cubic-bezier(0.6, 0, 0.8, 0.35)", fill: "forwards" }
+    );
+    slide.onfinish = () => {
+      holder.style.width = "";
+      holder.style.height = "";
+      holder.style.flex = "";
+      cell.style.overflow = "";
+      // The "is-out" class keeps it off screen from here.
+      slide.cancel();
+    };
+  }
+
+  function toggleScopePower() {
+    clearScopeTimers();
+    if (!scopeOn) {
+      setScopeOn(true);
+      return;
+    }
+    setScopeOn(false);
+    later(tvOffMs, () => {
+      const workspace = workspaceRef.current;
+      const holder = scopeHolderRef.current;
+      let moved = false;
+      if (workspace) {
+        const before = groupRects();
+        const scopeFrom = holder?.getBoundingClientRect();
+        // Into the side-by-side layout now (React's class follows); the
+        // categories travel there from their stacked places while the
+        // scope slides out.
+        workspace.classList.add("scope-away");
+        moved = moveGroups(before, "spread");
+        if (holder && scopeFrom && !reducedMotion()) slideScopeOut(holder, scopeFrom);
+      }
+      setScopePlace("spreading");
+      // The button comes once they have filled their columns.
+      later(moved ? spreadSlideMs + spreadGrowMs : scopeSlideMs, () => setScopePlace("away"));
+    });
+  }
+
+  function bringScopeBack() {
+    clearScopeTimers();
+    setScopePlace("recalling");
+    later(reducedMotion() ? 0 : buttonOutMs, () => {
+      const workspace = workspaceRef.current;
+      let moved = false;
+      if (workspace) {
+        // Back to the stack (React's class follows), the categories
+        // zooming down in their columns, then sliding home.
+        const before = groupRects();
+        workspace.classList.remove("scope-away");
+        moved = moveGroups(before, "gather");
+      }
+      setScopePlace("returning");
+      // The scope slides in as the categories slide home.
+      later(moved ? gatherShrinkMs : 0, () => setScopePlace("arriving"));
+      later((moved ? gatherShrinkMs + gatherSlideMs : 0) + 30, () => {
+        setScopePlace("in");
+        setScopeOn(true);
+      });
+    });
+  }
+
   // The folded groups (Sources, Shaping, Effects). All three start folded,
   // as big tiles filling the column beside the scope. Opening one shrinks
   // just that one to the usual layout; folded ones stay tiles (App.css).
@@ -448,6 +613,12 @@ function App() {
     const motion = categories?.motion ?? (shouldRollAxis("motion") ? pick(motionOptions).id : synthMotion);
     const space = categories?.space ?? (shouldRollAxis("space") ? pick(spaceOptions).id : synthSpace);
     const transient = pick(transientOptions).id;
+    // Drums play a dedicated recipe (lib/drumPatches), which sets their
+    // oscillators, envelope, voice, filter, noise, drive and tone, ring,
+    // reverb, OTT, object and modulation, so the general roll below skips
+    // those for drums and only rolls what the recipe leaves alone
+    // (bitcrush, delay and chorus amounts, the sampler's region).
+    const drum = drumRecipe(type, mode);
     const density = pick(densityOptions).id;
     const register = pick(registerOptions).id;
     const chance = (p) => Math.random() < p;
@@ -541,149 +712,150 @@ function App() {
         effectBias: { chorus: 0.2, delay: 0.12, reverb: 0.22, bitcrush: -0.14, noise: -0.04 }, distortion: ["softClip", "foldback"],
       },
     };
+    // Each entry is made only when picked, so only its own chances roll.
     const byType = {
-      lead: {
+      lead: () => ({
         oscOn: [true, true, chance(0.75), chance(0.28), chance(0.16)],
         waves: ["saw", "square", "triangle"],
         octave: (index) => randInt(index === 2 ? -1 : 0, index >= 3 ? 2 : 1),
         gain: (index) => rand(index >= 3 ? 0.04 : 0.12, mode === "clean" ? 0.32 : 0.46, 2),
         attack: [0.003, 0.055, 3], decay: [0.05, 0.32, 3], sustain: [0.42, 0.92, 2], release: [0.08, 0.62, 2],
         filter: ["lowpass", "bandpass"], cutoff: [1800, 11500], resonance: [0.4, 8.5], envelope: [600, 7200],
-        lfoTargets: ["off", "pitch", "filter"], lfoRate: [0.12, 6], pitchDepth: [0, 120], filterDepth: [0, 1500],
+        lfoTargets: ["off", "pitch", "filter"], lfoRate: [0.12, 6],
         effectBias: { noise: 0, chorus: 0.1, delay: 0.08, bitcrush: 0, ring: 0, reverb: 0 },
-      },
-      pad: {
+      }),
+      pad: () => ({
         oscOn: [true, true, true, chance(0.72), chance(0.42)],
         waves: ["sine", "saw", "triangle"],
         octave: (index) => randInt(index === 0 ? -1 : 0, index >= 3 ? 2 : 1),
         gain: (index) => rand(index >= 3 ? 0.03 : 0.08, mode === "clean" ? 0.26 : 0.34, 2),
         attack: [0.22, 1, 3], decay: [0.24, 1, 3], sustain: [0.66, 1, 2], release: [0.75, 2, 2],
         filter: ["lowpass"], cutoff: [650, 6200], resonance: [0.2, 4.2], envelope: [-700, 2600],
-        lfoTargets: ["filter", "pitch"], lfoRate: [0.05, 1.2], pitchDepth: [4, 42], filterDepth: [120, 1200],
+        lfoTargets: ["filter", "pitch"], lfoRate: [0.05, 1.2],
         effectBias: { noise: -0.12, chorus: 0.28, delay: 0.1, bitcrush: -0.2, ring: -0.22, reverb: 0.34 },
-      },
-      bass: {
+      }),
+      bass: () => ({
         oscOn: [true, true, chance(0.46), false, false],
         waves: ["sine", "saw", "square", "triangle"],
         octave: (index) => randInt(index === 0 ? -2 : -1, index === 2 ? 0 : -1),
         gain: (index) => rand(index === 0 ? 0.18 : 0.08, mode === "clean" ? 0.34 : 0.5, 2),
         attack: [0.001, 0.035, 3], decay: [0.04, 0.28, 3], sustain: [0.35, 0.82, 2], release: [0.04, 0.32, 2],
         filter: ["lowpass"], cutoff: [180, 2800], resonance: [0.2, 6], envelope: [0, 4800],
-        lfoTargets: ["off", "filter"], lfoRate: [0.08, 4], pitchDepth: [0, 50], filterDepth: [0, 1100],
+        lfoTargets: ["off", "filter"], lfoRate: [0.08, 4],
         effectBias: { noise: -0.18, chorus: -0.18, delay: -0.28, bitcrush: 0.03, ring: -0.08, reverb: -0.3 },
-      },
-      pluck: {
+      }),
+      pluck: () => ({
         oscOn: [true, true, chance(0.38), false, false],
         waves: ["saw", "square", "triangle"],
         octave: (index) => randInt(index === 2 ? -1 : 0, 1),
         gain: (index) => rand(index >= 2 ? 0.05 : 0.1, mode === "clean" ? 0.3 : 0.42, 2),
         attack: [0.001, 0.018, 3], decay: [0.04, 0.22, 3], sustain: [0.02, 0.28, 2], release: [0.04, 0.34, 2],
         filter: ["lowpass", "bandpass"], cutoff: [900, 9400], resonance: [0.8, 10], envelope: [1200, 8000],
-        lfoTargets: ["off", "filter"], lfoRate: [0.12, 5], pitchDepth: [0, 55], filterDepth: [0, 1800],
+        lfoTargets: ["off", "filter"], lfoRate: [0.12, 5],
         effectBias: { noise: -0.06, chorus: -0.08, delay: 0.18, bitcrush: 0.04, ring: -0.04, reverb: -0.06 },
-      },
-      kick: {
+      }),
+      kick: () => ({
         oscOn: [true, chance(0.25), false, false, false],
         waves: ["sine", "triangle"],
         octave: (index) => (index === 0 ? -2 : -1),
         gain: (index) => rand(index === 0 ? 0.34 : 0.06, index === 0 ? 0.62 : 0.18, 2),
         attack: [0.001, 0.006, 3], decay: [0.08, 0.28, 3], sustain: [0, 0.08, 2], release: [0.03, 0.16, 2],
         filter: ["lowpass"], cutoff: [90, 1200], resonance: [0.2, 5.5], envelope: [-1200, 1800],
-        lfoTargets: ["pitch", "off"], lfoRate: [6, 12], pitchDepth: [180, 520], filterDepth: [0, 400],
+        lfoTargets: ["pitch", "off"], lfoRate: [6, 12],
         effectBias: { noise: 0.12, chorus: -0.46, delay: -0.42, bitcrush: 0.04, ring: -0.24, reverb: -0.28 },
-      },
-      snare: {
+      }),
+      snare: () => ({
         oscOn: [true, chance(0.42), false, false, false],
         waves: ["triangle", "square", "saw"],
         octave: () => randInt(-1, 0),
         gain: (index) => rand(index === 0 ? 0.06 : 0.03, 0.22, 2),
         attack: [0.001, 0.006, 3], decay: [0.045, 0.16, 3], sustain: [0, 0.08, 2], release: [0.035, 0.16, 2],
         filter: ["bandpass", "highpass"], cutoff: [1600, 7600], resonance: [0.8, 8.5], envelope: [-900, 2400],
-        lfoTargets: ["off", "filter"], lfoRate: [0.2, 8], pitchDepth: [0, 90], filterDepth: [0, 1400],
+        lfoTargets: ["off", "filter"], lfoRate: [0.2, 8],
         effectBias: { noise: 0.26, chorus: -0.28, delay: -0.2, bitcrush: 0.08, ring: 0.04, reverb: 0.08 },
-      },
-      clap: {
+      }),
+      clap: () => ({
         oscOn: [chance(0.34), false, false, false, false],
         waves: ["square", "saw", "triangle"],
         octave: () => randInt(0, 1),
         gain: () => rand(0.02, 0.1, 2),
         attack: [0.001, 0.005, 3], decay: [0.025, 0.1, 3], sustain: [0, 0.04, 2], release: [0.055, 0.22, 2],
         filter: ["highpass", "bandpass"], cutoff: [2600, 10500], resonance: [0.7, 9.5], envelope: [-700, 2600],
-        lfoTargets: ["off"], lfoRate: [0.1, 2], pitchDepth: [0, 30], filterDepth: [0, 600],
+        lfoTargets: ["off"], lfoRate: [0.1, 2],
         effectBias: { noise: 0.34, chorus: -0.28, delay: -0.12, bitcrush: 0.06, ring: -0.08, reverb: 0.18 },
-      },
-      hat: {
+      }),
+      hat: () => ({
         oscOn: [chance(0.22), false, false, false, false],
         waves: ["square", "saw"],
         octave: () => randInt(1, 2),
         gain: () => rand(0.02, 0.12, 2),
         attack: [0.001, 0.006, 3], decay: [0.025, 0.11, 3], sustain: [0, 0.04, 2], release: [0.025, 0.14, 2],
         filter: ["highpass", "bandpass"], cutoff: [4500, 12000], resonance: [0.6, 11], envelope: [-400, 2200],
-        lfoTargets: ["off"], lfoRate: [0.1, 2], pitchDepth: [0, 25], filterDepth: [0, 400],
+        lfoTargets: ["off"], lfoRate: [0.1, 2],
         effectBias: { noise: 0.46, chorus: -0.34, delay: -0.22, bitcrush: 0.1, ring: 0.12, reverb: -0.08 },
-      },
-      cymbal: {
+      }),
+      cymbal: () => ({
         oscOn: [chance(0.42), chance(0.24), false, false, false],
         waves: ["square", "saw", "triangle"],
         octave: () => randInt(1, 2),
         gain: () => rand(0.03, 0.14, 2),
         attack: [0.001, 0.018, 3], decay: [0.35, 1, 3], sustain: [0, 0.16, 2], release: [0.55, 2, 2],
         filter: ["highpass", "bandpass"], cutoff: [3200, 11000], resonance: [0.4, 10], envelope: [-600, 2600],
-        lfoTargets: ["off", "filter"], lfoRate: [0.05, 3], pitchDepth: [0, 30], filterDepth: [0, 900],
+        lfoTargets: ["off", "filter"], lfoRate: [0.05, 3],
         effectBias: { noise: 0.48, chorus: 0.06, delay: -0.08, bitcrush: 0.08, ring: 0.22, reverb: 0.26 },
-      },
-      tom: {
+      }),
+      tom: () => ({
         oscOn: [true, chance(0.34), false, false, false],
         waves: ["sine", "triangle", "square"],
         octave: (index) => (index === 0 ? randInt(-1, 0) : randInt(0, 1)),
         gain: (index) => rand(index === 0 ? 0.2 : 0.04, index === 0 ? 0.48 : 0.18, 2),
         attack: [0.001, 0.012, 3], decay: [0.12, 0.46, 3], sustain: [0, 0.18, 2], release: [0.08, 0.4, 2],
         filter: ["lowpass", "bandpass"], cutoff: [220, 3600], resonance: [0.3, 6.8], envelope: [-1600, 2400],
-        lfoTargets: ["pitch", "off"], lfoRate: [3, 10], pitchDepth: [90, 360], filterDepth: [0, 700],
+        lfoTargets: ["pitch", "off"], lfoRate: [3, 10],
         effectBias: { noise: 0.06, chorus: -0.36, delay: -0.2, bitcrush: 0.06, ring: -0.1, reverb: 0.02 },
-      },
-      rim: {
+      }),
+      rim: () => ({
         oscOn: [true, chance(0.28), false, false, false],
         waves: ["square", "triangle"],
         octave: () => randInt(0, 1),
         gain: () => rand(0.07, 0.24, 2),
         attack: [0.001, 0.006, 3], decay: [0.025, 0.1, 3], sustain: [0, 0.04, 2], release: [0.025, 0.16, 2],
         filter: ["bandpass", "highpass"], cutoff: [900, 5200], resonance: [2.5, 12], envelope: [-1200, 1800],
-        lfoTargets: ["off"], lfoRate: [0.1, 2], pitchDepth: [0, 20], filterDepth: [0, 300],
+        lfoTargets: ["off"], lfoRate: [0.1, 2],
         effectBias: { noise: 0.12, chorus: -0.34, delay: -0.18, bitcrush: 0.18, ring: 0.12, reverb: -0.06 },
-      },
-      perc: {
+      }),
+      perc: () => ({
         oscOn: [true, chance(0.38), chance(0.18), false, false],
         waves: ["sine", "triangle", "square", "saw"],
         octave: (index) => randInt(index === 0 ? -1 : 0, 1),
         gain: (index) => rand(index === 0 ? 0.1 : 0.04, 0.32, 2),
         attack: [0.001, 0.014, 3], decay: [0.045, 0.24, 3], sustain: [0, 0.18, 2], release: [0.04, 0.28, 2],
         filter: ["lowpass", "bandpass", "highpass"], cutoff: [280, 8500], resonance: [0.4, 9], envelope: [-1800, 4200],
-        lfoTargets: ["off", "pitch", "filter"], lfoRate: [0.2, 9], pitchDepth: [0, 240], filterDepth: [0, 1100],
+        lfoTargets: ["off", "pitch", "filter"], lfoRate: [0.2, 9],
         effectBias: { noise: 0.16, chorus: -0.18, delay: -0.04, bitcrush: 0.18, ring: 0.12, reverb: 0.02 },
-      },
+      }),
     };
 
     const profiles = {
-      clean: {
+      clean: () => ({
         oscOn: [true, true, chance(0.45), false, false],
         noise: chance(0.25), chorus: chance(0.65), delay: chance(0.35), bitcrush: chance(0.08), ring: chance(0.08), reverb: chance(0.35),
         driveMax: 0.16, crushMax: 0.18, ringMax: 0.18, delayMax: 0.22, reverbMax: 0.18,
-      },
-      balanced: {
+      }),
+      balanced: () => ({
         oscOn: [true, true, chance(0.8), chance(0.38), chance(0.22)],
         noise: chance(0.55), chorus: chance(0.65), delay: chance(0.55), bitcrush: chance(0.3), ring: chance(0.28), reverb: chance(0.55),
         driveMax: 0.42, crushMax: 0.48, ringMax: 0.38, delayMax: 0.38, reverbMax: 0.28,
-      },
-      industrial: {
+      }),
+      industrial: () => ({
         oscOn: [true, true, true, chance(0.72), chance(0.52)],
         noise: chance(0.78), chorus: chance(0.38), delay: chance(0.48), bitcrush: chance(0.62), ring: chance(0.55), reverb: chance(0.62),
         driveMax: 0.82, crushMax: 0.74, ringMax: 0.62, delayMax: 0.42, reverbMax: 0.36,
-      },
+      }),
     };
 
-    const profile = profiles[mode] || profiles.balanced;
-    const typeProfile = byType[type] || byType.lead;
+    const profile = (profiles[mode] || profiles.balanced)();
+    const typeProfile = (byType[type] || byType.lead)();
     const characterProfile = characterProfiles[character] || characterProfiles.neutral;
     const motionProfile = motionProfiles[motion] || motionProfiles.subtle;
     const spaceProfile = spaceProfiles[space] || spaceProfiles.room;
@@ -840,7 +1012,7 @@ function App() {
     });
     const mainGain = layerPlans[mainIndex]?.gain ?? 0.3;
     const mainOctave = layerPlans[mainIndex]?.octave ?? 0;
-    if (!isLocked("group-oscillators")) {
+    if (!drum && !isLocked("group-oscillators")) {
       setOscillators((current) =>
         current.map((osc, index) => {
           if (isLocked(`osc-${osc.id}`)) return osc;
@@ -868,12 +1040,14 @@ function App() {
     }
 
     let nextFilterType = filterType;
-    if (!isLocked("group-filter")) {
+    if (!drum && !isLocked("group-filter")) {
       const formantChance = ["hollow", "dreamy", "glassy"].includes(character) ? 0.18 : 0.04;
       const combChance = character === "metallic" ? 0.2 : 0.03;
       const filterRoll = Math.random();
       const specialFilter = isPercussiveType && type !== "perc" ? null : filterRoll < formantChance ? "formant" : filterRoll < formantChance + combChance ? "comb" : null;
-      nextFilterType = specialFilter || pick(characterProfile.forceFilter || typeProfile.filter);
+      // Hollow's bandpass never on a bass, which it would leave thin.
+      const forced = type === "bass" ? null : characterProfile.forceFilter;
+      nextFilterType = specialFilter || pick(forced || typeProfile.filter);
       setFilterEnabled(chance(0.95));
       setFilterType(nextFilterType);
       setFilterVowel(rand(0, 4, 2));
@@ -902,12 +1076,15 @@ function App() {
 
     // Pre-filter drive lives in the Drive section, so only Drive's lock holds it.
     const filterDriveChance = ["gritty", "buzzy"].includes(character) || mode === "industrial" ? 0.5 : 0.15;
-    setIfUnlocked(setFilterDrive, chance(filterDriveChance) ? rand(0.1, 0.4 + 0.3 * (wildness - 1), 2) : 0, "group-texture");
+    if (!drum) setIfUnlocked(setFilterDrive, chance(filterDriveChance) ? rand(0.1, 0.4 + 0.3 * (wildness - 1), 2) : 0, "group-texture");
 
-    setIfUnlocked(setAttack, clamp(rand(...typeProfile.attack) * transientProfile.attack, 0.001, 1), "group-envelope");
-    setIfUnlocked(setDecay, clamp(rand(...typeProfile.decay) * transientProfile.decay, 0.001, 1), "group-envelope");
-    setIfUnlocked(setSustain, clamp(rand(...typeProfile.sustain) * transientProfile.sustain, 0, 1), "group-envelope");
-    setIfUnlocked(setRelease, clamp(rand(...typeProfile.release) * transientProfile.release, 0.01, 2), "group-envelope");
+    if (!drum) {
+      setIfUnlocked(setAttack, clamp(rand(...typeProfile.attack) * transientProfile.attack, 0.001, 1), "group-envelope");
+      // Decay reaches 4 s (the control's range), for slow pads and smears.
+      setIfUnlocked(setDecay, clamp(rand(...typeProfile.decay) * transientProfile.decay, 0.001, 4), "group-envelope");
+      setIfUnlocked(setSustain, clamp(rand(...typeProfile.sustain) * transientProfile.sustain, 0, 1), "group-envelope");
+      setIfUnlocked(setRelease, clamp(rand(...typeProfile.release) * transientProfile.release, 0.01, 2), "group-envelope");
+    }
 
     // Guard against piercing sounds: pitched types don't get a narrow
     // bandpass up high (thin and whistly), and resonance shrinks as the
@@ -915,8 +1092,8 @@ function App() {
     const thinBandpass = !isPercussiveType && nextFilterType === "bandpass";
     const rolledCutoff = randInt(Math.min(...scaledCutoff), Math.max(...scaledCutoff));
     const nextCutoff = isLocked("group-filter") ? filterCutoff : thinBandpass ? Math.min(rolledCutoff, 2800) : rolledCutoff;
-    setIfUnlocked(setFilterCutoff, nextCutoff, "group-filter");
-    setIfUnlocked(setFilterResonance, clamp(rand(typeProfile.resonance[0], mode === "clean" ? Math.min(typeProfile.resonance[1], 4.8) : typeProfile.resonance[1], 1) + characterProfile.resonanceAdd, 0.1, maxResonanceAt(nextCutoff)), "group-filter");
+    if (!drum) setIfUnlocked(setFilterCutoff, nextCutoff, "group-filter");
+    if (!drum) setIfUnlocked(setFilterResonance, clamp(rand(typeProfile.resonance[0], mode === "clean" ? Math.min(typeProfile.resonance[1], 4.8) : typeProfile.resonance[1], 1) + characterProfile.resonanceAdd, 0.1, maxResonanceAt(nextCutoff)), "group-filter");
 
     const allowedMotionTargets = motionProfile.targets.filter((target) => typeProfile.lfoTargets.includes(target) || target === "off");
     const nextTarget = pick(allowedMotionTargets.length > 0 ? allowedMotionTargets : ["off"]);
@@ -924,7 +1101,7 @@ function App() {
     const rolledLfoDepth = nextTarget === "pitch" ? randInt(...motionProfile.pitchDepth) : randInt(...motionProfile.filterDepth);
 
     const noiseLocked = isLocked("group-noise");
-    if (!noiseLocked) setNoiseEnabled(effectOn.noise);
+    if (!drum && !noiseLocked) setNoiseEnabled(effectOn.noise);
     if (!isLocked("group-chorus")) setChorusEnabled(effectOn.chorus);
     if (!isLocked("group-delay")) setDelayEnabled(effectOn.delay);
     if (!isLocked("group-crush")) setBitcrushEnabled(effectOn.bitcrush);
@@ -934,7 +1111,7 @@ function App() {
     const noiseHeavyType = noiseHeavyTypes.includes(type);
     const noiseMin = type === "snare" || type === "clap" ? 0.012 : noiseHeavyType ? 0.05 : 0.002;
     const noiseMax = type === "snare" || type === "clap" ? 0.052 : noiseHeavyType ? 0.16 : mode === "industrial" || character === "gritty" ? 0.032 : 0.018;
-    if (!noiseLocked) {
+    if (!drum && !noiseLocked) {
       setNoiseLevel(effectOn.noise ? rand(noiseMin * transientProfile.noiseScale, noiseMax * transientProfile.noiseScale, 3) : 0);
       // Each type has its noise color, and snares and claps get a snap.
       const color = getTypeNoiseColor(type, nextCutoff);
@@ -942,15 +1119,18 @@ function App() {
       setNoiseColor(color.noiseColor);
       setNoiseResonance(color.noiseResonance);
       setNoiseSnap(getTypeNoiseSnap(type));
+      // Plucks and short sounds sometimes get noise that fades before the
+      // note does; everything else lasts as long as the note. (Drum
+      // recipes, below, set their own.)
+      setNoiseDecay(type === "pluck" || transient === "click" || transient === "snap" ? (chance(0.5) ? rand(0.02, 0.25, 3) : 0) : 0);
     }
-    setIfUnlocked(setDrive, clamp(rand(type === "kick" ? 0.08 : mode === "industrial" ? 0.18 : 0, profile.driveMax, 2) + characterProfile.driveAdd, 0, 1), "group-texture");
-    if (!isLocked("group-texture")) {
+    if (!drum) setIfUnlocked(setDrive, clamp(rand(type === "kick" ? 0.08 : mode === "industrial" ? 0.18 : 0, profile.driveMax, 2) + characterProfile.driveAdd, 0, 1), "group-texture");
+    if (!drum && !isLocked("group-texture")) {
       setDriveEnabled(chance(0.9));
       setDistortionType(characterProfile.distortion ? pick(characterProfile.distortion) : mode === "clean" ? pick(["softClip", "asymmetric"]) : pick(distortionTypes));
     }
 
     setIfUnlocked(setChorusMix, effectOn.chorus ? rand(...spaceProfile.chorusMix, 2) : 0, "group-chorus");
-    setIfUnlocked(setChorusRate, rand(0.1, 2.4, 2), "group-chorus");
     setIfUnlocked(setChorusDepthMs, rand(0, type === "pad" ? 18 : mode === "clean" ? 10 : 16, 1), "group-chorus");
 
     // Rolled as a time that suits the sound (a short slap, a longer echo),
@@ -964,27 +1144,28 @@ function App() {
 
     setIfUnlocked(setBitcrushBits, effectOn.bitcrush ? randInt(4, 14) : 16, "group-crush");
     setIfUnlocked(setBitcrushAmount, effectOn.bitcrush ? rand(0.08, profile.crushMax, 2) : 0, "group-crush");
-    setIfUnlocked(setRingModRatio, ringRateToRatio(randInt(20, 360)), "group-ring");
+    // Any of the control's ratios (0.5 to 8 times the note).
+    setIfUnlocked(setRingModRatio, pick(ringRatios), "group-ring");
     setIfUnlocked(setRingModMix, effectOn.ring ? rand(0.04, profile.ringMax, 2) : 0, "group-ring");
     const nextToneCutoff = clamp(Math.round(randInt(type === "bass" || type === "kick" ? 800 : mode === "industrial" ? 1200 : 2800, 12000) * characterProfile.toneScale), 400, 16000);
-    setIfUnlocked(setToneCutoff, nextToneCutoff, "group-texture");
+    if (!drum) setIfUnlocked(setToneCutoff, nextToneCutoff, "group-texture");
 
-    setIfUnlocked(setToneResonance, Math.min(rand(0.2, mode === "industrial" ? 6.5 : 4.2, 1), maxResonanceAt(nextToneCutoff)), "group-texture");
+    if (!drum) setIfUnlocked(setToneResonance, Math.min(rand(0.2, mode === "industrial" ? 6.5 : 4.2, 1), maxResonanceAt(nextToneCutoff)), "group-texture");
 
     setIfUnlocked(setReverbDecay, rand(...spaceProfile.reverbDecay, 2), "group-reverb");
     setIfUnlocked(setReverbMix, effectOn.reverb ? rand(...spaceProfile.reverbMix, 2) : 0, "group-reverb");
 
-    if (!isLocked("group-voice")) {
+    if (!drum && !isLocked("group-voice")) {
       const monoRoll = Math.random();
       const monoChance = type === "bass" ? 0.4 : type === "lead" ? 0.3 : type === "pluck" ? 0.1 : 0;
       setVoiceMode(monoRoll < monoChance * 0.6 ? "legato" : monoRoll < monoChance ? "mono" : "poly");
       setGlideTime(rand(0.03, mode === "industrial" ? 0.35 : 0.22, 3));
     }
 
-    // The struck object joins about a quarter of patches, most often
-    // percussive and plucked ones.
-    if (!isLocked("group-object")) {
-      const objectChance = isPercussiveType || type === "pluck" ? 0.35 : 0.2;
+    // The struck object joins now and then: about one pluck in eight, and
+    // one other pitched sound in twenty (drums get theirs from the recipe).
+    if (!drum && !isLocked("group-object")) {
+      const objectChance = type === "pluck" ? 0.12 : 0.05;
       const shape = pick(modalShapes);
       setModal({
         ...modal,
@@ -1021,7 +1202,7 @@ function App() {
     setIfUnlocked(setChorusSync, true, "group-chorus");
     setIfUnlocked(setChorusDivision, pick(["4/1", "2/1", "1/1", "1/2", "1/4"]), "group-chorus");
 
-    if (!isLocked("group-ott")) {
+    if (!drum && !isLocked("group-ott")) {
       const ottChance = { clean: 0.08, balanced: 0.3, industrial: 0.55 }[mode] ?? 0.3;
       setOttEnabled(chance(ottChance));
       setOttDepth(rand(0.3, mode === "clean" ? 0.5 : 0.9, 2));
@@ -1029,9 +1210,9 @@ function App() {
 
     // Modulators follow the categories the way the old LFO and shapers did:
     // motion sets how often shapes appear and how fast loops run, transient
-    // stretches one-shots, quality sets intensity. Routes from playing
-    // sources (velocity, mod wheel...) are kept.
-    if (!isLocked("group-modulators") && !isLocked("group-routing")) {
+    // stretches one-shots, quality sets intensity. Routes from the built-in
+    // sources (velocity, key track, random) are kept.
+    if (!drum && !isLocked("group-modulators") && !isLocked("group-routing")) {
       const motionBonus = { still: -0.1, subtle: 0, pulse: 0.12, wobble: 0.15, vibrato: 0.05, chaotic: 0.2 }[motion] ?? 0;
       const baseChance = clamp(({ clean: 0.12, balanced: 0.25, industrial: 0.4 }[mode] ?? 0.25) + motionBonus, 0, 0.8);
       const rolledShapers = createDefaultShapers().map((slot, index) =>
@@ -1045,6 +1226,27 @@ function App() {
         })
       );
       let generated = migrateLegacyModulation({ lfoTarget: nextTarget, lfoRate: rolledLfoRate, lfoDepth: rolledLfoDepth, shapers: rolledShapers, modMatrix: [] });
+      // The motion LFO (lfo1, made first when there is one) runs free for
+      // vibrato and gentle drifts, at the speed rolled for it whatever the
+      // tempo; pitch wobbles mostly restart with each note, and leads and
+      // pads often swell in. Pulse, wobble and chaotic motion stay on the beat.
+      const motionLfoFree = nextTarget !== "off" && rolledLfoDepth > 0 && (nextTarget === "pitch" || ["still", "subtle", "vibrato"].includes(motion));
+      if (motionLfoFree) {
+        generated = {
+          ...generated,
+          modulators: generated.modulators.map((modulator) =>
+            modulator.id === "lfo1"
+              ? {
+                  ...modulator,
+                  free: true,
+                  rate: clamp(rolledLfoRate, freeLfoRange[0], freeLfoRange[1]),
+                  retrigger: nextTarget === "pitch" && chance(0.7),
+                  fade: nextTarget === "pitch" && ["lead", "pad"].includes(type) && chance(0.6) ? rand(0.1, 0.6, 2) : 0,
+                }
+              : modulator
+          ),
+        };
+      }
       // Formant and comb filters have no cutoff for an envelope to sweep.
       if (nextFilterType !== "formant" && nextFilterType !== "comb") generated = addFilterEnvelope(generated, filterEnvelope).modulation;
       generated = addPitchDrop(generated, type);
@@ -1056,16 +1258,25 @@ function App() {
       );
     }
 
-    // Drums replace the general roll with their own recipe.
-    const drum = drumRecipe(type, mode);
+    // Drums: their recipe.
     if (drum) applyDrumRecipe(drum, setters, isLocked);
+
+    // Something has to sound. The layers above (or the recipe) always give
+    // an oscillator or noise, but a switched-off Sources group, or an
+    // Oscillators switch that's off when the sound leans on them, would
+    // silence it; those switches come back on.
+    if (!sourcesEnabled) setSourcesEnabled(true);
+    const noiseCarries = !isLocked("group-noise") ? (drum ? drum.noise.enabled : effectOn.noise) : noiseEnabled;
+    if (!oscillatorsEnabled && !noiseCarries && !isLocked("group-oscillators")) setOscillatorsEnabled(true);
   }
 
-  // Chaos: every unlocked setting rolled evenly across its whole range.
-  // Switches are 50/50, choices equally likely, and frequencies, rates and
-  // times spread on a log scale (so each octave or doubling is equally
-  // likely, rather than mostly highs). Two guards stay on: at least one
-  // sound source, and resonance capped at high cutoffs to protect ears.
+  // Chaos: anything goes. Every unlocked setting is rolled evenly across its
+  // whole range: switches 50/50, choices equally likely, and frequencies,
+  // rates and times spread on a log scale (so each octave or doubling is
+  // equally likely, rather than mostly highs). Two guards stay on: at least
+  // one source loud enough to hear, and resonance capped at high cutoffs to
+  // protect ears. Nothing is rolled that would be thrown away (rates that
+  // the tempo sync replaces, modulators left switched off).
   function chaosParameters() {
     cutAllSound();
     checkpoint();
@@ -1111,13 +1322,16 @@ function App() {
 
     const noiseFree = unlocked("group-noise");
     const nextNoise = noiseFree ? coin() : noiseEnabled;
+    const nextNoiseLevel = noiseFree ? round(uniform(0, 0.3), 3) : noiseLevel;
     if (noiseFree) {
       setNoiseEnabled(nextNoise);
-      setNoiseLevel(round(uniform(0, 0.3), 3));
+      setNoiseLevel(nextNoiseLevel);
       setNoiseFilterType(pick(noiseFilterTypes)[0]);
       setNoiseColor(Math.round(logUniform(100, 12000)));
       setNoiseResonance(round(uniform(0.1, 10), 1));
       setNoiseSnap(pick(noiseSnaps)[0]);
+      // Half last the note; half fade on their own, from a click to 4 s.
+      setNoiseDecay(coin() ? 0 : round(logUniform(0.005, 4), 3));
     }
 
     let nextModal = modal;
@@ -1161,19 +1375,30 @@ function App() {
     }
     const sampleSounds = Boolean(recording) && nextSample.enabled;
 
-    // At least one source: turn on an unlocked oscillator (and the
-    // Oscillators switch) if nothing sounds, or else audible noise.
-    const oscillatorsSound = oscillatorsEnabled && nextOscillators.some((osc) => osc.enabled);
-    if (!oscillatorsSound && !nextNoise && !nextModal.enabled && !sampleSounds) {
+    // At least one source loud enough to hear: an oscillator, noise, the
+    // object or the sample at a level that carries (a source turned almost
+    // all the way down doesn't count). If none, turn on an unlocked
+    // oscillator at a clear level (and the Oscillators switch), or else
+    // noise. The Sources group is switched on too, if it was off.
+    const oscillatorsSound = oscillatorsEnabled && nextOscillators.some((osc) => osc.enabled && osc.gain >= 0.1);
+    const noiseSounds = nextNoise && nextNoiseLevel >= 0.03;
+    const objectSounds = nextModal.enabled && nextModal.level >= 0.2;
+    if (!sourcesEnabled || (!oscillatorsSound && !noiseSounds && !objectSounds && !sampleSounds)) {
       const free = nextOscillators.filter((osc) => oscillatorsFree && !isLocked(`osc-${osc.id}`));
-      if (free.length) {
-        const chosen = pick(free).id;
-        nextOscillators = nextOscillators.map((osc) => (osc.id === chosen ? { ...osc, added: true, enabled: true, gain: Math.max(osc.gain, 0.2) } : osc));
-        setOscillatorsEnabled(true);
-      } else if (noiseFree) {
-        setNoiseEnabled(true);
-        setNoiseLevel((level) => Math.max(level, 0.05));
+      let fixed = false;
+      if (!oscillatorsSound && !noiseSounds && !objectSounds && !sampleSounds) {
+        if (free.length) {
+          const chosen = pick(free).id;
+          nextOscillators = nextOscillators.map((osc) => (osc.id === chosen ? { ...osc, added: true, enabled: true, gain: Math.max(osc.gain, 0.3) } : osc));
+          setOscillatorsEnabled(true);
+          fixed = true;
+        } else if (noiseFree) {
+          setNoiseEnabled(true);
+          setNoiseLevel(Math.max(nextNoiseLevel, 0.08));
+          fixed = true;
+        }
       }
+      if (!sourcesEnabled && (fixed || oscillatorsSound || noiseSounds || objectSounds || sampleSounds)) setSourcesEnabled(true);
     }
     if (oscillatorsFree) setOscillators(nextOscillators);
 
@@ -1185,7 +1410,7 @@ function App() {
     }
     if (unlocked("group-envelope")) {
       setAttack(round(logUniform(0.001, 1), 3));
-      setDecay(round(logUniform(0.001, 1), 3));
+      setDecay(round(logUniform(0.001, 4), 3));
       setSustain(round(uniform(0, 1), 2));
       setRelease(round(logUniform(0.01, 2), 2));
     }
@@ -1208,27 +1433,30 @@ function App() {
     if (unlocked("group-modulators") && unlocked("group-routing")) {
       // As many LFOs and envelopes as the panel allows (each count equally
       // likely), and 0-2 routes from every source, modulators and playing
-      // sources alike. If that's more than the route limit, a random subset
-      // is kept.
+      // sources alike, to any target the patch has: the whole voice, the
+      // filters, sources, effects, single oscillators and other
+      // modulators' speed and depth (never their own), a third of them
+      // scaled by a via. If that's more than the route limit, a random
+      // subset is kept; any that would loop are dropped.
       let next = { modulators: [], routes: [] };
-      const addRoutes = (id) => {
-        for (let i = randInt(0, 2); i > 0; i--) {
-          const target = pick(modTargets);
-          next.routes.push({ source: id, target: target.id, amount: round(uniform(-target.range, target.range), target.decimals) });
-        }
-      };
+      const routeSources = [];
+      const addRoutes = (id) => routeSources.push(id);
       for (let i = randInt(0, maxLfos); i > 0; i--) {
         const id = nextModulatorId(next.modulators, "lfo");
         const wave = pick(lfoWaves).id;
         next.modulators.push(
           createLfo(id, {
-            enabled: coin(),
             polarity: coin() ? "bipolar" : "unipolar",
             wave,
             shape: wave === "custom" ? randomWaveShape({ jagged: coin() }) : buildPreset(wave),
-            sync: coin(),
+            sync: true,
             division: pick(divisions),
-            rate: round(logUniform(0.02, 80), 2),
+            // Synced or free (any speed from 0.05 to 20 Hz), restarting with
+            // each note or not, swelling in or not.
+            free: coin(),
+            rate: round(logUniform(freeLfoRange[0], freeLfoRange[1]), 2),
+            retrigger: coin(),
+            fade: coin() ? 0 : round(logUniform(0.01, 4), 2),
           })
         );
         addRoutes(id);
@@ -1237,7 +1465,6 @@ function App() {
         const id = nextModulatorId(next.modulators, "env");
         next.modulators.push(
           createEnvelope(id, {
-            enabled: coin(),
             polarity: coin() ? "bipolar" : "unipolar",
             style: coin() ? "adsr" : "curve",
             attack: round(logUniform(0.001, 4), 3),
@@ -1245,14 +1472,23 @@ function App() {
             sustain: round(uniform(0, 1), 2),
             release: round(logUniform(0.01, 6), 2),
             shape: randomWaveShape({ jagged: coin() }),
-            sync: coin(),
+            sync: true,
             division: pick(divisions),
-            length: round(logUniform(0.02, 8), 2),
           })
         );
         addRoutes(id);
       }
       builtinSources.forEach((source) => addRoutes(source.id));
+      const targetIds = listModTargets({ oscillators: nextOscillators, modulators: next.modulators }).flatMap((group) => group.targets.map((target) => target.id));
+      const viaIds = [...next.modulators.map((modulator) => modulator.id), ...builtinSources.map((source) => source.id)];
+      routeSources.forEach((id) => {
+        for (let i = randInt(0, 2); i > 0; i--) {
+          const choices = targetIds.filter((targetId) => getModTarget(targetId)?.modulator !== id);
+          const target = getModTarget(pick(choices));
+          const via = Math.random() < 1 / 3 ? pick(viaIds.filter((viaId) => viaId !== id)) : null;
+          next.routes.push({ source: id, target: target.id, amount: round(uniform(-target.range, target.range), target.decimals), ...(via ? { via } : {}) });
+        }
+      });
       // Shuffle so the route limit drops a random subset, not the last ones.
       for (let i = next.routes.length - 1; i > 0; i--) {
         const j = randInt(0, i);
@@ -1287,14 +1523,14 @@ function App() {
     if (unlocked("group-chorus")) {
       setChorusEnabled(coin());
       setChorusMix(round(uniform(0, 1), 2));
-      setChorusRate(round(logUniform(0.05, 8), 2));
+      // Its rate follows the BPM (the division); a free rate would be ignored.
       setChorusSync(true);
       setChorusDivision(pick(divisions));
       setChorusDepthMs(round(uniform(0, 18), 1));
     }
     if (unlocked("group-delay")) {
       setDelayEnabled(coin());
-      setDelayTime(round(logUniform(0.04, 1.2), 2));
+      // Its time follows the BPM (the division); a free time would be ignored.
       setDelaySync(true);
       setDelayDivision(pick(delayDivisions));
       setDelayFeedback(round(uniform(0, 0.85), 2));
@@ -1580,7 +1816,6 @@ function App() {
         baseFrequency,
         now: audioContext.currentTime,
         destination: effectsBusRef.current.input,
-        sharedEffects: true,
         outputGain: baseGain * getPolyphonyScale(heldAfterThisNote),
         glideFrom,
         glideTime: glideFrom ? glideTime : 0,
@@ -1899,24 +2134,62 @@ function App() {
     return measureSoundCalibration(sound, { weighting: "k" });
   }
 
-  // eslint-disable-next-line no-unused-vars
-  const { name: _patchName, ...soundSettings } = getPatchJson();
-  const soundKey = JSON.stringify(soundSettings);
+  // Every sound setting as one string, to notice when the sound changes
+  // (the name aside). Worked out only when the patch itself changes, not on
+  // every redraw (key presses, menus...).
+  const soundKey = useMemo(() => {
+    // eslint-disable-next-line no-unused-vars
+    const { name: _patchName, ...soundSettings } = getPatchJson();
+    return JSON.stringify(soundSettings);
+    // Everything getPatchJson reads comes from the patch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [patch]);
 
+  // Whether a mouse button or finger is down (dragging a knob, say), so the
+  // calibration below waits for it to let go.
+  const pointerDownRef = useRef(false);
+  useEffect(() => {
+    const down = () => (pointerDownRef.current = true);
+    const up = () => (pointerDownRef.current = false);
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", up, true);
+    return () => {
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", up, true);
+    };
+  }, []);
+
+  // Loudness calibration renders the sound offline at four pitches, the
+  // heaviest background work there is, so it runs once the sound has held
+  // still for a moment, never mid-drag, and when the browser is idle.
   useEffect(() => {
     let cancelled = false;
-    const timer = setTimeout(async () => {
+    let timer = 0;
+    let idle = 0;
+    const measure = async () => {
+      if (cancelled) return;
+      if (pointerDownRef.current) {
+        timer = setTimeout(measure, 250);
+        return;
+      }
       try {
         const calibration = await measureLevelCalibration();
         if (!cancelled) levelCalibrationRef.current = calibration;
       } catch {
         // Keep the previous calibration if an offline render fails.
       }
-    }, 150);
+    };
+    timer = setTimeout(() => {
+      if (window.requestIdleCallback) idle = window.requestIdleCallback(measure, { timeout: 1000 });
+      else measure();
+    }, 600);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      if (idle && window.cancelIdleCallback) window.cancelIdleCallback(idle);
     };
     // soundKey captures every sound parameter the measurement depends on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2476,7 +2749,7 @@ function App() {
       summary={
         modulation.routes.length === 0
           ? "No routes"
-          : modulation.routes.map((route) => `${getSourceInfo(route.source, modulation.modulators)?.label} → ${getModTarget(route.target)?.label}`).join(" · ")
+          : modulation.routes.map((route) => `${getSourceInfo(route.source, modulation.modulators)?.label} → ${modTargetLabel(route.target, oscillators)}`).join(" · ")
       }
       open={isSectionOpen("modulation")}
       onToggle={() => toggleSection("modulation")}
@@ -2491,13 +2764,14 @@ function App() {
     >
       <ModulatorsPanel
         modulation={modulation}
+        oscillators={oscillators}
         onChange={setModulation}
         getPlayhead={getModulatorPlayhead}
         disabled={isLocked("group-modulators")}
         routingDisabled={isLocked("group-routing")}
       />
       <ChoiceLabel id="routes">Routes</ChoiceLabel>
-      <RoutingPanel modulation={modulation} onChange={setModulation} disabled={isLocked("group-routing")} />
+      <RoutingPanel modulation={modulation} oscillators={oscillators} onChange={(next) => setModulation(sanitizeModulation(next))} disabled={isLocked("group-routing")} />
     </Section>
   );
 
@@ -2854,6 +3128,18 @@ function App() {
       {!entered && <TitleScreen returning={returning} onStart={startFromTitle} onEnter={setEntered} onLeave={() => setTreesUp(true)} />}
       {!leavesFallen && <FallingLeaves stopping={revealing} onDone={() => setLeavesFallen(true)} />}
       <LeafDrops ref={leafDropsRef} />
+      {entered && (scopePlace === "away" || scopePlace === "recalling") && !mathOpen && (
+        <button
+          type="button"
+          className={`scope-recall ${scopePlace === "recalling" ? "is-leaving" : ""}`}
+          onClick={bringScopeBack}
+          disabled={scopePlace === "recalling"}
+          aria-label="Bring the scope back"
+          title="Bring the scope back"
+        >
+          <AudioWaveform size={22} />
+        </button>
+      )}
       <main className={`app ${revealing || entered ? "" : "is-waiting"} ${entered ? "" : "title-flying"} ${revealing && !returning ? "" : "has-sky"}`} ref={appRef}>
         <header
           className={`topbar ${topbarMenuOpen ? "menu-open" : ""}`}
@@ -3089,7 +3375,9 @@ function App() {
           )}
         </header>
 
-        <div className="workspace">
+        {/* Math mode shows in the scope's column, so the column comes back
+            for it even while the scope is away. */}
+        <div className={`workspace ${["spreading", "away", "recalling"].includes(scopePlace) && !mathOpen ? "scope-away" : ""}`} ref={workspaceRef}>
           <div className="workspace-column" ref={groupColumnRef}>
             <SectionGroup
               id="sources"
@@ -3138,8 +3426,8 @@ function App() {
           <div className={`workspace-scope ${mathOpen ? "has-math" : ""}`}>
             {/* The scope stays mounted while hidden: it also drives the
                 header's leaves (--level, --pitch). */}
-            <div className="scope-holder" hidden={mathOpen}>
-              <Oscilloscope analyserRef={outputAnalyserRef} on={scopeOn} onToggle={() => setScopeOn((value) => !value)} />
+            <div ref={scopeHolderRef} className={`scope-holder ${["leaving", "spreading", "away", "recalling", "returning"].includes(scopePlace) ? "is-out" : ""}`} hidden={mathOpen} inert={scopePlace === "in" ? undefined : true}>
+              <Oscilloscope analyserRef={outputAnalyserRef} on={scopeOn && scopePlace === "in"} onToggle={toggleScopePower} />
             </div>
             {mathOpen && (
               <ViewBoundary name="Math mode">

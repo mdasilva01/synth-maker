@@ -12,3 +12,16 @@ export function tableLabel(osc) {
   if (osc.table === "pair") return "morph pair";
   return (builtInTables.find((table) => table.id === osc.table) ?? builtInTables[0]).label;
 }
+
+// The drive section's distortion types, by name.
+export function getDistortionLabel(type) {
+  const labels = {
+    softClip: "Soft clip",
+    hardClip: "Hard clip",
+    foldback: "Foldback",
+    asymmetric: "Asym",
+    fuzz: "Fuzz",
+  };
+
+  return labels[type] || type;
+}

@@ -11,25 +11,30 @@ import {
   createEnvelope,
   createLfo,
   curveShapePresets,
-  defaultRouteAmounts,
+  defaultRouteAmount,
+  freeLfoRange,
   getModTarget,
   getModulatorLabel,
+  listModTargets,
+  modTargetLabel,
   lfoWaves,
   maxEnvelopes,
   maxLfos,
   maxRoutes,
-  modTargets,
   nextModulatorId,
 } from "../lib/modulation.js";
 
-function formatAmount(route) {
+function formatAmount(route, oscillators) {
   const target = getModTarget(route.target);
+  if (!target) return route.target;
   const value = Number(route.amount.toFixed(target.decimals));
-  return `${target.label} ${value > 0 ? "+" : ""}${value}${target.unit === "%" ? "%" : ` ${target.unit}`}`;
+  return `${modTargetLabel(route.target, oscillators)} ${value > 0 ? "+" : ""}${value}${target.unit === "%" ? "%" : ` ${target.unit}`}`;
 }
 
-// Every modulator follows the BPM, so its timing is a note length.
+// A free LFO's timing is its rate in Hz; every other modulator follows the
+// BPM, so its timing is a note length.
 function timingLabel(modulator) {
+  if (modulator.kind === "lfo" && modulator.free) return `${Number(modulator.rate).toFixed(modulator.rate < 1 ? 2 : 1)} Hz`;
   return shaperDivisions[modulator.division]?.label ?? modulator.division;
 }
 
@@ -39,8 +44,9 @@ const previewValues = (modulator) => modulatorPreviewValues(modulator);
 // where it is routed; "Route to" adds a route, which the Routing panel owns.
 // `routingDisabled` (Routing locked) blocks anything here that would add or
 // remove routes.
-export function ModulatorsPanel({ modulation, onChange, getPlayhead, disabled = false, routingDisabled = false }) {
+export function ModulatorsPanel({ modulation, oscillators = [], onChange, getPlayhead, disabled = false, routingDisabled = false }) {
   const { modulators, routes } = modulation;
+  const targetGroups = listModTargets({ oscillators, modulators });
   const [openIds, setOpenIds] = useState(() => new Set(modulators.slice(0, 1).map((item) => item.id)));
   const lfoCount = modulators.filter((item) => item.kind === "lfo").length;
   const envCount = modulators.length - lfoCount;
@@ -71,7 +77,7 @@ export function ModulatorsPanel({ modulation, onChange, getPlayhead, disabled = 
 
   function addRoute(id, target) {
     if (!target || routingDisabled || routes.length >= maxRoutes) return;
-    onChange({ modulators, routes: [...routes, { source: id, target, amount: defaultRouteAmounts[target] ?? 0 }] });
+    onChange({ modulators, routes: [...routes, { source: id, target, amount: defaultRouteAmount(target) }] });
   }
 
   return (
@@ -92,7 +98,7 @@ export function ModulatorsPanel({ modulation, onChange, getPlayhead, disabled = 
             title={label}
             info={modulator.kind}
             preview={<WavePreview values={previewValues(modulator)} />}
-            summary={`${on ? "" : "off · "}${modulator.kind === "lfo" || modulator.style === "curve" ? timingLabel(modulator) : "ADSR"} · ${ownRoutes.length ? ownRoutes.map(formatAmount).join(", ") : "not routed"}`}
+            summary={`${on ? "" : "off · "}${modulator.kind === "lfo" || modulator.style === "curve" ? timingLabel(modulator) : "ADSR"} · ${ownRoutes.length ? ownRoutes.map((route) => formatAmount(route, oscillators)).join(", ") : "not routed"}`}
             open={openIds.has(modulator.id)}
             onToggle={() => toggleOpen(modulator.id)}
             enabled={on}
@@ -145,12 +151,57 @@ export function ModulatorsPanel({ modulation, onChange, getPlayhead, disabled = 
                   getPlayhead={ownRoutes.length ? getPlayhead(modulator.id) : undefined}
                   onChange={(shape) => set({ wave: "custom", shape })}
                 />
-                <RateControl
-                  info="lfoRate"
-                  label="Rate"
-                  division={modulator.division}
+                {/* Synced: a note length at the BPM (rhythmic movement). Free:
+                    a speed in Hz whatever the tempo (vibrato, slow drifts). */}
+                <ChoiceLabel id="lfoTiming" choice={modulator.free ? "free" : "synced"} />
+                <div className="segmented">
+                  {[
+                    [false, "Synced"],
+                    [true, "Free"],
+                  ].map(([free, text]) => (
+                    <button key={text} type="button" className={Boolean(modulator.free) === free ? "active" : ""} disabled={disabled} onClick={() => set({ free })}>
+                      {text}
+                    </button>
+                  ))}
+                </div>
+                {modulator.free ? (
+                  <SliderControl
+                    info="lfoHz"
+                    label="Rate"
+                    value={modulator.rate}
+                    min={freeLfoRange[0]}
+                    max={freeLfoRange[1]}
+                    unit="Hz"
+                    decimals={2}
+                    log
+                    disabled={disabled}
+                    onChange={(rate) => set({ rate })}
+                  />
+                ) : (
+                  <RateControl info="lfoRate" label="Rate" division={modulator.division} disabled={disabled} onChange={set} />
+                )}
+                <ChoiceLabel id="lfoRestart" choice={modulator.retrigger ? "note" : "clock"} />
+                <div className="segmented">
+                  {[
+                    [true, "Each note"],
+                    [false, "Off"],
+                  ].map(([retrigger, text]) => (
+                    <button key={text} type="button" className={Boolean(modulator.retrigger) === retrigger ? "active" : ""} disabled={disabled} onClick={() => set({ retrigger })}>
+                      {text}
+                    </button>
+                  ))}
+                </div>
+                <SliderControl
+                  info="lfoFade"
+                  label="Fade in"
+                  value={modulator.fade ?? 0}
+                  min={0}
+                  max={4}
+                  step={0.01}
+                  unit="s"
+                  decimals={2}
                   disabled={disabled}
-                  onChange={set}
+                  onChange={(fade) => set({ fade })}
                 />
               </>
             )}
@@ -215,11 +266,19 @@ export function ModulatorsPanel({ modulation, onChange, getPlayhead, disabled = 
                 title={routingDisabled ? "Routing is locked" : routes.length >= maxRoutes ? `All ${maxRoutes} routes are in use` : undefined}
               >
                 <option value="">Route to…</option>
-                {modTargets.map((target) => (
-                  <option key={target.id} value={target.id}>
-                    {target.label}
-                  </option>
-                ))}
+                {targetGroups.map(({ group, targets }) => {
+                  // Not to itself.
+                  const allowed = targets.filter((target) => getModTarget(target.id)?.modulator !== modulator.id);
+                  return allowed.length ? (
+                    <optgroup key={group} label={group}>
+                      {allowed.map((target) => (
+                        <option key={target.id} value={target.id}>
+                          {target.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ) : null;
+                })}
               </select>
             </div>
           </Section>

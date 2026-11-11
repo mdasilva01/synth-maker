@@ -2,10 +2,11 @@
 // plays: formulas (as TeX) with this patch's numbers, and the modulation
 // values at a moment of the note. The graphs come from the engine itself
 // (renderStageTaps); this file only explains them.
-import { getActiveRoutes, getCurveLength, getLfoRate, getModulatorLabel, getSourceInfo, modTargets, sampleLfo } from "../lib/modulation.js";
+import { getActiveRoutes, getCurveLength, getLfoRate, getModTarget, getModulatorLabel, getSourceInfo, sampleLfo } from "../lib/modulation.js";
 import { getModalSpectrum, modalMaterials, modalShapes } from "../lib/modal.js";
 import { sampleShape } from "./shapes.js";
 import { builtInTables } from "./wavetables.js";
+import { clamp } from "./helpers.js";
 
 export const noteOffTime = 0.8;
 export const timelineEnd = 1.8;
@@ -15,7 +16,6 @@ const n = (value, decimals = 2) => {
   const text = Number(value).toFixed(decimals);
   return decimals > 0 ? text.replace(/\.?0+$/, "") : text;
 };
-const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const tex = (text) => text.replace(/%/g, "\\%");
 
 // --- Values over time ----------------------------------------------------------
@@ -130,7 +130,7 @@ function routeNodes(sound, targets, context, t, idPrefix) {
   return getActiveRoutes(sound.modulation)
     .filter((route) => targets.includes(route.target))
     .map((route, i) => {
-      const target = modTargets.find((item) => item.id === route.target);
+      const target = getModTarget(route.target);
       const decimals = target?.decimals ?? 2;
       const now = route.amount * sourceAt(route.source, t, sound, context);
       const sign = route.amount >= 0 ? "+" : "";
@@ -145,7 +145,7 @@ function routeNodes(sound, targets, context, t, idPrefix) {
 }
 
 function routeTerm(route, sound) {
-  const target = modTargets.find((item) => item.id === route.target);
+  const target = getModTarget(route.target);
   return String.raw`${n(route.amount, target?.decimals ?? 2)}\,\text{${tex(sourceLabel(route.source, sound))}}`;
 }
 
@@ -414,7 +414,7 @@ export function buildFormulaTree(sound, context, t, { ottDepth = 0 } = {}) {
     // Pan routes move the note left or right, which the mono graphs don't show.
     modulators: sound.modulation.modulators
       .map((item) => {
-        const targets = [...new Set(getActiveRoutes(sound.modulation).filter((route) => route.source === item.id).map((route) => modTargets.find((target) => target.id === route.target)?.label ?? route.target))];
+        const targets = [...new Set(getActiveRoutes(sound.modulation).filter((route) => route.source === item.id).map((route) => getModTarget(route.target)?.label ?? route.target))];
         return targets.length ? `${getModulatorLabel(item.id)} → ${targets.join(", ")}` : null;
       })
       .filter(Boolean),

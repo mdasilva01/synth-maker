@@ -998,6 +998,132 @@ select:disabled {
   display: none;
 }
 
+/* Switched off with its power light, the scope slides out of the frame to
+   the right (speeding up as it goes) and back in (slowing as it lands),
+   solid all the way: no fading. App's scopePlace. */
+.scope-holder {
+  transition: transform 0.55s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.scope-holder.is-out {
+  transform: translateX(calc(100% + 48px));
+  pointer-events: none;
+  transition: transform 0.55s cubic-bezier(0.6, 0, 0.8, 0.35);
+}
+
+/* With the scope away, the categories take seven eighths of the width and
+   stand side by side, each scrolling on its own; the last eighth is left
+   free for the button that brings the scope back. App glides the columns
+   between the two layouts. */
+.workspace.scope-away {
+  grid-template-columns: minmax(0, 7fr) minmax(0, 1fr);
+}
+
+.workspace.scope-away > .workspace-scope {
+  overflow: hidden;
+}
+
+.workspace.scope-away > .workspace-column {
+  flex-direction: row;
+  align-items: stretch;
+  overflow: hidden;
+}
+
+.workspace.scope-away > .workspace-column > .section-group {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+/* What brings it back: a bigger glowing button at the middle of the
+   screen's right edge that slides in once the scope has gone. Its glow
+   breathes softly, and every 10 seconds it tugs twice to the left, as if
+   asking to be pulled out. */
+.scope-recall {
+  position: fixed;
+  top: 50%;
+  /* In the middle of the free eighth on the right: the page's 10 px edge,
+     plus half of (the width less both edges and the 10 px gap) / 8, less
+     half the button. */
+  right: max(14px, calc(10px + (100vw - 30px) / 16 - 29px), env(safe-area-inset-right, 0px));
+  z-index: 60;
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1.5px solid rgba(var(--accent-rgb), 0.9);
+  border-radius: 50%;
+  color: var(--ink);
+  background: radial-gradient(circle at 40% 35%, var(--green), var(--accent) 70%);
+  cursor: pointer;
+  transform: translateY(-50%);
+  box-shadow: 0 0 10px 2px rgba(var(--accent-rgb), 0.5);
+  animation:
+    scope-recall-in 0.5s cubic-bezier(0.2, 0.8, 0.3, 1) both,
+    scope-recall-pulse 3.2s ease-in-out 0.5s infinite,
+    scope-recall-tug 10s ease-in-out 0.5s infinite;
+}
+
+.scope-recall:hover {
+  filter: brightness(1.12);
+}
+
+.scope-recall:active {
+  transform: translateY(-50%) scale(0.92);
+}
+
+.scope-recall:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 4px;
+}
+
+/* Sliding back out to the right when pressed, before the scope returns. */
+.scope-recall.is-leaving {
+  animation: scope-recall-out 0.38s cubic-bezier(0.6, 0, 0.8, 0.35) forwards;
+  pointer-events: none;
+}
+
+@keyframes scope-recall-out {
+  from { translate: 0 0; }
+  to { translate: 140px 0; }
+}
+
+/* On `translate`, so `transform` stays free for centring and the press. */
+@keyframes scope-recall-in {
+  from { opacity: 0; translate: 80px 0; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes scope-recall-pulse {
+  0%, 100% { box-shadow: 0 0 10px 2px rgba(var(--accent-rgb), 0.5); }
+  50% { box-shadow: 0 0 14px 3px rgba(var(--accent-rgb), 0.62); }
+}
+
+/* Still for most of the 10 s, then two quick tugs left near the end (it
+   also takes over `translate` from the slide-in once that is done). */
+@keyframes scope-recall-tug {
+  0%, 90% { translate: 0 0; }
+  91.5% { translate: -9px 0; }
+  93% { translate: 0 0; }
+  94.5% { translate: -9px 0; }
+  96%, 100% { translate: 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scope-holder,
+  .scope-holder.is-out {
+    transition: none;
+  }
+
+  .scope-recall {
+    animation: none;
+    box-shadow: 0 0 12px 3px rgba(var(--accent-rgb), 0.55);
+  }
+}
+
 .workspace-scope .scope {
   flex: 1;
   height: auto;
@@ -1307,6 +1433,33 @@ select:disabled {
   }
 
   .workspace-column {
+    overflow: visible;
+  }
+
+  /* One column here: with the scope away its strip closes up. */
+  .workspace.scope-away {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace.scope-away > .workspace-scope {
+    height: 0;
+  }
+
+  /* Here the page scrolls as one, so an open group takes its own height
+     (with .workspace in front, to outrank the equal-share rule later on). */
+  .workspace > .workspace-column > .section-group.open {
+    flex: none;
+    overflow: visible;
+  }
+
+  /* Too narrow for three side by side: they stay stacked. */
+  .workspace.scope-away > .workspace-column {
+    flex-direction: column;
+    overflow: visible;
+  }
+
+  .workspace.scope-away > .workspace-column > .section-group {
+    flex: none;
     overflow: visible;
   }
 }
@@ -1941,6 +2094,20 @@ and motion.
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--panel-2);
+}
+
+/* A route's via: a small labelled menu under its source and target. */
+.mod-slot-via {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.mod-slot-via select {
+  flex: 1;
+  min-width: 0;
 }
 
 .mod-slot-route {
@@ -2883,6 +3050,15 @@ and motion.
   background: var(--panel);
 }
 
+/* Open or folded, the three keep equal shares of the space: opening one
+   never resizes them; its sections scroll inside its box. */
+.workspace-column > .section-group.open {
+  flex: 1 1 0;
+  min-height: 96px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
 .workspace-column > .section-group:not(.open):hover {
   border-color: rgba(var(--accent-rgb), 0.4);
 }
@@ -2908,8 +3084,22 @@ and motion.
 }
 
 
-.workspace-column > .section-group:not(.open) > .section-group-header > .section-actions {
-  align-self: flex-start;
+/* The lock and On pill sit in the same spot whether the group is a folded
+   tile or open: pinned to its top-right corner, with the header keeping
+   room for them, so they never shift as groups open and close. */
+.workspace-column > .section-group {
+  position: relative;
+}
+
+.workspace-column > .section-group > .section-group-header {
+  padding-right: 86px;
+}
+
+.workspace-column > .section-group > .section-group-header > .section-actions {
+  position: absolute;
+  top: 9px;
+  right: 10px;
+  z-index: 1;
 }
 
 /* When a group opens or folds, its name and summary don't resize in

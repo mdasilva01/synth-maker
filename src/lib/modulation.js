@@ -3,16 +3,29 @@
 // modulator never picks its own target.
 //
 // Modulator shapes:
-//   { id: "lfo1", kind: "lfo", polarity, wave, shape, sync, rate, division }
-//     (wave is a standard shape computed exactly, or "custom" for the drawn `shape`)
+//   { id: "lfo1", kind: "lfo", polarity, wave, shape, sync, rate, division, free, retrigger, fade }
+//     (wave is a standard shape computed exactly, or "custom" for the drawn `shape`;
+//     timed by `division` at the BPM, or with `free` by `rate` in Hz whatever
+//     the tempo; `retrigger` starts its wave afresh with each note instead of
+//     running on the song clock; `fade` swells it in over that many seconds)
 //   { id: "env1", kind: "env", polarity, style: "adsr", attack, decay, sustain, release }
 //   { id: "env2", kind: "env", polarity, style: "curve", shape, sync, length, division }
 // Polarity "bipolar" swings -1..1 around the curve's middle line; "unipolar"
 // runs 0..1 from its bottom.
 //
-// Route: { source, target, amount }, with `amount` in the target's own units
-// (semitones, octaves, %, dB). Sources are modulator ids or built-ins.
+// Route: { source, target, amount, via? }, with `amount` in the target's own
+// units (semitones, octaves, %, dB). Sources are modulator ids or built-ins.
+// `via` names another source that scales the route: at its lowest the route
+// does nothing, at its highest the full amount (velocity deepening vibrato,
+// an envelope fading an LFO in).
+//
+// Targets are the fixed ones in `modTargets`, plus some per part of the
+// patch: "osc3.pitch" (one oscillator's level, pitch, pan, FM or table
+// position) and "lfo2.rate" / "env1.depth" (a modulator's speed or depth).
+// A modulator can't, through any chain of routes, move itself (the audio
+// would fall silent), so sanitizeModulation drops routes that would.
 import { buildPreset, nearestDivision, sampleShape, sanitizeShape, shaperDivisions } from "./shapes.js";
+import { clamp } from "./helpers.js";
 
 export const maxLfos = 8;
 export const maxEnvelopes = 6;
@@ -24,22 +37,111 @@ export const builtinSources = [
   { id: "random", label: "Random", bipolar: true, note: "a new random value for every note" },
 ];
 
-// `range` is the slider's reach in the target's units.
+// `range` is the slider's reach in the target's units. `kind` says how a
+// route moves it: "param" adds amount x source; "level" turns it down where
+// the source is low (like Volume: full amount silences it at that end);
+// "mix" does the same to an effect's wet/dry mix. `group` sorts the menus.
+const percent = { unit: "%", range: 100, step: 1, decimals: 0 };
+const octaves = { unit: "oct", range: 5, step: 0.01, decimals: 2 };
 export const modTargets = [
-  { id: "pitch", label: "Pitch", unit: "st", range: 24, step: 0.05, decimals: 2 },
-  { id: "filter", label: "Filter 1", unit: "oct", range: 5, step: 0.01, decimals: 2 },
+  { id: "pitch", label: "Pitch", group: "Voice", kind: "param", unit: "st", range: 24, step: 0.05, decimals: 2 },
+  { id: "amp", label: "Volume", group: "Voice", kind: "level", ...percent },
+  { id: "pan", label: "Pan", group: "Voice", kind: "param", ...percent },
+  // Scans every Table oscillator's wavetable (Morph in older patches).
+  { id: "position", label: "Table position (all)", group: "Voice", kind: "param", ...percent },
+  { id: "filter", label: "Filter 1", group: "Filters", kind: "param", ...octaves },
   // Linear in Hz: swings past zero close the filter completely, for choppy gates.
-  { id: "filterHz", label: "Filter 1 (Hz)", unit: "Hz", range: 8000, step: 1, decimals: 0 },
-  { id: "filter2", label: "Filter 2", unit: "oct", range: 5, step: 0.01, decimals: 2 },
-  { id: "amp", label: "Volume", unit: "%", range: 100, step: 1, decimals: 0 },
-  { id: "drive", label: "Drive", unit: "dB", range: 18, step: 0.5, decimals: 1 },
-  { id: "pan", label: "Pan", unit: "%", range: 100, step: 1, decimals: 0 },
-  // Scans a Table oscillator's wavetable (Morph in older patches).
-  { id: "position", label: "Table position", unit: "%", range: 100, step: 1, decimals: 0 },
+  { id: "filterHz", label: "Filter 1 (Hz)", group: "Filters", kind: "param", unit: "Hz", range: 8000, step: 1, decimals: 0 },
+  { id: "res1", label: "Filter 1 resonance", group: "Filters", kind: "param", unit: "Q", range: 12, step: 0.1, decimals: 1 },
+  { id: "filter2", label: "Filter 2", group: "Filters", kind: "param", ...octaves },
+  { id: "filter2Hz", label: "Filter 2 (Hz)", group: "Filters", kind: "param", unit: "Hz", range: 8000, step: 1, decimals: 0 },
+  { id: "res2", label: "Filter 2 resonance", group: "Filters", kind: "param", unit: "Q", range: 12, step: 0.1, decimals: 1 },
+  { id: "noise", label: "Noise level", group: "Sources", kind: "level", ...percent },
+  { id: "noiseColor", label: "Noise colour", group: "Sources", kind: "param", ...octaves },
+  { id: "object", label: "Object level", group: "Sources", kind: "level", ...percent },
+  { id: "sample", label: "Sample level", group: "Sources", kind: "level", ...percent },
+  { id: "drive", label: "Drive", group: "Effects", kind: "drive", unit: "dB", range: 18, step: 0.5, decimals: 1 },
+  { id: "tone", label: "Tone", group: "Effects", kind: "param", ...octaves },
+  { id: "crush", label: "Bitcrush mix", group: "Effects", kind: "mix", ...percent },
+  { id: "ring", label: "Ring mod mix", group: "Effects", kind: "mix", ...percent },
 ];
 
+// Per oscillator ("osc3.pitch"), by aspect.
+const oscAspects = {
+  level: { label: "level", kind: "level", ...percent },
+  pitch: { label: "pitch", kind: "param", unit: "st", range: 24, step: 0.05, decimals: 2 },
+  pan: { label: "pan", kind: "param", ...percent },
+  // FM depth, in the same index units as the oscillator's FM Amount.
+  fm: { label: "FM amount", kind: "param", unit: "idx", range: 16, step: 0.05, decimals: 2 },
+  position: { label: "table position", kind: "param", ...percent },
+};
+// Per modulator ("lfo2.rate", "env1.depth").
+const modulatorAspects = {
+  rate: { label: "speed", kind: "param", ...percent },
+  depth: { label: "depth", kind: "level", ...percent },
+};
+
+// A target by id, fixed or per part. Labels name parts by id ("Osc 3");
+// modTargetLabel gives the panel's own numbering.
+export function getModTarget(id) {
+  const fixed = modTargets.find((target) => target.id === id);
+  if (fixed) return fixed;
+  const osc = /^osc(\d+)\.(level|pitch|pan|fm|position)$/.exec(id || "");
+  if (osc) return { id, group: `Osc ${osc[1]}`, osc: Number(osc[1]), aspect: osc[2], ...oscAspects[osc[2]], label: `Osc ${osc[1]} ${oscAspects[osc[2]].label}` };
+  const mod = /^((?:lfo|env)\d+)\.(rate|depth)$/.exec(id || "");
+  if (mod && !(mod[1].startsWith("env") && mod[2] === "rate")) {
+    return { id, group: "Modulators", modulator: mod[1], aspect: mod[2], ...modulatorAspects[mod[2]], label: `${getModulatorLabel(mod[1])} ${modulatorAspects[mod[2]].label}` };
+  }
+  return null;
+}
+
+// Every target that applies to this patch, for the menus, grouped:
+// [{ group, targets: [{ id, label }] }]. Oscillators are numbered as the
+// Oscillators panel numbers them (by place, among those added).
+export function listModTargets({ oscillators = [], modulators = [] } = {}) {
+  const groups = new Map();
+  const add = (group, target) => {
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push(target);
+  };
+  modTargets.forEach((target) => add(target.group, { id: target.id, label: target.label }));
+  oscillators
+    .filter((osc) => osc.added)
+    .forEach((osc, index) => {
+      Object.entries(oscAspects).forEach(([aspect, info]) => {
+        if (aspect === "fm" && osc.mod !== "fm") return;
+        if (aspect === "position" && osc.type !== "table") return;
+        add(`Osc ${index + 1}`, { id: `osc${osc.id}.${aspect}`, label: `Osc ${index + 1} ${info.label}` });
+      });
+    });
+  modulators.forEach((modulator) => {
+    Object.entries(modulatorAspects).forEach(([aspect, info]) => {
+      if (aspect === "rate" && modulator.kind !== "lfo") return;
+      add("Modulators", { id: `${modulator.id}.${aspect}`, label: `${getModulatorLabel(modulator.id)} ${info.label}` });
+    });
+  });
+  return [...groups].map(([group, targets]) => ({ group, targets }));
+}
+
+// A target's label as the panels show it (oscillators by their place).
+export function modTargetLabel(id, oscillators = []) {
+  const target = getModTarget(id);
+  if (!target) return id;
+  if (target.osc == null) return target.label;
+  const index = oscillators.filter((osc) => osc.added).findIndex((osc) => osc.id === target.osc);
+  return `Osc ${index >= 0 ? index + 1 : target.osc} ${oscAspects[target.aspect].label}`;
+}
+
 // What a new route starts at, in the target's units.
-export const defaultRouteAmounts = { pitch: 2, filter: 1, filterHz: 1000, filter2: 1, amp: 50, drive: 6, pan: 50, position: 50 };
+const defaultAmounts = { pitch: 2, filter: 1, filterHz: 1000, filter2: 1, filter2Hz: 1000, res1: 4, res2: 4, amp: 50, drive: 6, pan: 50, position: 50, noise: 50, noiseColor: 1, object: 50, sample: 50, tone: 1, crush: 50, ring: 50 };
+const defaultAspectAmounts = { level: 50, pitch: 2, pan: 50, fm: 2, position: 50, rate: 50, depth: 100 };
+export function defaultRouteAmount(targetId) {
+  const target = getModTarget(targetId);
+  if (!target) return 0;
+  return defaultAmounts[targetId] ?? defaultAspectAmounts[target.aspect] ?? target.range / 2;
+}
+// (Kept for older callers: the fixed targets' starting amounts.)
+export const defaultRouteAmounts = defaultAmounts;
 
 export const lfoWaves = [
   { id: "sine", label: "Sine" },
@@ -66,17 +168,9 @@ export function sampleLfo(modulator, count) {
 }
 export const curveShapePresets = ["zap", "rampDown", "rampUp", "gate", "random"];
 
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
-
 function number(value, fallback, min, max) {
   const parsed = Number(value);
   return clamp(Number.isFinite(parsed) ? parsed : fallback, min, max);
-}
-
-export function getModTarget(id) {
-  return modTargets.find((target) => target.id === id);
 }
 
 export function getModulatorLabel(id) {
@@ -113,8 +207,11 @@ function timingFrom(changes, freeSeconds, fallback) {
 
 export function createLfo(id, changes = {}) {
   const timing = timingFrom(changes, changes.rate ? 1 / changes.rate : null, "1/4");
-  return { id, kind: "lfo", enabled: true, polarity: "bipolar", wave: "sine", shape: buildPreset("sine"), rate: 2, ...changes, ...timing };
+  return { id, kind: "lfo", enabled: true, polarity: "bipolar", wave: "sine", shape: buildPreset("sine"), rate: 2, free: false, retrigger: false, fade: 0, ...changes, ...timing };
 }
+
+// The range a free LFO's rate can take, in Hz.
+export const freeLfoRange = [0.05, 20];
 
 export function createEnvelope(id, changes = {}) {
   return {
@@ -139,9 +236,10 @@ export function divisionSeconds(division, tempo) {
   return (shaperDivisions[division] || shaperDivisions["1/8"]).beats * (60 / (tempo || 120));
 }
 
-// Always from the division: every modulator follows the BPM. (`rate` and
-// `length` are only read once, to convert an older free-running setting.)
+// A free LFO runs at its own rate in Hz; every other one (and every
+// drawn envelope) follows the BPM through its division.
 export function getLfoRate(modulator, tempo) {
+  if (modulator.free) return clamp(Number(modulator.rate) || 2, freeLfoRange[0], freeLfoRange[1]);
   return 1 / divisionSeconds(modulator.division, tempo);
 }
 
@@ -152,8 +250,9 @@ export function getCurveLength(modulator, tempo) {
 function sanitizeModulator(raw) {
   if (!raw || typeof raw !== "object" || !/^(lfo|env)\d+$/.test(raw.id || "")) return null;
   const polarity = raw.polarity === "unipolar" ? "unipolar" : "bipolar";
-  // Always synced. A free-running one (from an older patch, or rolled in
-  // Hz/seconds) becomes the division nearest its speed at 120 BPM.
+  // The division: kept when synced; an older free-running setting (Hz or
+  // seconds, before `free` existed) becomes the note length nearest its
+  // speed at 120 BPM. (A `free` LFO keeps its own rate as well.)
   const freeSeconds = raw.kind === "lfo" ? 1 / number(raw.rate, 2, 0.02, 80) : number(raw.length, 0.5, 0.02, 8);
   const timing = {
     enabled: raw.enabled !== false,
@@ -167,7 +266,11 @@ function sanitizeModulator(raw) {
       ...timing,
       wave: lfoWaves.some((wave) => wave.id === raw.wave) ? raw.wave : "sine",
       shape: sanitizeShape(raw.shape, buildPreset("sine")),
-      rate: number(raw.rate, 2, 0.02, 80),
+      // Older patches have no `free` and stay on the BPM.
+      free: raw.free === true,
+      rate: number(raw.rate, 2, raw.free === true ? freeLfoRange[0] : 0.02, raw.free === true ? freeLfoRange[1] : 80),
+      retrigger: raw.retrigger === true,
+      fade: number(raw.fade, 0, 0, 4),
     });
   }
 
@@ -201,13 +304,40 @@ export function sanitizeModulation(value) {
     modulators.push(modulator);
   });
 
-  const routes = (Array.isArray(value?.routes) ? value.routes : [])
+  const modulatorIds = new Set(modulators.map((modulator) => modulator.id));
+  // Which modulators move which (through a speed or depth target, or a
+  // via on such a route); a route that would close a loop is dropped.
+  const movers = new Map();
+  const reaches = (from, to, seen = new Set()) => {
+    if (from === to) return true;
+    if (seen.has(from)) return false;
+    seen.add(from);
+    return [...(movers.get(from) ?? [])].some((next) => reaches(next, to, seen));
+  };
+  const routes = [];
+  (Array.isArray(value?.routes) ? value.routes : [])
     .map((route) => (route?.target === "morph" ? { ...route, target: "position" } : route))
-    .filter((route) => route && getModTarget(route.target) && getSourceInfo(route.source, modulators))
-    .slice(0, maxRoutes)
-    .map((route) => {
+    .forEach((route) => {
+      if (!route || routes.length >= maxRoutes) return;
       const target = getModTarget(route.target);
-      return { source: route.source, target: target.id, amount: number(route.amount, 0, -target.range, target.range), enabled: route.enabled !== false };
+      if (!target || !getSourceInfo(route.source, modulators)) return;
+      if (target.modulator && !modulatorIds.has(target.modulator)) return;
+      const via = route.via && route.via !== route.source && getSourceInfo(route.via, modulators) ? route.via : null;
+      if (target.modulator) {
+        const from = [route.source, via].filter((id) => id && modulatorIds.has(id));
+        if (from.some((id) => reaches(target.modulator, id))) return;
+        from.forEach((id) => {
+          if (!movers.has(id)) movers.set(id, new Set());
+          movers.get(id).add(target.modulator);
+        });
+      }
+      routes.push({
+        source: route.source,
+        target: target.id,
+        amount: number(route.amount, 0, -target.range, target.range),
+        enabled: route.enabled !== false,
+        ...(via ? { via } : {}),
+      });
     });
 
   return { modulators, routes };
