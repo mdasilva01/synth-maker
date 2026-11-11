@@ -16,6 +16,8 @@
 //   trace:     the scope's trace, low notes to high (components/Oscilloscope)
 //   lightning: the bolt and the sky it lights (components/Lightning)
 
+import { clamp } from "./helpers.js";
+
 export const presets = [
   {
     id: "autumn",
@@ -57,10 +59,6 @@ export const presets = [
 export const defaultLookId = "autumn";
 
 // --- Colour arithmetic ----------------------------------------------------
-
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
 
 function hexToHsl(hex) {
   const n = parseInt(hex.replace("#", "").padEnd(6, "0").slice(0, 6), 16);

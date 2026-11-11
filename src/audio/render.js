@@ -2,39 +2,30 @@
 // loudness calibration.
 import {
   buildVoice,
-  calibrationMidiNotes,
   createEffectsBus,
   createMasterBus,
-  getCalibrationCorrectionDb,
   getEffectsSettings,
   loadBitcrusherModule,
-  measureGatedRmsDb,
-  measureLoudnessDb,
   releaseVoiceAt,
   voiceOutputGain,
 } from "./engine.js";
+import { calibrationMidiNotes, getCalibrationCorrectionDb, measureGatedRmsDb, measureLoudnessDb } from "./loudness.js";
 import { normalizeAudioBuffer } from "./wav.js";
-
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
-
-function midiToFrequency(midi) {
-  return 440 * 2 ** ((midi - 69) / 12);
-}
+import { clamp } from "../lib/helpers.js";
+import { midiToFrequency } from "../lib/notes.js";
 
 // Measurement (`measure`) reads the raw voice level: no master bus, unity
 // gain, the note held for the whole render, and no normalization.
 // `noteOff`: when the key is let go, in seconds; null holds it to the end
 // (for samples a sampler loops while the key is down).
-export async function renderSound(sound, { baseFrequency, durationSeconds = 2.5, measure = false, master = {}, perVoiceCompressor = true, light = false, noteOff = 0.7 }) {
+export async function renderSound(sound, { baseFrequency, durationSeconds = 2.5, measure = false, master = {}, leveler = true, noteOff = 0.7 }) {
   const sampleRate = 44100;
   const audioContext = new OfflineAudioContext(2, Math.ceil(sampleRate * durationSeconds), sampleRate);
   await loadBitcrusherModule(audioContext).catch(() => {});
 
   // Same signal path as live notes: voice -> shared effects -> master.
   const output = measure ? audioContext.destination : createMasterBus(audioContext, audioContext.destination, master).input;
-  const effects = createEffectsBus(audioContext, output, getEffectsSettings(sound), { leveler: perVoiceCompressor });
+  const effects = createEffectsBus(audioContext, output, getEffectsSettings(sound), { leveler });
   // Notes play at their live output gain so the shared leveler sees the same
   // level it does live; measurements scale back to unity afterwards.
   const voice = buildVoice(audioContext, sound, {
@@ -42,9 +33,6 @@ export async function renderSound(sound, { baseFrequency, durationSeconds = 2.5,
     now: 0,
     destination: effects.input,
     outputGain: voiceOutputGain,
-    perVoiceCompressor,
-    light,
-    sharedEffects: true,
   });
 
   // Exports release at `noteOff` exactly as a live note does (amp, filter
@@ -66,13 +54,13 @@ export async function renderSound(sound, { baseFrequency, durationSeconds = 2.5,
 // Per-pitch loudness corrections for a sound (see getCalibratedGain).
 // `weighting: "k"` measures loudness as heard (see measureLoudnessDb);
 // "rms" is the plain signal level.
-export async function measureSoundCalibration(sound, { perVoiceCompressor = true, light = false, weighting = "rms" } = {}) {
+export async function measureSoundCalibration(sound, { leveler = true, weighting = "rms" } = {}) {
   // Long enough to reach the sustain stage, short enough to stay cheap.
   const durationSeconds = clamp(Math.max(sound.attack, 0.006) + sound.decay + 0.35, 0.5, 1.6);
   const calibration = [];
 
   for (const midi of calibrationMidiNotes) {
-    const rendered = await renderSound(sound, { baseFrequency: midiToFrequency(midi), durationSeconds, measure: true, perVoiceCompressor, light });
+    const rendered = await renderSound(sound, { baseFrequency: midiToFrequency(midi), durationSeconds, measure: true, leveler });
     const measured = weighting === "k" ? measureLoudnessDb(rendered) : measureGatedRmsDb(rendered);
     // Rendered at the live output gain; read as if at unity, as before.
     calibration.push({ midi, db: getCalibrationCorrectionDb(measured === null ? null : measured - 20 * Math.log10(voiceOutputGain)) });
@@ -93,7 +81,7 @@ export async function renderStageTaps(sound, { baseFrequency, durationSeconds = 
 
   // The voice's own output goes nowhere; only the taps are recorded.
   const sink = audioContext.createGain();
-  const voice = buildVoice(audioContext, sound, { baseFrequency, now: 0, destination: sink, outputGain: 1, velocity, sharedEffects: true, perVoiceCompressor: false });
+  const voice = buildVoice(audioContext, sound, { baseFrequency, now: 0, destination: sink, outputGain: 1, velocity });
   const merger = audioContext.createChannelMerger(stageTapIds.length);
   stageTapIds.forEach((id, index) => {
     const mono = audioContext.createGain();

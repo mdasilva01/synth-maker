@@ -6,12 +6,9 @@ import { envelopeDisplaySamples, sampleShape, skewPhase, waveValueAt } from "./s
 import { getModalSpectrum } from "./modal.js";
 import { sampleLfo } from "./modulation.js";
 import { getOscillatorTableSpec, getTablePreview } from "./wavetables.js";
+import { clamp } from "./helpers.js";
 
 const COUNT = 72;
-
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
 
 function flat(count = COUNT) {
   return new Float32Array(count).fill(0.5);

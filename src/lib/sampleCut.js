@@ -3,8 +3,8 @@
 // the background worker (sampleCut.worker.js) as well as on the page.
 import { fft } from "./spectrum.js";
 import { buildFromSpectra, cycleSpectrum, maxHarmonic, tableSize } from "./wavetables.js";
+import { clamp } from "./helpers.js";
 
-const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 function mixDown(channels) {
   if (channels.length === 1) return channels[0];

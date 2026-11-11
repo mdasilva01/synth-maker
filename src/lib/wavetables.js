@@ -13,6 +13,7 @@
 //                                               see lib/sampleTables.js)
 import { fft } from "./spectrum.js";
 import { createDefaultWave, getHarmonicAmplitude, shapeToHarmonics } from "./shapes.js";
+import { clamp } from "./helpers.js";
 
 export const tableSize = 2048;
 export const maxHarmonic = tableSize / 2 - 1;
@@ -20,7 +21,6 @@ export const maxHarmonic = tableSize / 2 - 1;
 export const levelLimits = Array.from({ length: 17 }, (_, l) => Math.max(2, Math.round(1024 / 2 ** (l / 2))));
 const builtInFrames = 16;
 
-const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 // Vowel formants (Hz), as in the formant filter: A E I O U.
 const vowelFormants = [
   [800, 1150, 2900],

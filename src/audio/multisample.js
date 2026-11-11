@@ -9,6 +9,9 @@
 // Sounds that die away by themselves (drums, plucks) are recorded whole,
 // tails and all, and play once.
 
+import { clamp } from "../lib/helpers.js";
+import { midiToFrequency } from "../lib/notes.js";
+
 export const exportRootNotes = Array.from({ length: 30 }, (_, i) => 21 + i * 3);
 
 // Each recording's key range: its own key and one either side; the ends
@@ -17,14 +20,6 @@ export function zoneKeyRange(root) {
   const first = exportRootNotes[0];
   const last = exportRootNotes[exportRootNotes.length - 1];
   return { lo: root === first ? 0 : root - 1, hi: root === last ? 127 : root + 1 };
-}
-
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
-
-export function midiToFrequency(midi) {
-  return 440 * 2 ** ((midi - 69) / 12);
 }
 
 // Whether the sound holds while the key is down.

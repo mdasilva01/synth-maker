@@ -10,6 +10,8 @@
 //   LIST pdta  phdr pbag pmod pgen inst ibag imod igen shdr (the "hydra"),
 //              each list ending in a terminal record.
 
+import { clamp } from "../lib/helpers.js";
+
 // Generator numbers used here.
 const gen = {
   pan: 17,
@@ -23,10 +25,6 @@ const gen = {
 };
 
 const sampleType = { mono: 1, right: 2, left: 4 };
-
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
 
 // Seconds as SoundFont timecents (1200 per doubling, from 1 s).
 function timecents(seconds) {

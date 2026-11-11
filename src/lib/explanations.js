@@ -521,6 +521,33 @@ export const explanations = {
     now: (v) => (divisionName(v) ? `Now: once every ${divisionName(v)}.` : null),
     interacts: "Very fast wobbles stop sounding like movement and start changing the tone instead.",
   },
+  lfoTiming: {
+    title: "Timing",
+    short: "Whether the wobble keeps time with the BPM, or runs at its own speed whatever the tempo.",
+    choices: {
+      synced: "Synced: a note length at the BPM, so it locks to the beat. For filter pumps, gates and rhythmic movement.",
+      free: "Free: a speed in wobbles per second (Hz) that ignores the tempo. For vibrato and slow drifts.",
+    },
+  },
+  lfoHz: {
+    title: "Rate",
+    short: "Wobbles per second, from one every 20 seconds (0.05 Hz) to 20 a second.",
+    now: (v) => (Number.isFinite(v) ? `Now: ${v.toFixed(2)} wobbles a second.` : null),
+    interacts: "A singer's vibrato is about 5 to 6 Hz. Very fast wobbles start changing the tone instead of sounding like movement.",
+  },
+  lfoRestart: {
+    title: "Restart",
+    short: "Whether each note starts the wobble from the beginning of its wave.",
+    choices: {
+      note: "Each note: every note begins its wobble the same way, from the start of the wave.",
+      clock: "Off: the wobble runs on the song clock, and each note joins it wherever it is (every note moves together).",
+    },
+  },
+  lfoFade: {
+    title: "Fade in",
+    short: "How long the wobble takes to swell in after a note starts, from nothing to full.",
+    interacts: "Pair it with Restart on each note for a vibrato that blooms on held notes, the way a player's does.",
+  },
   polarity: {
     title: "Polarity",
     short: "Whether the movement swings both above and below the setting, or only pushes it one way.",
@@ -575,8 +602,13 @@ export const explanations = {
   },
   routeTarget: {
     title: "Target",
-    short: "Which setting gets moved: pitch, Filter 1 or 2, volume, drive, pan, or Table position (which moves Table oscillators and the Sample).",
-    interacts: "Filter 1 moves in musical steps (octaves); Filter 1 (Hz) moves by a fixed amount and can close the filter completely, for choppy gates.",
+    short: "Which setting gets moved: the whole voice (pitch, volume, pan, table position), either filter (cutoff, in octaves or Hz, and resonance), a source's level (noise, the Object, the sample), an effect (drive, tone, bitcrush and ring mod mixes), one oscillator on its own (its level, pitch, pan, FM amount or table position), or another LFO or envelope (its speed or depth).",
+    interacts: "Levels and mixes work like Volume: the full amount turns them all the way down at the source's low end. A modulator can't be routed back into itself, even through others.",
+  },
+  routeVia: {
+    title: "Via",
+    short: "Another source that scales this route: where it's low the route does nothing, where it's high the route moves by its full amount.",
+    interacts: "Velocity as the via makes a route deeper the harder you play (vibrato that only comes in on hard notes); an envelope as the via fades a route in or out over each note.",
   },
   routeAmount: {
     title: "Amount",

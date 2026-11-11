@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { MAX_SHAPE_POINTS, buildPreset, evaluateShape, samplesToPath, shapePresets } from "../lib/shapes.js";
+import { clamp } from "../lib/helpers.js";
 
 const WIDTH = 320;
 const HEIGHT = 128;
 const PAD = 8;
-
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
 
 function toPx(point) {
   return { px: point.x * WIDTH, py: PAD + (1 - point.y) * (HEIGHT - PAD * 2) };

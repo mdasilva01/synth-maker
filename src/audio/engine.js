@@ -3,20 +3,17 @@
 import { createDriveCurve } from "../lib/dsp.js";
 import { createDefaultWave, getHarmonicAmplitude, sampleShape, samplesToHarmonics, shapeToHarmonics, skewPhase, waveValueAt } from "../lib/shapes.js";
 import { isWorkletReady, loadWorklets } from "./worklets.js";
-import { divisionSeconds, getActiveRoutes, getCurveLength, getLfoRate, getSourceInfo, sampleLfo } from "../lib/modulation.js";
+import { divisionSeconds, getActiveRoutes, getCurveLength, getLfoRate, getModTarget, getSourceInfo, sampleLfo } from "../lib/modulation.js";
 import { getMalletSeconds, getModalSpectrum } from "../lib/modal.js";
 import { upgradeSound } from "../lib/upgrade.js";
 import { getOscillatorTableSpec, getTable, hasTable } from "../lib/wavetables.js";
+import { clamp } from "../lib/helpers.js";
 
 // Which wavetables each audio context has been sent (see createSource).
 const sentTables = new WeakMap();
 
 const sharedNoiseBuffers = new WeakMap();
 const sharedReverbImpulses = new WeakMap();
-
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
 
 
 export function centsToMultiplier(cents) {
@@ -106,28 +103,11 @@ export function getSyncedPhase(now, rate) {
   return (((now * rate) % 1) + 1) % 1;
 }
 
-export function createSyncedSineWave(audioContext, phase) {
-  const angle = 2 * Math.PI * phase;
-  return audioContext.createPeriodicWave(new Float32Array([0, Math.sin(angle)]), new Float32Array([0, Math.cos(angle)]));
-}
-
 export function connectChain(nodes) {
   nodes.reduce((from, to) => {
     from.connect(to);
     return to;
   });
-}
-
-export function getDistortionLabel(type) {
-  const labels = {
-    softClip: "Soft clip",
-    hardClip: "Hard clip",
-    foldback: "Foldback",
-    asymmetric: "Asym",
-    fuzz: "Fuzz",
-  };
-
-  return labels[type] || type;
 }
 
 // Every processor loads from the bundled worklet module (src/audio/worklets).
@@ -349,140 +329,13 @@ export function createMasterBus(audioContext, destination, { ottEnabled = false,
 // Each voice levels itself, so patches stay consistent in loudness without
 // voices affecting each other. Gentler than a hard leveler so note tails and
 // noise layers are not pumped back up as the note decays.
-export function createOutputLeveler(audioContext, now, destination, outputGain = voiceOutputGain, { compressor: useCompressor = true } = {}) {
+// A note's own output level, into `destination` (the shared effects bus,
+// which levels every note together).
+export function createVoiceOutput(audioContext, now, destination, outputGain = voiceOutputGain) {
   const voiceGain = audioContext.createGain();
-  if (!useCompressor) {
-    // Callers that balance levels themselves (the band, offline renders) skip the
-    // per-voice compressor, the costliest node in a voice.
-    voiceGain.gain.setValueAtTime(outputGain, now);
-    voiceGain.connect(destination);
-    return { input: voiceGain, output: voiceGain, nodes: [voiceGain] };
-  }
-
-  const compressor = audioContext.createDynamicsCompressor();
-
-  compressor.threshold.setValueAtTime(-24, now);
-  compressor.knee.setValueAtTime(10, now);
-  compressor.ratio.setValueAtTime(4, now);
-  compressor.attack.setValueAtTime(0.003, now);
-  compressor.release.setValueAtTime(0.15, now);
   voiceGain.gain.setValueAtTime(outputGain, now);
-
-  compressor.connect(voiceGain);
   voiceGain.connect(destination);
-
-  return { input: compressor, output: voiceGain, nodes: [compressor, voiceGain] };
-}
-
-// Loudness calibration: each patch is rendered offline at a few pitches across
-// the playable range, and every voice gets a gain that pulls its level toward
-// a shared target. Only part of the difference is corrected so patches keep
-// some of their natural loudness character.
-export const calibrationMidiNotes = [24, 48, 72, 96];
-const calibrationTargetDb = -10;
-const calibrationStrength = 0.8;
-const calibrationMaxDb = 12;
-
-// K-weighting (ITU-R BS.1770, the curve behind LUFS): a +4 dB shelf above
-// ~1.7 kHz, where hearing is most sensitive, and a gentle cut below ~40 Hz.
-// Plain RMS treats a thin, bright sound as quiet, so leveling boosted it far
-// past how loud it actually sounds.
-function kWeight(data, sampleRate) {
-  const shelf = (() => {
-    const gain = 3.999843853973347;
-    const q = 0.7071752369554196;
-    const w0 = (2 * Math.PI * 1681.974450955533) / sampleRate;
-    const a = 10 ** (gain / 40);
-    const alpha = Math.sin(w0) / (2 * q);
-    const cos = Math.cos(w0);
-    const root = 2 * Math.sqrt(a) * alpha;
-    return {
-      b: [a * (a + 1 + (a - 1) * cos + root), -2 * a * (a - 1 + (a + 1) * cos), a * (a + 1 + (a - 1) * cos - root)],
-      a: [a + 1 - (a - 1) * cos + root, 2 * (a - 1 - (a + 1) * cos), a + 1 - (a - 1) * cos - root],
-    };
-  })();
-  const highpass = (() => {
-    const w0 = (2 * Math.PI * 38.13547087613982) / sampleRate;
-    const alpha = Math.sin(w0) / (2 * 0.5003270373253953);
-    const cos = Math.cos(w0);
-    return { b: [(1 + cos) / 2, -(1 + cos), (1 + cos) / 2], a: [1 + alpha, -2 * cos, 1 - alpha] };
-  })();
-  let out = data;
-  [shelf, highpass].forEach(({ b, a }) => {
-    const next = new Float32Array(out.length);
-    let x1 = 0;
-    let x2 = 0;
-    let y1 = 0;
-    let y2 = 0;
-    for (let i = 0; i < out.length; i++) {
-      const x = out[i];
-      const y = (b[0] * x + b[1] * x1 + b[2] * x2 - a[1] * y1 - a[2] * y2) / a[0];
-      next[i] = y;
-      x2 = x1;
-      x1 = x;
-      y2 = y1;
-      y1 = y;
-    }
-    out = next;
-  });
-  return out;
-}
-
-// Gated level in dB with K-weighting, i.e. close to how loud it sounds.
-export function measureLoudnessDb(buffer) {
-  const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => kWeight(buffer.getChannelData(c), buffer.sampleRate));
-  return measureGatedRmsDb({ numberOfChannels: channels.length, getChannelData: (c) => channels[c] });
-}
-
-export function measureGatedRmsDb(buffer) {
-  let peak = 0;
-
-  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
-    const data = buffer.getChannelData(channel);
-    for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]));
-  }
-
-  if (peak < 1e-5) return null;
-
-  // Ignore samples more than 40 dB below the peak so silence before a slow
-  // attack or after a short hit does not drag the average down.
-  const gate = peak * 0.01;
-  let sumSquares = 0;
-  let count = 0;
-
-  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
-    const data = buffer.getChannelData(channel);
-    for (let i = 0; i < data.length; i++) {
-      if (Math.abs(data[i]) >= gate) {
-        sumSquares += data[i] * data[i];
-        count++;
-      }
-    }
-  }
-
-  return 20 * Math.log10(Math.sqrt(sumSquares / count));
-}
-
-export function getCalibrationCorrectionDb(measuredDb) {
-  if (measuredDb === null) return 0;
-  return clamp((calibrationTargetDb - measuredDb) * calibrationStrength, -calibrationMaxDb, calibrationMaxDb);
-}
-
-export function getCalibratedGain(calibration, frequency) {
-  if (!calibration || calibration.length === 0) return 1;
-
-  const midi = 69 + 12 * Math.log2(frequency / 440);
-  if (midi <= calibration[0].midi) return 10 ** (calibration[0].db / 20);
-
-  const last = calibration[calibration.length - 1];
-  if (midi >= last.midi) return 10 ** (last.db / 20);
-
-  const upperIndex = calibration.findIndex((point) => point.midi >= midi);
-  const lower = calibration[upperIndex - 1];
-  const upper = calibration[upperIndex];
-  const t = (midi - lower.midi) / (upper.midi - lower.midi);
-
-  return 10 ** ((lower.db + (upper.db - lower.db) * t) / 20);
+  return { input: voiceGain, output: voiceGain, nodes: [voiceGain] };
 }
 
 // Magnitude of the voice filter at a frequency. Web Audio's lowpass/highpass
@@ -687,6 +540,7 @@ function createFilterStage(audioContext, { type, cutoff, resonance, vowel, baseF
       output,
       frequencyParams: [],
       detuneParams: bands.map(({ band }) => band.detune),
+      qParams: bands.map(({ band }) => band.Q),
       keytrackParams: bands.map(({ band }) => ({ param: band.detune, scale: 0.3 })),
       nodes: [input, output, ...bands.flatMap(({ band, level }) => [band, level])],
     };
@@ -705,7 +559,7 @@ function createFilterStage(audioContext, { type, cutoff, resonance, vowel, baseF
     delay.connect(feedback);
     feedback.connect(delay);
     delay.connect(output);
-    return { input, output, frequencyParams: [], detuneParams: [], keytrackParams: [], combDelay: delay, nodes: [input, output, delay, feedback] };
+    return { input, output, frequencyParams: [], detuneParams: [], qParams: [], keytrackParams: [], combDelay: delay, nodes: [input, output, delay, feedback] };
   }
 
   const filter = audioContext.createBiquadFilter();
@@ -719,30 +573,83 @@ function createFilterStage(audioContext, { type, cutoff, resonance, vowel, baseF
     output: filter,
     frequencyParams: [filter.frequency],
     detuneParams: [filter.detune],
+    qParams: [filter.Q],
     keytrackParams: [{ param: filter.detune, scale: 1 }],
     nodes: [filter],
   };
 }
 
+// One cycle of an LFO's shape, as a looping buffer. Made once per shape
+// and polarity and kept (per audio context), instead of for every note.
+const lfoBuffers = new WeakMap();
+const maxLfoBuffers = 64;
+function getLfoBuffer(audioContext, modulator, map) {
+  let cache = lfoBuffers.get(audioContext);
+  if (!cache) {
+    cache = new Map();
+    lfoBuffers.set(audioContext, cache);
+  }
+  const key = `${modulator.wave}|${modulator.polarity}|${modulator.wave === "custom" ? JSON.stringify(modulator.shape) : ""}`;
+  let buffer = cache.get(key);
+  if (!buffer) {
+    const values = sampleLfo(modulator, 1024).map(map);
+    buffer = audioContext.createBuffer(1, values.length, audioContext.sampleRate);
+    buffer.copyToChannel(values, 0);
+    // Oldest out first once it holds plenty (drawing a shape makes many).
+    if (cache.size >= maxLfoBuffers) cache.delete(cache.keys().next().value);
+    cache.set(key, buffer);
+  }
+  return buffer;
+}
+
+// How far one unit of a route's amount moves an AudioParam, by unit:
+// semitones and octaves as cents, Hz as Hz, % as a fraction, Q as Q.
+const perUnitByUnit = { st: 100, oct: 1200, Hz: 1, "%": 0.01, Q: 1, dB: 1 };
+
+// A "level" route's multiplier, base + scale x source: full amount silences
+// at the source's low end (or high end, for a negative amount). Bipolar
+// sources are read as 0..1 first.
+function levelShape(amount, bipolar) {
+  const strength = Math.min(1, Math.abs(amount) / 100);
+  const half = bipolar ? strength / 2 : 0;
+  const scale = (bipolar ? strength / 2 : strength) * Math.sign(amount);
+  return { base: amount >= 0 ? 1 - strength + half : 1 - half, scale };
+}
+
 // Builds a voice's modulation: one signal per source that some route uses
-// (modulators, velocity, live controllers...), then one
-// gain per route scaling that signal onto its target. Live controllers come in
-// through a per-voice gain so a released voice can be unhooked from them.
-// `targets` maps target ids to the AudioParams they move.
-function buildModulation(audioContext, { modulators, routes }, { now, tempo, tempoEpoch, velocity, baseFrequency, filterCutoff, controllers, targets }) {
+// (modulators, velocity, key track, random), then the routes onto their
+// targets (lib/modulation.js lists them). `targets` holds what the voice
+// can be moved by:
+//   [id]: AudioParams, or { param, perUnit } entries, moved by amount x source
+//   levels[id]: { from, to }, a connection a level route can sit in
+//   mixes[id]: { wet, dry, mix }, an effect's wet and dry gains and its mix
+//   comb: Filter 1's comb delay, for filter routes when it is a comb
+// Modulators that are themselves targets (speed, depth) are made first,
+// each after the ones that move it (there are no loops: see
+// sanitizeModulation), so every route reads a finished source.
+function buildModulation(audioContext, { modulators, routes }, { now, tempo, tempoEpoch, velocity, baseFrequency, filterCutoff, targets }) {
   const sources = [];
   const nodes = [];
-  const controllerLinks = [];
   const ampNodes = [];
   const driveNodes = [];
+  const levelStages = {};
   const sourceNodes = {};
+  const rateParams = {};
   const envelopes = [];
+  const finishing = new Set();
 
   function constant(value) {
     const node = audioContext.createConstantSource();
     node.offset.setValueAtTime(value, now);
     node.start(now);
     sources.push(node);
+    return node;
+  }
+
+  function gain(value) {
+    const node = audioContext.createGain();
+    node.gain.setValueAtTime(value, now);
+    nodes.push(node);
     return node;
   }
 
@@ -760,19 +667,26 @@ function buildModulation(audioContext, { modulators, routes }, { now, tempo, tem
     const map = modulator.polarity === "bipolar" ? (y) => y * 2 - 1 : (y) => y;
 
     if (modulator.kind === "lfo") {
-      // One cycle in a looping buffer, started at the tempo clock's phase so
-      // every note's LFO moves together.
+      // One cycle in a looping buffer; its speed can be routed (rateParams).
       const rate = getLfoRate(modulator, tempo);
-      const values = sampleLfo(modulator, 1024).map(map);
-      const buffer = audioContext.createBuffer(1, values.length, audioContext.sampleRate);
-      buffer.copyToChannel(values, 0);
+      const buffer = getLfoBuffer(audioContext, modulator, map);
       const node = audioContext.createBufferSource();
       node.buffer = buffer;
       node.loop = true;
-      node.playbackRate.setValueAtTime((rate * values.length) / audioContext.sampleRate, now);
-      node.start(now, getSyncedPhase(now - (tempoEpoch || 0), rate) * buffer.duration);
+      const playbackRate = (rate * buffer.length) / audioContext.sampleRate;
+      node.playbackRate.setValueAtTime(playbackRate, now);
+      rateParams[modulator.id] = { param: node.playbackRate, base: playbackRate };
+      // On the song clock every note's LFO moves together; restarted, each
+      // note's begins at the start of its wave.
+      const phase = modulator.retrigger ? 0 : getSyncedPhase(now - (tempoEpoch || 0), rate);
+      node.start(now, phase * buffer.duration);
       sources.push(node);
-      return node;
+      if (!(modulator.fade > 0.001)) return node;
+      // Fade-in: the wobble swells from nothing over `fade` seconds.
+      const swell = gain(0);
+      swell.gain.linearRampToValueAtTime(1, now + modulator.fade);
+      node.connect(swell);
+      return swell;
     }
 
     if (modulator.style === "curve") {
@@ -789,85 +703,171 @@ function buildModulation(audioContext, { modulators, routes }, { now, tempo, tem
     return adsr(modulator, map);
   }
 
+  const isModulator = (id) => modulators.some((item) => item.id === id);
+
   function getSource(id) {
     if (sourceNodes[id]) return sourceNodes[id];
-    const modulator = modulators.find((item) => item.id === id);
+    if (isModulator(id)) return finishModulator(id);
     let node;
-
-    if (modulator) node = createModulatorNode(modulator);
-    else if (id === "velocity") node = constant(clamp(velocity, 0, 1));
+    if (id === "velocity") node = constant(clamp(velocity, 0, 1));
     else if (id === "keytrack") node = constant(clamp(Math.log2(baseFrequency / keytrackReferenceHz) / 4, -1, 1));
     else if (id === "random") node = constant(Math.random() * 2 - 1);
-    else if (controllers?.[id]) {
-      node = audioContext.createGain();
-      controllers[id].connect(node);
-      controllerLinks.push([controllers[id], node]);
-      nodes.push(node);
-    } else {
-      // No live controller (offline renders): it rests at zero.
-      node = constant(0);
-    }
-
+    // An unknown source (from an older patch) rests at zero.
+    else node = constant(0);
     sourceNodes[id] = node;
     return node;
   }
 
-  // Multiplies the voice by base + scale x source.
-  function gainStage(list, sourceId, base, scale) {
-    const stage = audioContext.createGain();
-    const depth = audioContext.createGain();
-    stage.gain.setValueAtTime(base, now);
-    depth.gain.setValueAtTime(scale, now);
-    getSource(sourceId).connect(depth);
-    depth.connect(stage.gain);
-    list.push(stage);
-    nodes.push(stage, depth);
+  // A via source as 0..1 (bipolar ones read from their middle), so a route
+  // scaled by it goes from nothing to its full amount.
+  const viaNodes = {};
+  function getVia(id) {
+    if (viaNodes[id]) return viaNodes[id];
+    const info = getSourceInfo(id, modulators);
+    let node = getSource(id);
+    if (info?.bipolar) {
+      const scaled = gain(0.5);
+      node.connect(scaled);
+      constant(0.5).connect(scaled);
+      node = scaled;
+    }
+    viaNodes[id] = node;
+    return node;
   }
 
-  routes.forEach(({ source: sourceId, target, amount }) => {
-    const source = getSourceInfo(sourceId, modulators);
-    if (!source || Math.abs(amount) < 1e-4) return;
+  // source (x via) -> a gain of `scale` -> each param.
+  function drive(sourceId, viaId, scale, params) {
+    const depth = gain(scale);
+    if (viaId) {
+      const product = gain(0);
+      getVia(viaId).connect(product.gain);
+      getSource(sourceId).connect(product);
+      product.connect(depth);
+    } else {
+      getSource(sourceId).connect(depth);
+    }
+    params.forEach((param) => depth.connect(param));
+  }
 
-    if (target === "amp") {
-      // Volume turns the note down where the source is low (or high, for a
-      // negative amount): full amount silences it at that end. Bipolar
-      // sources are read as 0..1 first.
-      const strength = Math.min(1, Math.abs(amount) / 100);
-      const half = source.bipolar ? strength / 2 : 0;
-      const scale = (source.bipolar ? strength / 2 : strength) * Math.sign(amount);
-      gainStage(ampNodes, sourceId, amount >= 0 ? 1 - strength + half : 1 - half, scale);
+  // A gain stage multiplying by base + scale x source; with a via, the
+  // whole change (base - 1 included) scales with it.
+  function levelStage(sourceId, viaId, base, scale) {
+    const stage = gain(viaId ? 1 : base);
+    if (viaId) {
+      const offset = gain(base - 1);
+      getVia(viaId).connect(offset);
+      offset.connect(stage.gain);
+    }
+    drive(sourceId, viaId, scale, [stage.gain]);
+    return stage;
+  }
+
+  // A modulator, finished: made, with its speed and depth routes applied
+  // (their sources finished first).
+  function finishModulator(id) {
+    if (sourceNodes[id]) return sourceNodes[id];
+    if (finishing.has(id)) return constant(0);
+    finishing.add(id);
+    const modulator = modulators.find((item) => item.id === id);
+    let output = createModulatorNode(modulator);
+    routes.forEach((route) => {
+      const target = getModTarget(route.target);
+      if (!target || target.modulator !== id || Math.abs(route.amount) < 1e-4) return;
+      const info = getSourceInfo(route.source, modulators);
+      if (!info) return;
+      if (target.aspect === "rate" && rateParams[id]) {
+        drive(route.source, route.via, route.amount * rateParams[id].base * 0.01, [rateParams[id].param]);
+      } else if (target.aspect === "depth") {
+        const { base, scale } = levelShape(route.amount, info.bipolar);
+        const stage = levelStage(route.source, route.via, base, scale);
+        output.connect(stage);
+        output = stage;
+      }
+    });
+    sourceNodes[id] = output;
+    finishing.delete(id);
+    return output;
+  }
+
+  // Effect mixes: base wet and dry, plus each route's change.
+  const mixBase = {};
+  routes.forEach((route) => {
+    const sourceId = route.source;
+    const amount = route.amount;
+    const via = route.via;
+    const source = getSourceInfo(sourceId, modulators);
+    const target = getModTarget(route.target);
+    if (!source || !target || Math.abs(amount) < 1e-4 || target.modulator) return;
+    const id = target.id;
+
+    if (id === "amp") {
+      const { base, scale } = levelShape(amount, source.bipolar);
+      ampNodes.push(levelStage(sourceId, via, base, scale));
       return;
     }
 
-    if (target === "drive") {
+    if (id === "drive") {
       // Boosts (or cuts) the level going into the distortion by up to `amount` dB.
       const k = 10 ** (amount / 20) - 1;
-      gainStage(driveNodes, sourceId, source.bipolar ? 1 + k / 2 : 1, source.bipolar ? k / 2 : k);
+      driveNodes.push(levelStage(sourceId, via, source.bipolar ? 1 + k / 2 : 1, source.bipolar ? k / 2 : k));
       return;
     }
 
-    let params = targets[target] || [];
-    let perUnit = { pitch: 100, filter: 1200, filter2: 1200, filterHz: 1, pan: 0.01, position: 0.01 }[target];
-    if (params.length === 0 && (target === "filter" || target === "filterHz")) {
+    if (target.kind === "level") {
+      if (!targets.levels?.[id]) return;
+      const { base, scale } = levelShape(amount, source.bipolar);
+      (levelStages[id] ??= []).push(levelStage(sourceId, via, base, scale));
+      return;
+    }
+
+    if (target.kind === "mix") {
+      // The mix scaled like a level: wet = mix x (base + scale x source),
+      // dry = 1 - wet.
+      const mix = targets.mixes?.[id];
+      if (!mix) return;
+      const { base, scale } = levelShape(amount, source.bipolar);
+      const totals = (mixBase[id] ??= { wet: mix.mix, dry: 1 - mix.mix, mix });
+      if (via) {
+        const offset = gain(mix.mix * (base - 1));
+        const inverse = gain(-mix.mix * (base - 1));
+        getVia(via).connect(offset);
+        getVia(via).connect(inverse);
+        offset.connect(mix.wet);
+        inverse.connect(mix.dry);
+      } else {
+        totals.wet += mix.mix * (base - 1);
+        totals.dry -= mix.mix * (base - 1);
+      }
+      drive(sourceId, via, mix.mix * scale, [mix.wet]);
+      drive(sourceId, via, -mix.mix * scale, [mix.dry]);
+      return;
+    }
+
+    // Plain params: amount x source, in each param's own units.
+    let entries = (targets[id] || []).map((entry) => (entry instanceof AudioParam ? { param: entry, perUnit: perUnitByUnit[target.unit] ?? 1 } : entry));
+    if (entries.length === 0 && (id === "filter" || id === "filterHz")) {
       // Formant and comb filters have no cutoff in Hz. Filter 1 (Hz) moves
       // them by the equivalent cents at the cutoff setting.
-      const centsPerUnit = target === "filter" ? 1200 : clamp(1200 * Math.log2(1 + Math.abs(amount) / Math.max(filterCutoff, 100)), 0, 2400) / Math.abs(amount);
+      const centsPerUnit = id === "filter" ? 1200 : clamp(1200 * Math.log2(1 + Math.abs(amount) / Math.max(filterCutoff, 100)), 0, 2400) / Math.abs(amount);
       if (targets.filter.length > 0) {
-        params = targets.filter;
-        perUnit = centsPerUnit;
+        entries = targets.filter.map((param) => ({ param, perUnit: centsPerUnit }));
       } else if (targets.comb) {
         // A comb is tuned by its delay: higher means shorter. Linear around
         // the current delay, so large moves are approximate.
-        params = [targets.comb.param];
-        perUnit = ((-targets.comb.delay * Math.LN2) / 1200) * centsPerUnit;
+        entries = [{ param: targets.comb.param, perUnit: ((-targets.comb.delay * Math.LN2) / 1200) * centsPerUnit }];
       }
     }
-    if (params.length === 0) return;
-    const depth = audioContext.createGain();
-    depth.gain.setValueAtTime(amount * perUnit, now);
-    getSource(sourceId).connect(depth);
-    params.forEach((param) => depth.connect(param));
-    nodes.push(depth);
+    // Grouped by how far a unit moves each, one gain per group.
+    const byScale = new Map();
+    entries.forEach(({ param, perUnit }) => {
+      if (!byScale.has(perUnit)) byScale.set(perUnit, []);
+      byScale.get(perUnit).push(param);
+    });
+    byScale.forEach((params, perUnit) => drive(sourceId, via, amount * perUnit, params));
+  });
+  Object.values(mixBase).forEach(({ wet, dry, mix }) => {
+    mix.wet.setValueAtTime(wet, now);
+    mix.dry.setValueAtTime(dry, now);
   });
 
   // Note release: ADSR envelopes fall back to rest; drawn ones keep holding.
@@ -879,7 +879,7 @@ function buildModulation(audioContext, { modulators, routes }, { now, tempo, tem
     });
   }
 
-  return { sources, nodes, controllerLinks, ampNodes, driveNodes, release };
+  return { sources, nodes, ampNodes, driveNodes, levelStages, release };
 }
 
 // The chorus, delay and reverb settings a sound uses, with tempo sync and
@@ -1045,29 +1045,18 @@ const maxOscillatorSources = 40;
 // Builds one voice's full audio graph. Shared by live notes, sample export
 // and loudness calibration so they always sound identical. `glideFrom`
 // starts every oscillator at another note's pitch and slides into this one.
-// `velocity` (0..1) and `controllers` (shared mod wheel, aftertouch and pitch
-// bend nodes from live MIDI) only matter to the mod matrix and pitch bend.
-export function buildVoice(audioContext, rawSound, { baseFrequency, now, destination, outputGain, glideFrom = null, glideTime = 0, reverbSend = null, perVoiceCompressor = true, light = false, velocity = 1, controllers = null, sharedEffects = false }) {
-  // Older sounds (old patches, generated band parts) are converted first.
+// `velocity` (0..1) only matters to the routing. The voice ends at its
+// own processing (drive, crush, ring, tone, pan); chorus, delay and reverb
+// are on the shared effects bus (createEffectsBus) it is sent into.
+export function buildVoice(audioContext, rawSound, { baseFrequency, now, destination, outputGain, glideFrom = null, glideTime = 0, velocity = 1 }) {
+  // Older sounds (old patches) are converted first.
   const sound = upgradeSound(rawSound);
   const {
     attack,
     bitcrushAmount,
     bitcrushBits,
     bitcrushEnabled,
-    chorusDepthMs,
-    chorusEnabled,
-    chorusMix,
-    chorusRate,
-    chorusSync,
-    chorusDivision,
     decay,
-    delayEnabled,
-    delayFeedback,
-    delayMix,
-    delayTime,
-    delaySync,
-    delayDivision,
     distortionType,
     filterDrive,
     drive,
@@ -1086,9 +1075,6 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
     noiseLevel,
     noiseSnap,
     oscillators,
-    reverbDecay,
-    reverbEnabled,
-    reverbMix,
     ringModEnabled,
     ringModMix,
     ringModRatio,
@@ -1108,13 +1094,8 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
   // right, for stereo), reading the table built from your audio.
   const enabledOscillators = [...oscillators.filter((osc) => osc.enabled), ...samplerOscillators(sound.sample)];
   const effectiveNoiseLevel = noiseEnabled ? noiseLevel : 0;
-  const effectiveChorusMix = chorusEnabled ? chorusMix : 0;
-  const effectiveDelayMix = delayEnabled ? delayMix : 0;
   const effectiveBitcrushAmount = bitcrushEnabled ? bitcrushAmount : 0;
   const effectiveRingModMix = ringModEnabled ? ringModMix : 0;
-  const effectiveReverbMix = reverbEnabled ? reverbMix : 0;
-  const effectiveDelayTime = getDelaySeconds({ delaySync, delayDivision, delayTime, tempo });
-  const effectiveChorusRate = chorusSync ? 1 / divisionSeconds(chorusDivision, tempo) : chorusRate;
   const envelopeAttack = Math.max(attack, 0.006);
   const keytrackCents = 600 * Math.log2(baseFrequency / keytrackReferenceHz);
 
@@ -1167,8 +1148,8 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
   const filterOut = audioContext.createGain();
   const lowestOctave = enabledOscillators.length > 0 ? Math.min(...enabledOscillators.map((osc) => osc.octave)) : 0;
   const keytrackHz = baseFrequency * 2 ** lowestOctave;
-  // With shared effects, leveling happens once on the effects bus instead.
-  const outputLeveler = createOutputLeveler(audioContext, now, destination, outputGain, { compressor: perVoiceCompressor && !sharedEffects });
+  // The note's own level; leveling happens once, on the shared effects bus.
+  const outputLeveler = createVoiceOutput(audioContext, now, destination, outputGain);
 
   nodes.push(ampGain, patchGain, ...filterStage1.nodes, ...(filterStage2?.nodes ?? []), filterOut, ...outputLeveler.nodes);
 
@@ -1227,7 +1208,7 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
       node.parameters.get("skew")?.setValueAtTime(clamp(oscSpec.skew ?? 0, -0.9, 0.9), now);
       schedulePitch(node.parameters.get("frequency"), frequency);
       positionTargets.push(node.parameters.get("position"));
-      return { node, frequency: node.parameters.get("frequency"), detune: node.parameters.get("detune") };
+      return { node, frequency: node.parameters.get("frequency"), detune: node.parameters.get("detune"), position: node.parameters.get("position") };
     }
 
     if (oscSpec.mod === "sync" && isWorkletReady(audioContext)) {
@@ -1258,6 +1239,11 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
   }, 0);
   const unisonScale = requestedSources > maxOscillatorSources ? maxOscillatorSources / requestedSources : 1;
 
+  // What routes can move on each oscillator ("osc3.pitch" and so on). The
+  // sampler's oscillators share one level point, "sample".
+  const oscParts = {};
+  let sampleBus = null;
+
   enabledOscillators.forEach((oscSpec) => {
     const copies = Math.max(1, Math.floor(clamp(Math.round(oscSpec.unison || 1), 1, 7) * unisonScale));
     const spread = oscSpec.unisonSpread ?? 20;
@@ -1265,8 +1251,15 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
     const basePan = clamp(oscSpec.pan ?? 0, -1, 1);
     const oscGain = audioContext.createGain();
     oscGain.gain.setValueAtTime(oscSpec.gain / Math.sqrt(copies), now);
-    oscGain.connect(sourceBus);
+    const fromSampler = String(oscSpec.id).startsWith("sample");
+    if (fromSampler && !sampleBus) {
+      sampleBus = audioContext.createGain();
+      sampleBus.connect(sourceBus);
+      nodes.push(sampleBus);
+    }
+    oscGain.connect(fromSampler ? sampleBus : sourceBus);
     nodes.push(oscGain);
+    const parts = (oscParts[oscSpec.id] = { gain: oscGain, detune: [], pan: [], position: [], fm: [] });
 
     for (let copy = 0; copy < copies; copy++) {
       const position = copies === 1 ? 0 : copy / (copies - 1) - 0.5;
@@ -1275,12 +1268,15 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
       panner.pan.setValueAtTime(clamp(copies === 1 ? basePan : basePan * 0.5 + position * 1.4, -1, 1), now);
       panner.connect(oscGain);
       nodes.push(panner);
+      parts.pan.push(panner.pan);
 
       const source = createSource(oscSpec, frequency);
       if (!source) continue;
       source.node.connect(panner);
       pitchTargets.push({ param: source.frequency, ratio: frequency / baseFrequency });
       detuneTargets.push(source.detune);
+      parts.detune.push(source.detune);
+      if (source.position) parts.position.push(source.position);
 
       if (oscSpec.mod === "fm" && (oscSpec.modAmount ?? 0) > 0) {
         // 2-operator FM: a sine at frequency x ratio pushes this oscillator's
@@ -1299,12 +1295,20 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
         pitchTargets.push({ param: modulator.frequency, ratio: (frequency * ratio) / baseFrequency });
         pitchTargets.push({ param: modGain.gain, ratio: (frequency * ratio * oscSpec.modAmount) / baseFrequency });
         detuneTargets.push(modulator.detune);
+        parts.detune.push(modulator.detune);
+        // FM amount routes add index x modulator frequency.
+        parts.fm.push({ param: modGain.gain, perUnit: frequency * ratio });
       }
 
       source.node.start(now);
       sources.push(source.node);
     }
   });
+
+  // Where level routes can sit (a source's connection into the mix), and
+  // the noise filter's tuning, filled in as the sources are made.
+  const levelPoints = {};
+  const noiseColorParams = [];
 
   // --- Struck object (modal synthesis): one resonator bank per voice. Harder
   // playing also means a harder mallet.
@@ -1328,6 +1332,7 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
     modalGain.gain.setValueAtTime(modal.level, now);
     node.connect(modalGain);
     modalGain.connect(sourceBus);
+    levelPoints.object = { from: modalGain, to: sourceBus };
     sources.push(node);
     nodes.push(modalGain);
     pitchTargets.push({ param: frequency, ratio: 1 });
@@ -1350,6 +1355,8 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
     noiseSource.connect(noiseGain);
     noiseGain.connect(noiseTone);
     noiseTone.connect(sourceBus);
+    levelPoints.noise = { from: noiseTone, to: sourceBus };
+    noiseColorParams.push(noiseTone.detune);
     noiseSource.start(now, Math.random() * 2.2);
 
     sources.push(noiseSource);
@@ -1365,6 +1372,50 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
     nodes,
   });
 
+  Object.entries(oscParts).forEach(([id, parts]) => {
+    if (!String(id).startsWith("sample")) levelPoints[`osc${id}.level`] = { from: parts.gain, to: sourceBus };
+  });
+  if (sampleBus) levelPoints.sample = { from: sampleBus, to: sourceBus };
+  const routedTargets = new Set(modulation.routes.map((route) => route.target));
+
+  // The post-filter stages that routes can move are made now, and wired in
+  // after drive below: the tone filter (also made just to be moved),
+  // ring mod and bitcrush, each with wet and dry gains when its mix is routed.
+  const toneFilter = driveOn && (toneCutoff < 15500 || toneResonance > 1 || routedTargets.has("tone")) ? audioContext.createBiquadFilter() : null;
+  if (toneFilter) {
+    toneFilter.type = "lowpass";
+    toneFilter.frequency.setValueAtTime(clamp(toneCutoff, 200, 18000), now);
+    toneFilter.Q.setValueAtTime(toneResonance, now);
+  }
+  const crusher = effectiveBitcrushAmount > 0.001 ? createBitcrusher(audioContext, bitcrushBits, effectiveBitcrushAmount, keytrackHz) : null;
+  const crushMix = crusher && routedTargets.has("crush") ? { wet: audioContext.createGain(), dry: audioContext.createGain() } : null;
+  if (crushMix) {
+    crushMix.wet.gain.setValueAtTime(1, now);
+    crushMix.dry.gain.setValueAtTime(0, now);
+  }
+  const ringMix =
+    effectiveRingModMix > 0.001 ? { wet: audioContext.createGain(), dry: audioContext.createGain(), osc: audioContext.createOscillator(), multiply: audioContext.createGain() } : null;
+  if (ringMix) {
+    ringMix.wet.gain.setValueAtTime(effectiveRingModMix, now);
+    ringMix.dry.gain.setValueAtTime(1 - effectiveRingModMix, now);
+    ringMix.osc.type = "sine";
+    // A multiple of the note, so the sidebands land on its harmonics.
+    ringMix.osc.frequency.setValueAtTime(clamp(ringModRatio ?? 0.5, 0.5, 8) * keytrackHz, now);
+    ringMix.multiply.gain.setValueAtTime(0, now);
+    ringMix.osc.connect(ringMix.multiply.gain);
+    ringMix.osc.start(now);
+    sources.push(ringMix.osc);
+  }
+  nodes.push(...[toneFilter, crusher, crushMix?.wet, crushMix?.dry, ringMix?.wet, ringMix?.dry, ringMix?.multiply].filter(Boolean));
+
+  const oscTargets = {};
+  Object.entries(oscParts).forEach(([id, parts]) => {
+    oscTargets[`osc${id}.pitch`] = parts.detune;
+    oscTargets[`osc${id}.pan`] = parts.pan;
+    oscTargets[`osc${id}.position`] = parts.position;
+    oscTargets[`osc${id}.fm`] = parts.fm;
+  });
+
   const voicePanner = audioContext.createStereoPanner();
   const modulationNodes = buildModulation(audioContext, modulation, {
     now,
@@ -1373,31 +1424,38 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
     velocity,
     baseFrequency,
     filterCutoff,
-    controllers,
     targets: {
       pitch: detuneTargets,
       filter: filterStage1.detuneParams,
       filterHz: filterStage1.frequencyParams,
       comb: filterStage1.combDelay ? { param: filterStage1.combDelay.delayTime, delay: 1 / getCombFrequency(filterCutoff, baseFrequency) } : null,
       filter2: filterStage2?.detuneParams ?? [],
+      filter2Hz: filterStage2?.frequencyParams ?? [],
+      res1: filterStage1.qParams,
+      res2: filterStage2?.qParams ?? [],
       pan: [voicePanner.pan],
       position: positionTargets,
+      tone: toneFilter ? [toneFilter.detune] : [],
+      noiseColor: noiseColorParams,
+      ...oscTargets,
+      levels: levelPoints,
+      mixes: {
+        ...(crushMix ? { crush: { wet: crushMix.wet.gain, dry: crushMix.dry.gain, mix: 1 } } : {}),
+        ...(ringMix ? { ring: { wet: ringMix.wet.gain, dry: ringMix.dry.gain, mix: effectiveRingModMix } } : {}),
+      },
     },
   });
   sources.push(...modulationNodes.sources);
   nodes.push(...modulationNodes.nodes);
   const ampMods = modulationNodes.ampNodes;
   const driveMods = modulationNodes.driveNodes;
-  const controllerLinks = [...modulationNodes.controllerLinks];
-
-  // Live pitch bend (in cents) reaches every oscillator through one per-voice node.
-  if (controllers?.pitchBend) {
-    const bendIn = audioContext.createGain();
-    controllers.pitchBend.connect(bendIn);
-    detuneTargets.forEach((param) => bendIn.connect(param));
-    controllerLinks.push([controllers.pitchBend, bendIn]);
-    nodes.push(bendIn);
-  }
+  // Level routes sit in their source's connection into the mix.
+  Object.entries(modulationNodes.levelStages).forEach(([id, stages]) => {
+    const point = levelPoints[id];
+    if (!point || stages.length === 0) return;
+    point.from.disconnect(point.to);
+    connectChain([point.from, ...stages, point.to]);
+  });
 
   // --- Wiring: envelope -> (filter drive) -> filter stage(s) -> drive -> effects.
   connectChain([ampGain, ...ampMods, patchGain]);
@@ -1411,22 +1469,18 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
     if (!driveActive) return output;
     const driveNode = audioContext.createWaveShaper();
     driveNode.curve = createDriveCurve(drive, distortionType);
-    // `light` voices (many notes at once, e.g. songs) trade a little aliasing
-    // headroom for half the oversampling cost.
-    driveNode.oversample = light ? "2x" : "4x";
+    driveNode.oversample = "4x";
     output.connect(driveNode);
     output = driveNode;
     nodes.push(driveNode);
-    if (!light || distortionType === "asymmetric") {
-      // DC blocker for asymmetric curves.
-      const dcBlocker = audioContext.createBiquadFilter();
-      dcBlocker.type = "highpass";
-      dcBlocker.frequency.setValueAtTime(12, now);
-      dcBlocker.Q.setValueAtTime(0.707, now);
-      output.connect(dcBlocker);
-      output = dcBlocker;
-      nodes.push(dcBlocker);
-    }
+    // DC blocker (asymmetric curves push the signal off centre).
+    const dcBlocker = audioContext.createBiquadFilter();
+    dcBlocker.type = "highpass";
+    dcBlocker.frequency.setValueAtTime(12, now);
+    dcBlocker.Q.setValueAtTime(0.707, now);
+    output.connect(dcBlocker);
+    output = dcBlocker;
+    nodes.push(dcBlocker);
     return output;
   }
   let filterInput = patchGain;
@@ -1466,104 +1520,36 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
     nodes.push(node);
     return node;
   };
-  const gainNode = (value) => {
-    const node = audioContext.createGain();
-    node.gain.setValueAtTime(value, now);
-    nodes.push(node);
-    return node;
-  };
-  const mixInto = (wetChain, mix) => {
-    // dry * (1 - mix) + wet * mix, summed into a new node.
-    const sum = audioContext.createGain();
-    const dry = gainNode(1 - mix);
-    const wet = gainNode(mix);
-    signal.connect(dry);
-    dry.connect(sum);
-    wetChain(signal).connect(wet);
-    wet.connect(sum);
-    signal = sum;
-    nodes.push(sum);
-  };
 
   signal = addDrive(filterOut);
   const driveOut = signal;
 
-  if (effectiveBitcrushAmount > 0.001) stage(createBitcrusher(audioContext, bitcrushBits, effectiveBitcrushAmount, keytrackHz));
+  // dry + wet, summed into a new node, from the prepared gains.
+  const blend = (dry, wetChainEnd, wetIn) => {
+    const sum = audioContext.createGain();
+    signal.connect(dry);
+    dry.connect(sum);
+    signal.connect(wetIn);
+    wetChainEnd.connect(sum);
+    signal = sum;
+    nodes.push(sum);
+  };
 
-  if (effectiveRingModMix > 0.001) {
-    const ringOsc = audioContext.createOscillator();
-    ringOsc.type = "sine";
-    // A multiple of the note, so the sidebands land on its harmonics.
-    ringOsc.frequency.setValueAtTime(clamp(ringModRatio ?? 0.5, 0.5, 8) * keytrackHz, now);
-    ringOsc.start(now);
-    sources.push(ringOsc);
-    mixInto((input) => {
-      const ringGain = gainNode(0);
-      ringOsc.connect(ringGain.gain);
-      input.connect(ringGain);
-      return ringGain;
-    }, effectiveRingModMix);
-  }
-
-  if (driveOn && (toneCutoff < 15500 || toneResonance > 1)) {
-    const postTone = stage(audioContext.createBiquadFilter());
-    postTone.type = "lowpass";
-    postTone.frequency.setValueAtTime(clamp(toneCutoff, 200, 18000), now);
-    postTone.Q.setValueAtTime(toneResonance, now);
-  }
-
-  // With `sharedEffects`, chorus, delay and reverb live on one shared bus
-  // (createEffectsBus) instead of in every note.
-  if (!sharedEffects && effectiveChorusMix > 0.001) {
-    mixInto((input) => {
-      const chorusDelay = audioContext.createDelay(0.05);
-      const chorusLfo = audioContext.createOscillator();
-      const chorusLfoGain = gainNode(chorusDepthMs / 1000);
-      chorusDelay.delayTime.setValueAtTime(0.018, now);
-      chorusLfo.setPeriodicWave(createSyncedSineWave(audioContext, getSyncedPhase(now - (tempoEpoch || 0), effectiveChorusRate)));
-      chorusLfo.frequency.setValueAtTime(effectiveChorusRate, now);
-      chorusLfo.connect(chorusLfoGain);
-      chorusLfoGain.connect(chorusDelay.delayTime);
-      chorusLfo.start(now);
-      lfos.push(chorusLfo);
-      lfoGains.push(chorusLfoGain);
-      nodes.push(chorusDelay);
-      input.connect(chorusDelay);
-      return chorusDelay;
-    }, effectiveChorusMix);
-  }
-
-  if (!sharedEffects && effectiveDelayMix > 0.001) {
-    mixInto((input) => {
-      const delayNode = audioContext.createDelay(4);
-      const feedbackGain = gainNode(delayFeedback);
-      delayNode.delayTime.setValueAtTime(effectiveDelayTime, now);
-      input.connect(delayNode);
-      delayNode.connect(feedbackGain);
-      feedbackGain.connect(delayNode);
-      nodes.push(delayNode);
-      return delayNode;
-    }, effectiveDelayMix);
-  }
-
-  if (!sharedEffects && effectiveReverbMix > 0.001) {
-    if (reverbSend) {
-      // Shared reverb: the dry path stays here at (1 - mix); the wet level is
-      // sent out and the reverb's return is mixed in by whoever owns it.
-      const send = gainNode(effectiveReverbMix);
-      signal.connect(send);
-      send.connect(reverbSend);
-      stage(gainNode(1 - effectiveReverbMix));
+  if (crusher) {
+    if (crushMix) {
+      crusher.connect(crushMix.wet);
+      blend(crushMix.dry, crushMix.wet, crusher);
     } else {
-      mixInto((input) => {
-        const reverbNode = audioContext.createConvolver();
-        reverbNode.buffer = getSharedReverbImpulse(audioContext, reverbDecay);
-        input.connect(reverbNode);
-        nodes.push(reverbNode);
-        return reverbNode;
-      }, effectiveReverbMix);
+      stage(crusher);
     }
   }
+
+  if (ringMix) {
+    ringMix.multiply.connect(ringMix.wet);
+    blend(ringMix.dry, ringMix.wet, ringMix.multiply);
+  }
+
+  if (toneFilter) stage(toneFilter);
 
   // The signal after drive, crush, ring and tone: the end of the note's own
   // processing, before the shared effects.
@@ -1612,7 +1598,7 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
 
   // Points along the chain the math panel listens to.
   const taps = { source: sourceBus, envelope: patchGain, filter: filterOut, drive: driveOut, tone: toneOut };
-  return { sources, lfos, lfoGains, nodes: [...nodes, sourceBus], controllerLinks, ampGain, outputNode: outputLeveler.output, setPitch, pitchDrop, releaseFilter, taps };
+  return { sources, lfos, lfoGains, nodes: [...nodes, sourceBus], ampGain, outputNode: outputLeveler.output, setPitch, pitchDrop, releaseFilter, taps };
 }
 
 // Starts a voice's release at `time` (amp + filter envelopes) and stops its
