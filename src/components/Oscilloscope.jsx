@@ -45,8 +45,25 @@ const switchOffMs = 450;
 const levelStep = 0.004;
 const pitchStep = 0.003;
 
+// The "hot" light: on while the output limiter is pulling the level down by
+// more than this, and held a moment so short peaks still show.
+const hotReductionDb = -1.5;
+const hotHoldMs = 300;
+
 // `onToggle`: the power button on the bezel was pressed.
-export function Oscilloscope({ analyserRef, on = true, onToggle }) {
+// `getHeldNotes()`: { count, lowestHz } of the notes being held, so chords
+// and pitchless sounds stay zoomed to the played note.
+// `getLimiter()`: the output limiter, for the hot light.
+export function Oscilloscope({ analyserRef, getHeldNotes, getLimiter, on = true, onToggle }) {
+  // Read inside the drawing loop, which starts once.
+  const getHeldNotesRef = useRef(getHeldNotes);
+  const getLimiterRef = useRef(getLimiter);
+  useEffect(() => {
+    getHeldNotesRef.current = getHeldNotes;
+    getLimiterRef.current = getLimiter;
+  });
+  // Toggled from the drawing loop, so on an element React leaves alone.
+  const hotRef = useRef(null);
   // Switching off plays for a moment before the screen is dark.
   const [wasOn, setWasOn] = useState(on);
   const [switchingOff, setSwitchingOff] = useState(false);
@@ -92,6 +109,8 @@ export function Oscilloscope({ analyserRef, on = true, onToggle }) {
     let writtenLevel = -1;
     let writtenPitch = -1;
     let coloredFor = null; // the look (and pitch) the gradient was last colored for
+    let hotUntil = 0;
+    let hotShown = false;
     // Drawn in the scope's real pixels (the viewBox follows its size), so the
     // wave is never stretched or squashed to fit.
     const size = { width: 720, height: 220 };
@@ -122,14 +141,20 @@ export function Oscilloscope({ analyserRef, on = true, onToggle }) {
         rms = Math.sqrt(sumSquares / scopeFreeRunSamples);
 
         const sampleRate = analyser.context.sampleRate;
-        const period = detectPeriod(data, sampleRate);
+        // A chord repeats only over a long, shifting span, so the detected
+        // period jumps about; while several notes are held the view follows
+        // the lowest of them instead. A single note goes by what is heard
+        // (its oscillators may sit an octave or more away from the key).
+        const held = getHeldNotesRef.current?.() ?? { count: 0, lowestHz: 0 };
+        const notePeriod = held.lowestHz ? sampleRate / held.lowestHz : 0;
+        const period = held.count > 1 ? notePeriod : detectPeriod(data, sampleRate);
         // Hold the previous period through small wobbles so the trace stays still.
         if (period && (!lockedPeriod || Math.abs(period - lockedPeriod) / lockedPeriod > 0.03)) lockedPeriod = period;
-        // In silence keep the last period, so the view stays zoomed to the
-        // last note's frequency and the next note starts from there instead
-        // of from the zoomed-out free-running view. Only a sound with no
-        // pitch (noise) lets it go.
-        if (!period && rms > 0.003) lockedPeriod = 0;
+        // With no clear pitch (noise, a dense sound), stay zoomed to the note
+        // being played. In silence keep the last period, so the next note
+        // starts from there instead of from the zoomed-out free-running
+        // view. Only an unpitched sound with no note held lets it go.
+        if (!period && rms > 0.003) lockedPeriod = notePeriod;
 
         let start = recentStart;
         let span = scopeFreeRunSamples - 1;
@@ -217,6 +242,16 @@ export function Oscilloscope({ analyserRef, on = true, onToggle }) {
         root.style.setProperty("--pitch", pitch.toFixed(3));
       }
 
+      // Hot: the limiter is squashing the output (it sums too loud).
+      const reduction = getLimiterRef.current?.()?.reduction ?? 0;
+      const now = performance.now();
+      if (reduction < hotReductionDb) hotUntil = now + hotHoldMs;
+      const hot = now < hotUntil;
+      if (hot !== hotShown) {
+        hotShown = hot;
+        hotRef.current?.classList.toggle("is-hot", hot);
+      }
+
       if (showing) {
         // In silence the path is the same flat line frame after frame.
         if (path !== drawnPath) {
@@ -249,6 +284,7 @@ export function Oscilloscope({ analyserRef, on = true, onToggle }) {
 
   return (
     <div className={`scope ${on ? "is-on" : ""} ${switchingOff ? "is-switching-off" : ""}`}>
+      <span ref={hotRef} className="scope-hot" title="Lit while the output is too loud and the limiter is squashing it" aria-hidden="true" />
       <button type="button" className="scope-power" onClick={onToggle} aria-pressed={on} aria-label={on ? "Turn the scope off" : "Turn the scope on"} title={on ? "Turn the scope off" : "Turn the scope on"}>
         <span />
       </button>

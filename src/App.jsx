@@ -1788,6 +1788,8 @@ function App() {
   }
 
   function followLightning(voice, frequency) {
+    // Also where the scope finds the notes being held (getHeldNotes).
+    voice.frequency = frequency;
     const root = isRootNote(frequency);
     if (root && !voice.lightning) {
       voice.lightning = true;
@@ -1796,6 +1798,25 @@ function App() {
       voice.lightning = false;
       lightningRef.current?.release(voice);
     }
+  }
+
+  // For the scope: how many notes are held and the lowest one's frequency,
+  // which sets its zoom when the sound has no single clear pitch (chords,
+  // noise); and the output limiter, whose gain reduction lights its "hot"
+  // light.
+  function getHeldNotes() {
+    let count = 0;
+    let lowest = Infinity;
+    for (const voice of activeVoicesRef.current) {
+      if (voice.released || !voice.frequency) continue;
+      count += 1;
+      lowest = Math.min(lowest, voice.frequency);
+    }
+    return { count, lowestHz: count ? lowest : 0 };
+  }
+
+  function getLimiter() {
+    return masterBusRef.current?.limiter ?? null;
   }
 
   // `soundOverride` plays settings that haven't reached state yet (striking
@@ -3427,7 +3448,13 @@ function App() {
             {/* The scope stays mounted while hidden: it also drives the
                 header's leaves (--level, --pitch). */}
             <div ref={scopeHolderRef} className={`scope-holder ${["leaving", "spreading", "away", "recalling", "returning"].includes(scopePlace) ? "is-out" : ""}`} hidden={mathOpen} inert={scopePlace === "in" ? undefined : true}>
-              <Oscilloscope analyserRef={outputAnalyserRef} on={scopeOn && scopePlace === "in"} onToggle={toggleScopePower} />
+              <Oscilloscope
+                analyserRef={outputAnalyserRef}
+                getHeldNotes={getHeldNotes}
+                getLimiter={getLimiter}
+                on={scopeOn && scopePlace === "in"}
+                onToggle={toggleScopePower}
+              />
             </div>
             {mathOpen && (
               <ViewBoundary name="Math mode">
