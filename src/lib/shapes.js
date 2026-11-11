@@ -2,11 +2,9 @@
 // sorted by x, always starting at x=0 and ending at x=1. "line" interpolates
 // between points; "step" holds each point's value until the next one.
 
-export const MAX_SHAPE_POINTS = 32;
+import { clamp } from "./helpers.js";
 
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
+export const MAX_SHAPE_POINTS = 32;
 
 function fromFunction(fn, count = 17) {
   return Array.from({ length: count }, (_, i) => {

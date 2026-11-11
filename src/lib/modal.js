@@ -10,6 +10,8 @@
 //   bell:        u = angle / 2π, v = height (0 crown, 1 rim)
 // The strike point is stored in the same coordinates.
 
+import { clamp } from "./helpers.js";
+
 export const modalShapes = [
   // strike: where a player would usually hit it (applied when switching shape).
   { id: "bar", label: "Bar", strike: [0.4, 0.5], note: "free bar like a xylophone or marimba key; inharmonic, bright attack" },
@@ -42,10 +44,6 @@ export function createDefaultModal() {
     stretch: 0,
     level: 0.6,
   };
-}
-
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
 }
 
 export function sanitizeModal(value) {

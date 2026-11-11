@@ -14,6 +14,7 @@
 // The audio itself lives here, in memory, by id: it is never put in the
 // patch. Saving writes it beside the patch in a zip (see App).
 import { hasTable, registerTable } from "./wavetables.js";
+import { clamp } from "./helpers.js";
 
 export const maxFileSeconds = 60;
 export const maxRegionSeconds = 20;
@@ -55,7 +56,6 @@ export function createDefaultSample() {
   };
 }
 
-const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const finite = (value, fallback) => (Number.isFinite(Number(value)) ? Number(value) : fallback);
 
 export function sanitizeSample(raw) {

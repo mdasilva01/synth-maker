@@ -1,8 +1,6 @@
 // WAV encoding and loudness normalization for rendered audio.
 
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
+import { clamp } from "../lib/helpers.js";
 
 export function normalizeAudioBuffer(buffer, targetDb = -15) {
   const threshold = 0.006;

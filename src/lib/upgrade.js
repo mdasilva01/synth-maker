@@ -18,15 +18,12 @@
 // so the engine upgrades whatever it is given.
 import { buildPreset } from "./shapes.js";
 import { createEnvelope, migrateLegacyModulation, nextModulatorId } from "./modulation.js";
+import { clamp } from "./helpers.js";
 
 export const soundVersion = 4;
 
 // Types that were mostly noise (they also always had noise on).
 export const noiseHeavyTypes = ["hat", "cymbal", "clap"];
-
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
 
 // Starting pitch and settled pitch (as frequency ratios) and the drop time.
 const drumPitchDrops = {

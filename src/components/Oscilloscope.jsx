@@ -3,10 +3,7 @@ import { detectPeriod } from "../lib/dsp.js";
 import { pointsToPath } from "../lib/shapes.js";
 import { scopeTrace } from "../lib/scopeTrace.js";
 import { currentLookColors } from "../lib/looks.js";
-
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
+import { clamp } from "../lib/helpers.js";
 
 const scopeFreeRunSamples = 2048;
 // Each repeating cycle is drawn about this many times as wide as the scope

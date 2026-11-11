@@ -8,10 +8,10 @@ import { ViewBoundary } from "./ViewBoundary.jsx";
 import { ChoiceLabel, InfoTip } from "./Explain.jsx";
 import { channelModes, cutMethods, getDetectedPitch, getSample, getSampleOverview, maxFrames, maxRegionSeconds, minFrames, minRegionSeconds } from "../lib/sampleTables.js";
 import { getTablePreview } from "../lib/wavetables.js";
+import { clamp } from "../lib/helpers.js";
 
 const WavetableView = lazy(() => import("./WavetableView.jsx"));
 
-const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const seconds = (value) => `${value.toFixed(value < 10 ? 2 : 1)} s`;
 
 // The recording with the region shaded, a tick for every frame, and a line

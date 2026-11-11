@@ -1,9 +1,8 @@
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
-
 // WaveShaper transfer curve for the drive stage, shared by the audio engine
 // and the Texture visual.
+
+import { clamp } from "./helpers.js";
+
 const driveCurveCache = new Map();
 
 // Cached: building a 44,100-point curve per note was a large share of the

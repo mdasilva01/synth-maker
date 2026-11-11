@@ -1,9 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { InfoTip } from "./Explain.jsx";
-
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
+import { clamp } from "../lib/helpers.js";
 
 function applyStep(value, min, max, step, decimals) {
   const stepped = Math.round(value / step) * step;
