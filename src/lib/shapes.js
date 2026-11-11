@@ -160,6 +160,24 @@ export function pointsToPath(points) {
   return points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
 }
 
+// A smooth curve through the points (Catmull-Rom, as cubic Béziers), for
+// traces that should not show the corners between straight segments.
+export function smoothPointsToPath(points) {
+  if (points.length < 3) return pointsToPath(points);
+  const f = (n) => n.toFixed(1);
+  const parts = [`M${f(points[0].x)} ${f(points[0].y)}`];
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i - 1] ?? points[i];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[i + 2] ?? p2;
+    parts.push(
+      `C${f(p1.x + (p2.x - p0.x) / 6)} ${f(p1.y + (p2.y - p0.y) / 6)} ${f(p2.x - (p3.x - p1.x) / 6)} ${f(p2.y - (p3.y - p1.y) / 6)} ${f(p2.x)} ${f(p2.y)}`,
+    );
+  }
+  return parts.join(" ");
+}
+
 export function samplesToPath(values, width, height, padding = 0) {
   return pointsToPath(samplesToPoints(values, width, height, padding));
 }

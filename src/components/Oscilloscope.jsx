@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { detectPeriod } from "../lib/dsp.js";
-import { pointsToPath } from "../lib/shapes.js";
+import { smoothPointsToPath } from "../lib/shapes.js";
 import { scopeTrace } from "../lib/scopeTrace.js";
 import { currentLookColors } from "../lib/looks.js";
 import { clamp } from "../lib/helpers.js";
@@ -40,6 +40,11 @@ function colorAt(t) {
 // power light on the bezel shows which.
 const switchOffMs = 450;
 
+// The page's sound-driven CSS variables are only rewritten when they move by
+// at least this much: every write restyles everything that reads them.
+const levelStep = 0.004;
+const pitchStep = 0.003;
+
 // `onToggle`: the power button on the bezel was pressed.
 export function Oscilloscope({ analyserRef, on = true, onToggle }) {
   // Switching off plays for a moment before the screen is dark.
@@ -59,6 +64,13 @@ export function Oscilloscope({ analyserRef, on = true, onToggle }) {
   const stopRefs = useRef([]);
   const svgRef = useRef(null);
   const gradientRef = useRef(null);
+  // Whether the trace is showing (on, or playing its switch-off). While it is
+  // dark the wave is still measured, for the lightning and the page's glow,
+  // but not drawn.
+  const showingRef = useRef(on || switchingOff);
+  useEffect(() => {
+    showingRef.current = on || switchingOff;
+  }, [on, switchingOff]);
 
   useEffect(() => {
     let frameId;
@@ -75,6 +87,11 @@ export function Oscilloscope({ analyserRef, on = true, onToggle }) {
     const matchPoints = 64;
     let lastShape = null;
     const root = document.documentElement;
+    // What was last written, so unchanged values are not written again.
+    let drawnPath = "";
+    let writtenLevel = -1;
+    let writtenPitch = -1;
+    let coloredFor = null; // the look (and pitch) the gradient was last colored for
     // Drawn in the scope's real pixels (the viewBox follows its size), so the
     // wave is never stretched or squashed to fit.
     const size = { width: 720, height: 220 };
@@ -89,6 +106,7 @@ export function Oscilloscope({ analyserRef, on = true, onToggle }) {
     function draw() {
       const analyser = analyserRef.current;
       const { width, height } = size;
+      const showing = showingRef.current;
       let path = `M0 ${height / 2} L${width} ${height / 2}`;
       let rms = 0;
       let pitchHz = 0;
@@ -167,7 +185,7 @@ export function Oscilloscope({ analyserRef, on = true, onToggle }) {
           let sample = data[index] + ((data[Math.min(index + 1, data.length - 1)] ?? 0) - data[index]) * fraction;
           if (shownSamples) sample = shownSamples[i] + (sample - shownSamples[i]) * 0.5;
           nextSamples[i] = sample;
-          tracePoints.push({ x: (i / pointCount) * width, y: clamp(height / 2 - sample * height * 0.45, 2, height - 2) });
+          if (showing) tracePoints.push({ x: (i / pointCount) * width, y: clamp(height / 2 - sample * height * 0.45, 2, height - 2) });
         }
         shownSamples = nextSamples;
         let peak = 0;
@@ -175,23 +193,48 @@ export function Oscilloscope({ analyserRef, on = true, onToggle }) {
         scopeTrace.samples = nextSamples;
         scopeTrace.peak = peak;
 
-        path = pointsToPath(tracePoints);
+        if (showing) path = smoothPointsToPath(tracePoints);
       }
 
       // Fast attack, slower release so the glow breathes rather than flickers;
       // kept gentle so a loud note doesn't flood the page.
       const target = clamp(rms * 0.8, 0, 1);
       level += (target - level) * (target > level ? 0.35 : 0.06);
-      root.style.setProperty("--level", level.toFixed(3));
+      // Settles to exactly 0 in silence, so the glow goes fully out.
+      if (level < 0.001 && target === 0) level = 0;
+      if (Math.abs(level - writtenLevel) >= levelStep || (level === 0 && writtenLevel !== 0)) {
+        writtenLevel = level;
+        root.style.setProperty("--level", level.toFixed(3));
+      }
 
-      glowPathRef.current?.setAttribute("d", path);
-      tracePathRef.current?.setAttribute("d", path);
       if (pitchHz) {
         const target = Math.log2(pitchHz / lowHz) / Math.log2(highHz / lowHz);
         pitch += (clamp(target, 0, 1) - pitch) * 0.12;
       }
-      root.style.setProperty("--pitch", pitch.toFixed(3));
-      [pitch - 0.3, pitch, pitch + 0.3].forEach((t, i) => stopRefs.current[i]?.setAttribute("stop-color", colorAt(t)));
+      const pitchMoved = Math.abs(pitch - writtenPitch) >= pitchStep;
+      if (pitchMoved) {
+        writtenPitch = pitch;
+        root.style.setProperty("--pitch", pitch.toFixed(3));
+      }
+
+      if (showing) {
+        // In silence the path is the same flat line frame after frame.
+        if (path !== drawnPath) {
+          drawnPath = path;
+          glowPathRef.current?.setAttribute("d", path);
+          tracePathRef.current?.setAttribute("d", path);
+        }
+        // Recolored when the pitch moves or the look changes.
+        const look = currentLookColors();
+        if (pitchMoved || coloredFor !== look) {
+          coloredFor = look;
+          [pitch - 0.3, pitch, pitch + 0.3].forEach((t, i) => stopRefs.current[i]?.setAttribute("stop-color", colorAt(t)));
+        }
+      } else {
+        // Redraw everything when it comes back on.
+        drawnPath = "";
+        coloredFor = null;
+      }
       frameId = requestAnimationFrame(draw);
     }
 

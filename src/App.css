@@ -1574,8 +1574,19 @@ and motion.
     repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.16) 0 1px, transparent 1px 3px),
     radial-gradient(circle at 50% 50%, rgba(var(--gold-rgb), 0.06), transparent 70%),
     #0a0d08;
-  /* The glass meets the bezel in a dark rim, a little darker toward the
-     corners. */
+}
+
+/* The glass meets the bezel in a dark rim, a little darker toward the
+   corners. An overlay rather than the screen's own inset shadow, which the
+   trace would paint over: the wave runs behind the rim instead. */
+.scope-screen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  /* Above the trace, which the TV animation's transform lifts to this layer. */
+  z-index: 1;
+  border-radius: inherit;
   box-shadow:
     inset 0 0 0 1px #000,
     inset 0 0 18px rgba(0, 0, 0, 0.55);
@@ -1674,6 +1685,7 @@ and motion.
   position: absolute;
   inset: 0;
   pointer-events: none;
+  z-index: 2;
   background: rgba(247, 220, 156, 0.85);
   opacity: 0;
   transform: scale(0, 0);
