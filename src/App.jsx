@@ -2325,7 +2325,7 @@ function App() {
     }
   }
 
-  // Export for Logic (audio/logicExport.js builds the pack), with progress
+  // Export for Logic (audio/logicExport.js builds the .sf2), with progress
   // on the button and a message in the File menu if it fails.
   async function exportLogicSamplerPack() {
     if (isExporting) return;
@@ -2337,8 +2337,6 @@ function App() {
         sound,
         patchName,
         release,
-        patchJson: getPatchJson(),
-        sampleWav: getSampleWav(),
         render: (frequency, seconds, noteOff) => renderSampleOffline(frequency, seconds, { noteOff }),
         onProgress: setExportProgress,
       });

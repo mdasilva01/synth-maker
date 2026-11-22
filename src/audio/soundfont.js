@@ -1,7 +1,7 @@
 // A SoundFont 2 (.sf2) writer for a multisampled instrument: one preset,
 // one instrument, a zone per recording (two for stereo: a left and a right
 // sample, linked and panned hard to each side). Logic's Sampler converts
-// SoundFont files placed in ~/Music/Audio Music Apps/Sampler Instruments,
+// SoundFont files placed in ~/Library/Application Support/Logic/Sampler Instruments,
 // and most other samplers open them directly.
 //
 // Layout (SoundFont 2.01 spec): RIFF "sfbk" holding
