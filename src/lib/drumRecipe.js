@@ -8,7 +8,7 @@ import { drumModulation } from "./drumPatches.js";
 export function applyDrumRecipe(drum, setters, isLocked) {
   const {
     setOscillators, setAttack, setDecay, setSustain, setRelease, setVoiceMode, setFilterEnabled, setFilterType, setFilterCutoff,
-    setFilterResonance, setFilterDrive, setFilter2Enabled, setFilter2Type, setFilter2Cutoff, setFilter2Resonance, setFilter2Routing, setNoiseEnabled, setNoiseLevel, setNoiseFilterType, setNoiseColor,
+    setNoteLength, setFilterResonance, setFilterDrive, setFilter2Enabled, setFilter2Type, setFilter2Cutoff, setFilter2Resonance, setFilter2Routing, setNoiseEnabled, setNoiseLevel, setNoiseFilterType, setNoiseColor,
     setNoiseResonance, setNoiseSnap, setNoiseDecay, setDriveEnabled, setDrive, setDistortionType, setToneCutoff, setToneResonance,
     setRingModEnabled, setRingModMix, setRingModRatio, setChorusEnabled, setDelayEnabled, setReverbEnabled, setReverbMix,
     setReverbDecay, setOttEnabled, setModal, setModulation,
@@ -29,7 +29,10 @@ export function applyDrumRecipe(drum, setters, isLocked) {
   setIfUnlocked(setDecay, drum.envelope.decay, "group-envelope");
   setIfUnlocked(setSustain, drum.envelope.sustain, "group-envelope");
   setIfUnlocked(setRelease, drum.envelope.release, "group-envelope");
-  if (!isLocked("group-voice")) setVoiceMode("poly");
+  if (!isLocked("group-voice")) {
+    setVoiceMode("poly");
+    setNoteLength(drum.noteLength ?? "key");
+  }
   if (!isLocked("group-filter")) {
     setFilterEnabled(drum.filter.enabled);
     setFilterType(drum.filter.type);

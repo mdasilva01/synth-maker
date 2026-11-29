@@ -7,6 +7,7 @@ import {
   filter2Types,
   filterTypes,
   fmRatios,
+  noteLengths,
   noiseFilterTypes,
   noiseSnaps,
   ringRatios,
@@ -58,7 +59,15 @@ function roll(patch, { isLocked, center }) {
   const { oscillators, noiseEnabled, noiseLevel, modal, sample, oscillatorsEnabled, sourcesEnabled } = patch;
   const { changes, setters } = collectChanges(patch);
   const {
-    setAttack, setBitcrushAmount, setBitcrushBits, setBitcrushEnabled, setChorusDepthMs, setChorusDivision, setChorusEnabled, setChorusMix, setChorusSync, setDecay, setDelayDivision, setDelayEnabled, setDelayFeedback, setDelayMix, setDelaySync, setDistortionType, setDrive, setDriveEnabled, setFilter2Cutoff, setFilter2Enabled, setFilter2Resonance, setFilter2Routing, setFilter2Type, setFilterCutoff, setFilterDrive, setFilterEnabled, setFilterResonance, setFilterType, setFilterVowel, setGlideTime, setModal, setModulation, setNoiseColor, setNoiseDecay, setNoiseEnabled, setNoiseFilterType, setNoiseLevel, setNoiseResonance, setNoiseSnap, setOscillators, setOscillatorsEnabled, setOttDepth, setOttEnabled, setRelease, setReverbDecay, setReverbEnabled, setReverbMix, setRingModEnabled, setRingModMix, setRingModRatio, setSample, setSourcesEnabled, setSustain, setToneCutoff, setToneResonance, setVoiceMode,
+    setAttack, setBitcrushAmount, setBitcrushBits, setBitcrushEnabled, setChorusDepthMs, setChorusDivision,
+    setChorusEnabled, setChorusMix, setChorusSync, setDecay, setDelayDivision, setDelayEnabled, setDelayFeedback,
+    setDelayMix, setDelaySync, setDistortionType, setDrive, setDriveEnabled, setFilter2Cutoff, setFilter2Enabled,
+    setFilter2Resonance, setFilter2Routing, setFilter2Type, setFilterCutoff, setFilterDrive, setFilterEnabled,
+    setFilterResonance, setFilterType, setFilterVowel, setGlideTime, setModal, setModulation, setNoiseColor,
+    setNoiseDecay, setNoiseEnabled, setNoiseFilterType, setNoiseLevel, setNoiseResonance, setNoiseSnap,
+    setNoteLength, setOscillators, setOscillatorsEnabled, setOttDepth, setOttEnabled, setRelease, setReverbDecay,
+    setReverbEnabled, setReverbMix, setRingModEnabled, setRingModMix, setRingModRatio, setSample, setSourcesEnabled,
+    setSustain, setToneCutoff, setToneResonance, setVoiceMode,
   } = setters;
 
   const coin = () => Math.random() < 0.5;
@@ -210,6 +219,8 @@ function roll(patch, { isLocked, center }) {
 
   if (unlocked("group-voice")) {
     setVoiceMode(pick(voiceModes));
+    // Half follow the key; half play a fixed length, any of them.
+    setNoteLength(coin() ? "key" : pick(noteLengths.filter((length) => length !== "key")));
     // Log scale from 1 ms, snapped to the slider's 5 ms steps, so the
     // shortest glides land on 0 (no glide): about 13% of rolls.
     setGlideTime(round(Math.round(logUniform(0.001, 1) / 0.005) * 0.005, 3));

@@ -192,6 +192,12 @@ export const explanations = {
     now: (v) => (Number(v) === 0 ? "Now: at the note you play." : `Now: ${Math.abs(v)} octave${Math.abs(v) === 1 ? "" : "s"} ${v > 0 ? "above" : "below"} the note you play.`),
     interacts: "Keep higher layers quieter than the main one, or the whole sound seems to jump up an octave.",
   },
+  noteLength: {
+    title: "Length",
+    short: "How long each note plays. Key: as long as you hold the key, the usual. A note length (1/16 to 8 bars, at the BPM): exactly that long, whatever the key does, so a quick tap still plays a whole 4-bar riser, then the Release.",
+    now: (v) => (v === "key" ? "Now: while the key is held." : `Now: a fixed ${v} at the BPM, then the Release.`),
+    interacts: "Envelopes and LFOs set to the same length sweep over the whole note. In mono and legato, a fixed length plays like poly: each note its own voice.",
+  },
   semi: {
     title: "Semi",
     short: "Tunes this source up or down by whole semitones (piano keys), up to two octaves either way. +7 puts it a fifth above the note, +12 an octave, +19 an octave and a fifth; layered under the main oscillator, that turns one key into a chord or an organ-like stack.",

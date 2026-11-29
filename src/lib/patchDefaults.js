@@ -31,6 +31,7 @@ export const synthTypeOptions = [
   { id: "tom", label: "Tom", note: "pitched drum body with a falling hit" },
   { id: "rim", label: "Rim", note: "short woody click with narrow tone" },
   { id: "perc", label: "Perc", note: "compact synthetic percussion hit" },
+  { id: "fx", label: "FX", note: "risers, downlifters, impacts, zaps and drones, each playing its own length" },
 ];
 export const characterOptions = [
   { id: "neutral", label: "Neutral", note: "keeps the type profile close to center" },
@@ -183,6 +184,10 @@ export function withAddedFlags(oscillators) {
 }
 
 // Unison copies, FM/sync modulation, and the wavetable (for Table waves).
+// How long a note plays: "key" while the key is held (the usual), or a
+// fixed length at the BPM, whatever the key does (risers, one-shots).
+export const noteLengths = ["key", "1/16", "1/8", "1/4", "1/2", "1/1", "2/1", "4/1", "8/1"];
+
 export const oscillatorDefaults = { semi: 0, pan: 0, unison: 1, unisonSpread: 20, skew: 0, mod: "none", modAmount: 2, modRatio: 1, table: "harmonics", tablePosition: 0 };
 
 // The starting sound: one plain sine; the other slots wait in reserve.
@@ -220,6 +225,7 @@ export const initialPatchState = {
   filter2Routing: "serial",
   voiceMode: "poly",
   glideTime: 0.08,
+  noteLength: "key",
   ottEnabled: false,
   ottDepth: 0.5,
   noiseLevel: 0,

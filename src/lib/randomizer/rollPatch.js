@@ -20,6 +20,7 @@ import {
   transientOptions,
 } from "../patchDefaults.js";
 import { drumRecipe } from "../drumPatches.js";
+import { fxRecipe } from "../fxPatches.js";
 import { applyDrumRecipe } from "../drumRecipe.js";
 import { addFilterEnvelope, addPitchDrop, getSpacePan, getTypeNoiseColor } from "../upgrade.js";
 import { builtInTables } from "../wavetables.js";
@@ -109,7 +110,8 @@ function shapeDrum(drum, { character = {}, motion = {}, space, lfo, delay, choru
     ring: addRing ? { mix: rand(0.12, 0.35, 2), ratio: pick(ringRatios) } : drum.ring,
     // Dry stays dry: Character's extra reverb scales with the room too.
     reverb: clamp(Number(((drum.reverb + (character.reverb ?? 0)) * roomFactor).toFixed(2)), 0, 0.6),
-    reverbDecay: rand(...space.reverbDecay, 2),
+    // FX keep a long enough room for their tails (reverbDecayFloor).
+    reverbDecay: Math.max(drum.reverbDecayFloor ?? 0, rand(...space.reverbDecay, 2)),
     object: object && { ...object, decay: Number((object.decay * length).toFixed(2)) },
     lfo,
     delay,
@@ -150,7 +152,7 @@ function roll(patch, { categories, isLocked, tempo }) {
     setDistortionType, setBitcrushBits, setBitcrushAmount, setRingModRatio, setRingModMix, setToneCutoff,
     setToneResonance, setReverbDecay, setReverbMix, setNoiseEnabled, setChorusEnabled, setDelayEnabled,
     setBitcrushEnabled, setRingModEnabled, setReverbEnabled, setSynthType, setSynthCharacter, setSynthMotion,
-    setSynthSpace, setModal, setModulation, setDelaySync, setDelayDivision, setChorusSync, setChorusDivision, setSample,
+    setSynthSpace, setNoteLength, setModal, setModulation, setDelaySync, setDelayDivision, setChorusSync, setChorusDivision, setSample,
   } = setters;
   const setIfUnlocked = (setter, value, groupKey) => {
     if (!groupKey || !isLocked(groupKey)) setter(value);
@@ -176,7 +178,8 @@ function roll(patch, { categories, isLocked, tempo }) {
   // reverb, OTT, object and modulation, so the general roll below skips
   // those for drums and only rolls what the recipe leaves alone
   // (bitcrush, delay and chorus amounts, the sampler's region).
-  const drum = drumRecipe(type, mode);
+  // FX (lib/fxPatches) are recipes too, rolled and shaded the same way.
+  const drum = drumRecipe(type, mode) ?? fxRecipe(type, mode);
   const density = pick(densityOptions).id;
   const register = pick(registerOptions).id;
   const chance = (p) => Math.random() < p;
@@ -504,6 +507,8 @@ function roll(patch, { categories, isLocked, tempo }) {
     const monoRoll = Math.random();
     const monoChance = type === "bass" ? 0.4 : type === "lead" ? 0.3 : type === "pluck" ? 0.1 : 0;
     setVoiceMode(monoRoll < monoChance * 0.6 ? "legato" : monoRoll < monoChance ? "mono" : "poly");
+    // Pitched sounds follow the key (only FX recipes set a fixed length).
+    setNoteLength("key");
     setGlideTime(rand(0.03, quality.glideMax, 3));
   }
 

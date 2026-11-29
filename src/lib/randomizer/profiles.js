@@ -155,6 +155,8 @@ export const typeProfiles = {
   tom: { crush: 0.12, lfoTargets: ["pitch", "off"], lfoRate: [3, 10] },
   rim: { crush: 0.12, lfoTargets: ["off"], lfoRate: [0.1, 2] },
   perc: { crush: 0.12, lfoTargets: ["off", "pitch", "filter"], lfoRate: [0.2, 9] },
+  // FX play a recipe too (lib/fxPatches.js), shaded the same way as drums.
+  fx: { crush: 0.1, lfoTargets: ["off", "filter", "pitch"], lfoRate: [0.1, 8] },
 };
 
 // Character: what the sound sounds like. Everything an option does is here.

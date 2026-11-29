@@ -27,7 +27,7 @@ export function pitchDrop(semitones, seconds) {
 
 // A drum's modulation: its pitch drop; its body fade (the same curve turning
 // the first oscillator down over `bodyFade` seconds, so the body dies before
-// the rattle does); and, from Randomize, the Motion's LFO.
+// the rattle does); an FX sweep; and, from Randomize, the Motion's LFO.
 export function drumModulation(recipe) {
   const modulators = [];
   const routes = [];
@@ -38,6 +38,12 @@ export function drumModulation(recipe) {
   if (recipe.bodyFade) {
     modulators.push(createEnvelope("env2", { polarity: "unipolar", style: "curve", shape: fall, length: recipe.bodyFade }));
     routes.push({ source: "env2", target: "osc1.level", amount: 100 });
+  }
+  // An FX sweep (lib/fxPatches): one envelope over the note's length,
+  // routed to several targets at once.
+  if (recipe.sweep) {
+    modulators.push(createEnvelope("env3", { polarity: "unipolar", style: "curve", shape: recipe.sweep.shape, sync: true, division: recipe.sweep.division }));
+    recipe.sweep.routes.forEach(({ target, amount }) => routes.push({ source: "env3", target, amount }));
   }
   if (recipe.lfo) {
     const { target, rate, depth, free } = recipe.lfo;
@@ -51,7 +57,7 @@ export function drumModulation(recipe) {
   return { modulators, routes };
 }
 
-const layer = (changes) => ({ type: "sine", octave: 0, semi: 0, detune: 0, gain: 0.5, pan: 0, unison: 1, mod: "none", modAmount: 2, modRatio: 1, ...changes });
+export const layer = (changes) => ({ type: "sine", octave: 0, semi: 0, detune: 0, gain: 0.5, pan: 0, unison: 1, mod: "none", modAmount: 2, modRatio: 1, ...changes });
 const noNoise = { enabled: false, level: 0, filterType: "bandpass", color: 2500, resonance: 0.8, snap: "off", decay: 0 };
 
 // The patch for one percussive type, or null for other types. `mode` is
@@ -242,6 +248,7 @@ export function recipeToSound(recipe, { tempo = 120 } = {}) {
     filter2Routing: "serial",
     voiceMode: "poly",
     glideTime: 0,
+    noteLength: recipe.noteLength ?? "key",
     modal: { ...createDefaultModal(), ...(recipe.object ? { ...recipe.object, enabled: true } : { enabled: false }) },
     modulation,
     noiseEnabled: recipe.noise.enabled,

@@ -36,6 +36,7 @@ import {
 import "./App.css";
 import { usePatchHistory } from "./state/usePatchHistory.js";
 import {
+  divisionSeconds,
   getCurveLength,
   getLfoRate,
   getModulatorLabel,
@@ -121,7 +122,7 @@ import {
 } from "./lib/shapes.js";
 import { builtInTables, getOscillatorTableSpec, getTablePreview } from "./lib/wavetables.js";
 import { addFilterEnvelope, soundVersion } from "./lib/upgrade.js";
-import { waveTypes, filterTypes, filter2Types, vowelLabels, fmRatios, distortionTypes, synthTypeOptions, characterOptions, motionOptions, spaceOptions, randomizeAxisLocks, effectLockKeys, voiceLockKeys, modulationLockKeys, sourceLockKeys, shapingLockKeys, noiseFilterTypes, noiseSnaps, ringRatios, chromaticNotes, rootOptions, maxLiveVoices, initPatch, initialPatchState } from "./lib/patchDefaults.js";
+import { noteLengths, waveTypes, filterTypes, filter2Types, vowelLabels, fmRatios, distortionTypes, synthTypeOptions, characterOptions, motionOptions, spaceOptions, randomizeAxisLocks, effectLockKeys, voiceLockKeys, modulationLockKeys, sourceLockKeys, shapingLockKeys, noiseFilterTypes, noiseSnaps, ringRatios, chromaticNotes, rootOptions, maxLiveVoices, initPatch, initialPatchState } from "./lib/patchDefaults.js";
 import { isTextEntry } from "./lib/dom.js";
 import { clamp, formatSeconds, sanitizeFileName } from "./lib/helpers.js";
 import { noteNameToMidi, midiToFrequency, getScaleKeyboard } from "./lib/notes.js";
@@ -139,6 +140,8 @@ function App() {
     oscillators, attack, decay, sustain, release, filterEnabled, driveEnabled, filterType, oscillatorsEnabled,
     sourcesEnabled, shapingEnabled, voiceEnabled, filterSectionEnabled, modulationEnabled, effectsEnabled, filterCutoff, filterResonance, filterDrive, filterVowel,
     filter2Enabled, filter2Type, filter2Cutoff, filter2Resonance, filter2Routing, voiceMode, glideTime,
+    // Patches from before note lengths have none: they follow the key.
+    noteLength = "key",
     ottEnabled, ottDepth, noiseLevel, noiseFilterType, noiseColor, noiseResonance, noiseSnap, noiseDecay, drive,
     chorusMix, chorusRate, chorusDepthMs, delayTime, delayFeedback, delayMix, distortionType,
     bitcrushBits, bitcrushAmount, ringModRatio, ringModMix, toneCutoff, toneResonance, reverbDecay, reverbMix, noiseEnabled,
@@ -150,7 +153,7 @@ function App() {
     setOscillators, setAttack, setDecay, setSustain, setRelease, setFilterEnabled, setDriveEnabled, setFilterType,
     setSourcesEnabled, setShapingEnabled, setOscillatorsEnabled, setVoiceEnabled, setFilterSectionEnabled, setModulationEnabled, setEffectsEnabled, setFilterCutoff,
     setFilterResonance, setFilterDrive, setFilterVowel, setFilter2Enabled, setFilter2Type, setFilter2Cutoff,
-    setFilter2Resonance, setFilter2Routing, setVoiceMode, setGlideTime, setOttEnabled, setOttDepth,
+    setFilter2Resonance, setFilter2Routing, setVoiceMode, setGlideTime, setNoteLength, setOttEnabled, setOttDepth,
     setNoiseLevel, setNoiseFilterType, setNoiseColor, setNoiseResonance, setNoiseSnap, setNoiseDecay, setDrive,
     setChorusMix, setChorusDepthMs, setDelayFeedback,
     setDelayMix, setDistortionType, setBitcrushBits, setBitcrushAmount, setRingModRatio, setRingModMix,
@@ -752,6 +755,7 @@ function App() {
     decay: voiceEnabled && shapingEnabled ? decay : 0.001,
     sustain: voiceEnabled && shapingEnabled ? sustain : 1,
     release: voiceEnabled && shapingEnabled ? release : 0.02,
+    noteLength: voiceEnabled && shapingEnabled ? noteLength : "key",
     filterEnabled: filterEnabled && filterSectionEnabled && shapingEnabled,
     filterType,
     filterCutoff,
@@ -913,6 +917,16 @@ function App() {
   // last note; legato also slides an already-sounding voice instead of
   // retriggering it. Held notes stack, so releasing one returns to the last.
   function noteOn(frequency, { velocity = 1, sound: soundOverride = null } = {}) {
+    // A fixed note length plays its own voice for that long, whatever the
+    // key does (letting go early doesn't cut it; holding on doesn't extend
+    // it), so a riser always rises for its bars.
+    const fixedLength = (soundOverride ?? sound).noteLength;
+    if (fixedLength && fixedLength !== "key") {
+      const voice = triggerNote(frequency, { velocity, soundOverride });
+      if (!voice) return null;
+      setTimeout(() => releaseVoice(voice), divisionSeconds(fixedLength, autoTempo) * 1000);
+      return { fixedLength: true };
+    }
     if (voiceMode === "poly" || !voiceEnabled || !shapingEnabled) {
       const voice = triggerNote(frequency, { velocity, soundOverride });
       return voice ? { voice } : null;
@@ -938,7 +952,7 @@ function App() {
   }
 
   function noteOff(handle) {
-    if (!handle) return;
+    if (!handle || handle.fixedLength) return;
     if (handle.voice) {
       releaseVoice(handle.voice);
       return;
@@ -1295,7 +1309,7 @@ function App() {
         vowel: filterVowel,
         filter2: { enabled: filter2Enabled, type: filter2Type, cutoff: filter2Cutoff, resonance: filter2Resonance, routing: filter2Routing },
       },
-      voice: { mode: voiceMode, glide: glideTime },
+      voice: { mode: voiceMode, glide: glideTime, length: noteLength },
       modulation: { version: 2, ...modulation },
       object: modal,
       // The sampler's settings; its audio goes beside the patch as a wav.
@@ -1854,7 +1868,7 @@ function App() {
       title="Voice"
       icon={<Music size={15} />}
       preview={<WavePreview values={envelopeDisplaySamples(Math.max(attack, 0.006), decay, sustain, release)} />}
-      summary={`A ${formatSeconds(attack)} · D ${formatSeconds(decay)} · S ${sustain.toFixed(2)} · R ${formatSeconds(release)} · ${voiceMode === "poly" ? "poly" : `${voiceMode}, glide ${formatSeconds(glideTime)}`}`}
+      summary={`A ${formatSeconds(attack)} · D ${formatSeconds(decay)} · S ${sustain.toFixed(2)} · R ${formatSeconds(release)} · ${voiceMode === "poly" ? "poly" : `${voiceMode}, glide ${formatSeconds(glideTime)}`}${noteLength === "key" ? "" : ` · ${shaperDivisions[noteLength]?.label ?? noteLength}`}`}
       open={isSectionOpen("voice")}
       onToggle={() => toggleSection("voice")}
       enabled={voiceEnabled}
@@ -1887,6 +1901,18 @@ function App() {
         {voiceMode === "legato" && "One note at a time; overlapping notes slide without restarting (808 slides)."}
       </p>
       <SliderControl info="glide" label="Glide" value={glideTime} min={0} max={1} step={0.005} unit="s" decimals={3} disabled={isLocked("group-voice") || voiceMode === "poly"} onChange={setGlideTime} />
+      <div className="param-grid">
+        <label className="select-label stacked">
+          <span className="control-label"><InfoTip id="noteLength" value={noteLength}>Length</InfoTip></span>
+          <select value={noteLength} disabled={isLocked("group-voice")} onChange={(e) => setNoteLength(e.target.value)}>
+            {noteLengths.map((length) => (
+              <option key={length} value={length}>
+                {length === "key" ? "Key (while held)" : shaperDivisions[length].label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
     </Section>
   );
 

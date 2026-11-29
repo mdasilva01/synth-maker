@@ -10,6 +10,7 @@
 // tails and all, and play once.
 
 import { clamp } from "../lib/helpers.js";
+import { divisionSeconds } from "../lib/modulation.js";
 import { midiToFrequency } from "../lib/notes.js";
 
 export const exportRootNotes = Array.from({ length: 30 }, (_, i) => 21 + i * 3);
@@ -24,7 +25,7 @@ export function zoneKeyRange(root) {
 
 // Whether the sound holds while the key is down.
 export function sustains(sound) {
-  return sound.sustain > 0.02;
+  return sound.sustain > 0.02 && !fixedSeconds(sound);
 }
 
 const loopSeconds = 1.2;
@@ -52,15 +53,25 @@ function loopLength(frequency, sampleRate) {
   return best;
 }
 
+// A fixed note length (see noteLengths), in seconds at the sound's tempo;
+// 0 when the note follows the key.
+function fixedSeconds(sound) {
+  return sound.noteLength && sound.noteLength !== "key" ? divisionSeconds(sound.noteLength, sound.tempo) : 0;
+}
+
 // How long a sound that plays once needs: attack and decay, then any reverb
 // or delay tail.
 function oneShotSeconds(sound) {
   let tail = 0.3;
+  // A fixed-length note plays its length, then its release.
+  const fixed = fixedSeconds(sound);
+  if (fixed) tail += clamp(sound.release, 0.045, 2.5);
   if (sound.effectsEnabled !== false) {
     if (sound.reverbEnabled && sound.reverbMix > 0) tail = Math.max(tail, sound.reverbDecay * 1.2);
     if (sound.delayEnabled && sound.delayMix > 0) tail = Math.max(tail, 0.5 + sound.delayFeedback * 4);
   }
-  return clamp(Math.max(sound.attack, 0.001) + sound.decay + tail, 0.3, 8);
+  const body = fixed || Math.max(sound.attack, 0.001) + sound.decay;
+  return clamp(body + tail, 0.3, fixed ? 24 : 8);
 }
 
 // Where the held part of a sustaining sound starts: once the attack and
@@ -114,7 +125,7 @@ function trimSilence(channels, sampleRate) {
 export async function recordZone(sound, root, render) {
   const frequency = midiToFrequency(root);
   if (!sustains(sound)) {
-    const buffer = await render(frequency, oneShotSeconds(sound), null);
+    const buffer = await render(frequency, oneShotSeconds(sound), fixedSeconds(sound) || null);
     const raw = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
     return { root, sampleRate: buffer.sampleRate, channels: trimSilence(raw, buffer.sampleRate), loop: null };
   }

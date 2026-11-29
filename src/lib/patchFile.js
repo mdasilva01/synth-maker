@@ -4,7 +4,7 @@ import JSZip from "jszip";
 import { clamp } from "./helpers.js";
 import { sanitizeModal } from "./modal.js";
 import { divisionSeconds, readModulation, sanitizeModulation } from "./modulation.js";
-import { characterOptions, distortionTypes, filter2Types, filterTypes, fmRatios, initialOscillators, initialPatchState, motionOptions, noiseFilterTypes, noiseSnaps, spaceOptions, synthTypeOptions, voiceModes, waveTypes } from "./patchDefaults.js";
+import { noteLengths, characterOptions, distortionTypes, filter2Types, filterTypes, fmRatios, initialOscillators, initialPatchState, motionOptions, noiseFilterTypes, noiseSnaps, spaceOptions, synthTypeOptions, voiceModes, waveTypes } from "./patchDefaults.js";
 import { getSample, sanitizeSample } from "./sampleTables.js";
 import { delayDivisions, nearestDivision, sanitizeShape, shaperDivisions } from "./shapes.js";
 import { soundVersion, upgradeSound } from "./upgrade.js";
@@ -115,6 +115,7 @@ export function readPatch(json, { sampleId = null } = {}) {
     filter2Routing: importedFilter2.routing === "parallel" ? "parallel" : "serial",
     voiceMode: pickFrom(voiceModes, importedVoice.mode, "poly"),
     glideTime: num(importedVoice.glide, 0.08, 0, 1),
+    noteLength: noteLengths.includes(importedVoice.length) ? importedVoice.length : "key",
     ottEnabled: Boolean(modifiers.ott?.enabled),
     ottDepth: num(modifiers.ott?.depth, 0.5, 0, 1),
     // Older patches (one LFO, three shapers, mod matrix) convert to modulators.
