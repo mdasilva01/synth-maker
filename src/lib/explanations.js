@@ -192,6 +192,12 @@ export const explanations = {
     now: (v) => (Number(v) === 0 ? "Now: at the note you play." : `Now: ${Math.abs(v)} octave${Math.abs(v) === 1 ? "" : "s"} ${v > 0 ? "above" : "below"} the note you play.`),
     interacts: "Keep higher layers quieter than the main one, or the whole sound seems to jump up an octave.",
   },
+  semi: {
+    title: "Semi",
+    short: "Tunes this source up or down by whole semitones (piano keys), up to two octaves either way. +7 puts it a fifth above the note, +12 an octave, +19 an octave and a fifth; layered under the main oscillator, that turns one key into a chord or an organ-like stack.",
+    now: (v) => (Number(v) === 0 ? "Now: on the note (plus its octave)." : `Now: ${Math.abs(v)} semitone${Math.abs(v) === 1 ? "" : "s"} ${v > 0 ? "above" : "below"}.`),
+    interacts: "Adds to Octave and Detune. Fifths (+7) and octaves (+12) blend into one sound; thirds (+3, +4) make it a chord.",
+  },
   detune: {
     title: "Detune",
     short: "Nudges the pitch slightly sharp or flat, in cents (100 cents is one piano key). A few cents away from another oscillator, the two drift in and out of step, which makes the sound shimmer and widen.",

@@ -203,6 +203,14 @@ export function Oscilloscope({ analyserRef, getHeldNotes, getLimiter, on = true,
         if (!shownSamples || shownSamples.length !== pointCount + 1) shownSamples = null;
         const nextSamples = new Float32Array(pointCount + 1);
         const tracePoints = [];
+        // Both ends sit on the centre line: over the outer edge the
+        // trace eases (raised cosine) from the wave into the middle, so the
+        // ends stay put whatever the wave does there. About 1.5% each side.
+        const edgePoints = Math.max(3, Math.round(pointCount * 0.015));
+        const edgeWeight = (i) => {
+          const fromEdge = Math.min(i, pointCount - i);
+          return fromEdge >= edgePoints ? 1 : 0.5 - 0.5 * Math.cos((Math.PI * fromEdge) / edgePoints);
+        };
         for (let i = 0; i <= pointCount; i++) {
           const position = drawStart + (i / pointCount) * drawSpan;
           const index = Math.floor(position);
@@ -210,7 +218,7 @@ export function Oscilloscope({ analyserRef, getHeldNotes, getLimiter, on = true,
           let sample = data[index] + ((data[Math.min(index + 1, data.length - 1)] ?? 0) - data[index]) * fraction;
           if (shownSamples) sample = shownSamples[i] + (sample - shownSamples[i]) * 0.5;
           nextSamples[i] = sample;
-          if (showing) tracePoints.push({ x: (i / pointCount) * width, y: clamp(height / 2 - sample * height * 0.45, 2, height - 2) });
+          if (showing) tracePoints.push({ x: (i / pointCount) * width, y: clamp(height / 2 - sample * edgeWeight(i) * height * 0.45, 2, height - 2) });
         }
         shownSamples = nextSamples;
         let peak = 0;

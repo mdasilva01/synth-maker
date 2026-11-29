@@ -43,7 +43,7 @@ export function oscillatorMixSamples(oscillators) {
   const signed = new Float32Array(COUNT);
   for (let i = 0; i < COUNT; i++) {
     const t = (i / (COUNT - 1)) * 2;
-    signed[i] = active.reduce((sum, osc, k) => sum + osc.gain * cycles[k]((t * 2 ** osc.octave) % 1), 0);
+    signed[i] = active.reduce((sum, osc, k) => sum + osc.gain * cycles[k]((t * 2 ** (osc.octave + (osc.semi ?? 0) / 12)) % 1), 0);
   }
 
   return toDisplay(signed);

@@ -76,6 +76,7 @@ export function readPatch(json, { sampleId = null } = {}) {
         added: Boolean(imported.added ?? imported.enabled ?? fallbackOsc.added),
         type: pickFrom(waveTypes, imported.type, fallbackOsc.type),
         octave: num(imported.octave, fallbackOsc.octave, -2, 2),
+        semi: Math.round(num(imported.semi, 0, -24, 24)),
         detune: num(imported.detune, fallbackOsc.detune, -50, 50),
         gain: num(imported.gain, fallbackOsc.gain, 0, 0.8),
         pan: num(imported.pan, 0, -1, 1),

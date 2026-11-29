@@ -128,6 +128,7 @@ export const initPatch = {
     added: index === 0,
     type: "sine",
     octave: 0,
+    semi: 0,
     detune: 0,
     gain: index === 0 ? 0.5 : 0.2,
     pan: 0,
@@ -182,7 +183,7 @@ export function withAddedFlags(oscillators) {
 }
 
 // Unison copies, FM/sync modulation, and the wavetable (for Table waves).
-export const oscillatorDefaults = { pan: 0, unison: 1, unisonSpread: 20, skew: 0, mod: "none", modAmount: 2, modRatio: 1, table: "harmonics", tablePosition: 0 };
+export const oscillatorDefaults = { semi: 0, pan: 0, unison: 1, unisonSpread: 20, skew: 0, mod: "none", modAmount: 2, modRatio: 1, table: "harmonics", tablePosition: 0 };
 
 // The starting sound: one plain sine; the other slots wait in reserve.
 export const initialOscillators = withAddedFlags(

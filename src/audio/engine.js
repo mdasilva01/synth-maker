@@ -44,8 +44,14 @@ export function samplerOscillators(sample) {
   }));
 }
 
+// Where an oscillator sits from the played note, in octaves: its octave
+// plus its coarse tune (semitones).
+export function oscillatorOctaves(oscillator) {
+  return (oscillator.octave ?? 0) + (oscillator.semi ?? 0) / 12;
+}
+
 export function getOscillatorFrequency(baseFrequency, oscillator) {
-  return baseFrequency * octaveToMultiplier(oscillator.octave) * centsToMultiplier(oscillator.detune);
+  return baseFrequency * octaveToMultiplier(oscillatorOctaves(oscillator)) * centsToMultiplier(oscillator.detune);
 }
 
 const periodicWaveCache = new WeakMap();
@@ -368,7 +374,7 @@ export function getPatchInputGain({
   let filteredPower = 0;
 
   enabledOscillators.forEach((osc) => {
-    const oscFrequency = baseFrequency * 2 ** osc.octave;
+    const oscFrequency = baseFrequency * 2 ** oscillatorOctaves(osc);
     // Table oscillators are estimated by their first wave (a Morph pair) or
     // as a saw (built-in tables are mostly bright).
     const waveType = osc.type === "table" ? (osc.table === "pair" ? osc.tablePair?.a?.type : "saw") : osc.type;
@@ -1146,7 +1152,7 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
   const filterStage1 = filterOn ? createFilterStage(audioContext, { ...stage1Settings, keytrackCents, now }) : createBypassStage(audioContext);
   const filterStage2 = filter2Enabled ? createFilterStage(audioContext, { ...stage2Settings, keytrackCents, now }) : null;
   const filterOut = audioContext.createGain();
-  const lowestOctave = enabledOscillators.length > 0 ? Math.min(...enabledOscillators.map((osc) => osc.octave)) : 0;
+  const lowestOctave = enabledOscillators.length > 0 ? Math.min(...enabledOscillators.map(oscillatorOctaves)) : 0;
   const keytrackHz = baseFrequency * 2 ** lowestOctave;
   // The note's own level; leveling happens once, on the shared effects bus.
   const outputLeveler = createVoiceOutput(audioContext, now, destination, outputGain);

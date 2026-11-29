@@ -86,7 +86,7 @@ export function cutoffAt(t, sound, context) {
 // Seconds per repeat of the lowest oscillator, so frames can start on a
 // whole period and the waveform holds still.
 export function lowestPeriod(sound, baseFrequency) {
-  const octaves = sound.oscillators.filter((osc) => osc.enabled).map((osc) => osc.octave);
+  const octaves = sound.oscillators.filter((osc) => osc.enabled).map((osc) => osc.octave + (osc.semi ?? 0) / 12);
   if (sound.sample?.enabled && sound.sample.tables?.length) octaves.push(sound.sample.octave ?? 0);
   return 1 / (baseFrequency * 2 ** (octaves.length ? Math.min(...octaves) : 0));
 }
@@ -221,14 +221,15 @@ export function buildFormulaTree(sound, context, t, { ottDepth = 0 } = {}) {
   ];
 
   const oscillatorNodes = enabledOscillators.map((osc, index) => {
-    const frequency = f0 * 2 ** osc.octave * 2 ** (osc.detune / 1200);
+    const semi = osc.semi ?? 0;
+    const frequency = f0 * 2 ** osc.octave * 2 ** (semi / 12) * 2 ** (osc.detune / 1200);
     const unison = Math.max(1, Math.round(osc.unison || 1));
     const isTable = osc.type === "table";
     const skewed = Math.abs(osc.skew ?? 0) > 0.001;
     const wave = String.raw`${isTable ? String.raw`T_\text{${tableName(osc)}}` : String.raw`w_\text{${osc.type}}`}${skewed ? String.raw`\circ\phi` : ""}`;
     const phase = osc.mod === "fm" && osc.modAmount > 0 ? String.raw`2\pi \!\int\! \big(f + ${n(osc.modAmount)} f_m \sin 2\pi f_m t\big)dt` : String.raw`2\pi\,${n(frequency, 2)}\,t`;
     const children = [
-      { id: `osc${osc.id}-f`, title: "f", tex: String.raw`${n(f0, 2)} \cdot 2^{${osc.octave}} \cdot 2^{${osc.detune}/1200} = ${n(frequency, 2)}\ \text{Hz}` },
+      { id: `osc${osc.id}-f`, title: "f", tex: String.raw`${n(f0, 2)} \cdot 2^{${osc.octave}}${semi ? String.raw` \cdot 2^{${semi}/12}` : ""} \cdot 2^{${osc.detune}/1200} = ${n(frequency, 2)}\ \text{Hz}` },
       isTable
         ? {
             id: `osc${osc.id}-w`,

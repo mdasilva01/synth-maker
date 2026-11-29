@@ -1,13 +1,14 @@
 // Applying a drum recipe (lib/drumPatches) to the patch.
 
-import { builtinSources, createEnvelope, sanitizeModulation } from "./modulation.js";
+import { builtinSources, sanitizeModulation } from "./modulation.js";
+import { drumModulation } from "./drumPatches.js";
 
 // Applies a drum recipe (lib/drumPatches) to the patch, part by part,
 // wherever that part isn't locked.
 export function applyDrumRecipe(drum, setters, isLocked) {
   const {
     setOscillators, setAttack, setDecay, setSustain, setRelease, setVoiceMode, setFilterEnabled, setFilterType, setFilterCutoff,
-    setFilterResonance, setFilterDrive, setFilter2Enabled, setNoiseEnabled, setNoiseLevel, setNoiseFilterType, setNoiseColor,
+    setFilterResonance, setFilterDrive, setFilter2Enabled, setFilter2Type, setFilter2Cutoff, setFilter2Resonance, setFilter2Routing, setNoiseEnabled, setNoiseLevel, setNoiseFilterType, setNoiseColor,
     setNoiseResonance, setNoiseSnap, setNoiseDecay, setDriveEnabled, setDrive, setDistortionType, setToneCutoff, setToneResonance,
     setRingModEnabled, setRingModMix, setRingModRatio, setChorusEnabled, setDelayEnabled, setReverbEnabled, setReverbMix,
     setReverbDecay, setOttEnabled, setModal, setModulation,
@@ -35,7 +36,14 @@ export function applyDrumRecipe(drum, setters, isLocked) {
     setFilterCutoff(drum.filter.cutoff);
     setFilterResonance(drum.filter.resonance);
     setFilterDrive(0);
-    setFilter2Enabled(false);
+    // A second filter only where the recipe has one (hats and cymbals).
+    setFilter2Enabled(Boolean(drum.filter2));
+    if (drum.filter2) {
+      setFilter2Type(drum.filter2.type);
+      setFilter2Cutoff(drum.filter2.cutoff);
+      setFilter2Resonance(drum.filter2.resonance);
+      setFilter2Routing("serial");
+    }
   }
   if (!isLocked("group-noise")) {
     setNoiseEnabled(drum.noise.enabled);
@@ -60,8 +68,9 @@ export function applyDrumRecipe(drum, setters, isLocked) {
       setRingModRatio(drum.ring.ratio);
     }
   }
-  setIfUnlocked(setChorusEnabled, false, "group-chorus");
-  setIfUnlocked(setDelayEnabled, false, "group-delay");
+  // Off unless the Space brought them in (see shapeDrum in the randomizer).
+  setIfUnlocked(setChorusEnabled, Boolean(drum.chorus), "group-chorus");
+  setIfUnlocked(setDelayEnabled, Boolean(drum.delay), "group-delay");
   if (!isLocked("group-reverb")) {
     setReverbEnabled(drum.reverb > 0);
     setReverbMix(drum.reverb);
@@ -70,13 +79,8 @@ export function applyDrumRecipe(drum, setters, isLocked) {
   setIfUnlocked(setOttEnabled, false, "group-ott");
   if (!isLocked("group-object")) setModal((current) => ({ ...current, enabled: Boolean(drum.object), ...(drum.object ?? {}) }));
   if (!isLocked("group-modulators") && !isLocked("group-routing")) {
-    // Only the pitch drop: nothing else should wobble a drum.
-    const modulators = [];
-    const routes = [];
-    if (drum.pitch) {
-      modulators.push(createEnvelope("env1", { polarity: "unipolar", style: "curve", shape: drum.pitch.shape, length: drum.pitch.seconds }));
-      routes.push({ source: "env1", target: "pitch", amount: drum.pitch.semitones });
-    }
+    // The pitch drop, body fade and Motion LFO (see drumModulation).
+    const { modulators, routes } = drumModulation(drum);
     setModulation((current) => sanitizeModulation({ modulators, routes: [...routes, ...current.routes.filter((route) => builtinSources.some((source) => source.id === route.source))] }));
   }
 }
