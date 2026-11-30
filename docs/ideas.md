@@ -6,7 +6,7 @@ A running list of ideas for later. Each one is a sketch, not a decision.
 
 The idea: show the whole sound as a tree.
 
-- **Branches** are the sound sources: each oscillator, noise, the sampler, the object (modal).
+- **Branches** are the sound sources: each oscillator, noise, the object (modal), and the sampler if it returns.
 - **Leaves** on a branch are what affects only that source: wave, octave, detune, level, pan, unison, FM, table position.
 - **The trunk** is where the sources mix into one voice.
 - **Roots** are what affects every source together: the filter, the volume envelope, voicing (mono, legato, glide), effects, OTT.
@@ -75,7 +75,7 @@ Under the hood:
 - `src/lib/lessons.js` holds the lessons as data: each step has a `check(patch)` and a `showMe(patch)`.
 - Controls get `data-guide` attributes so the spotlight can find them.
 - Progress is kept in localStorage.
-- At the end, all ten sounds export as one Logic SoundFont pack.
+- At the end, all ten sounds are kept, and can go to Logic as a kit (see Export kit below).
 
 Mock-up of lesson 1 (private): https://claude.ai/artifact/JUM4HFFVCD9JSWHLd9dhw4
 
@@ -100,15 +100,78 @@ The idea: clouds drifting across the title screen's sky, with occasional distant
   - Keep flashes dim and infrequent; bright, repeated flashing is an accessibility (photosensitivity) problem.
   - Draw on one canvas and pause when the tab is hidden.
 
+## Logic live link: Logic plays Foliage itself
+
+The idea: Logic drives Foliage like a hardware synth. A Logic track sends notes to Foliage running in Chrome, and Foliage's audio comes back into that track. Nothing is sampled, so it's the exact engine: velocity, LFOs, randomness, glide and Length all behave as on the website. It fits pattern mode, since the Step Sequencer drives it the same way playing would.
+
+```
+Logic pattern region ──MIDI──▶ IAC Driver ──▶ Chrome: Foliage
+       ▲                                         │
+       └──────audio── BlackHole ◀────────────────┘
+```
+
+- **The pieces:**
+  - **IAC Driver** (built into macOS) carries MIDI. Switch it on once in Audio MIDI Setup → Show MIDI Studio → IAC Driver → Device is online.
+  - **BlackHole** (free, existential.audio) carries the audio back.
+  - In Logic, the **External Instrument** plugin on a track: MIDI out to IAC Bus 1, audio in from BlackHole.
+- **In Foliage, a "Logic link" panel:**
+  - MIDI input picker (Web MIDI): note on/off, velocity, pitch bend, sustain.
+  - Audio output picker (the AudioContext's `setSinkId`), so only Foliage goes to BlackHole.
+  - Follow Logic's **MIDI clock**, so Foliage's BPM (synced LFOs, delay, Length, FX sweeps) tracks Logic's tempo, tempo changes included.
+- **Later:** MIDI channel → kept sound, so one tab serves several pattern tracks (bass on 1, kick on 2…), or a kit mode that maps keys to kept sounds for one Drum Machine Designer–style pattern.
+- **Care:**
+  - Round-trip latency of about 10–30 ms: set a small negative track delay in Logic once.
+  - Logic has one audio input device: to record a mic in the same session, combine the interface and BlackHole into an Aggregate Device.
+  - Bounces run in real time; the sound isn't saved in the Logic project (keep the patch beside it), and the tab must stay open.
+  - Chrome slows timers in hidden tabs: time note endings (Length) on the audio clock, not `setTimeout`.
+- **Effort:** about a day for MIDI in, the output picker and clock sync.
+
+Related, for the same goal:
+
+- **Export kit:** kept sounds as one-shot WAVs in a zip, one per Drum Machine Designer pad, for pattern regions that live inside Logic (saved with the project, offline bounce).
+- **An Audio Unit plugin:** the engine's DSP as one C++ or Rust core, built as WebAssembly for the website and as an AU (via JUCE) for Logic, with the v5 patch format as the contract between them. Start with a spike: one oscillator, filter and envelope playing a v5 patch in Logic.
+
+## Describe a sound: text in, a Foliage patch out
+
+The idea: type "a buzzy bass that's frying eggs" and get a real, editable Foliage sound. Rules make the candidates, judges score them, and you steer by ear in rounds. No model makes audio; the engine plays everything, so every result can be tweaked, kept and exported to Logic.
+
+- **Words to choices (rules):**
+  - Words map onto the randomizer's existing choices: "bass" → Type, "buzzy" → Character.
+  - A small sentence-embedding model (MiniLM-sized, in the browser) matches unfamiliar words to the nearest option, so "grimy" lands on gritty.
+  - Rules handle structure and negation ("not too bright"), which audio–text models get wrong.
+  - Words with no option yet ("frying eggs") are where new sound sources could come in: sizzle and crackle, or the object's materials for "glass" or "wooden".
+- **Candidates:** the seeded `rollPatch` rolls within those choices, so every candidate is playable. Still needed: a "small variations of this patch" function, in between `rollPatch` and Chaos.
+- **Three judges, each on what it's good at:**
+  1. **Acoustic measurements** for the core timbre words. Bright/dark tracks the spectral centroid, rough/smooth tracks roughness, and thick/thin tracks low-end energy. These are fast, exact and free.
+  2. **CLAP** for sources and metaphors ("frying", "rain", "metallic"), scored against a few rewordings of the prompt minus a contrasting prompt, so the winner can't just exploit CLAP's quirks.
+  3. **Your picks:** a small model learns your taste from every choice. The randomizer's own rolls give free starting labels, since each knows its Character.
+- **Rounds:**
+  - **CLAP alone first:** roll 20 sounds, keep the best 5, vary them, and repeat with smaller rounds (20, 10, 10…), stopping when the best score stops improving. The best sound so far plays after round 1.
+  - **Then you choose:** hear 3 candidates that sound different from each other and pick one. The next round varies your pick, while CLAP keeps the variations on the prompt.
+- **Prior work:**
+  - [CTAG](https://arxiv.org/abs/2406.00294) (ICML 2024): CLAP plus a search over a 78-parameter synth.
+  - [SynthScribe](https://arxiv.org/abs/2312.04690): searches synth patch libraries with CLAP.
+  - [Text2FX](https://arxiv.org/abs/2409.18847) (ICASSP 2025): maps text to effect settings with CLAP.
+
+  None combines rules, rounds and your picks.
+- **Caveats (checked November 2026):**
+  - **Download size.** The base CLAP files for Transformers.js are about 300–500 MB (the [music version](https://huggingface.co/Xenova/larger_clap_music_and_speech) is similar). It would need the quantized version, loading only when asked, or a server.
+  - **Speed unmeasured.** There's no published benchmark of CLAP on WebGPU; 5–15 s for the rounds is a guess. Firefox and Safari still need flags for WebGPU.
+  - **No timbre benchmark.** Nobody ranks audio–text models on synth timbre. [MAEB](https://arxiv.org/html/2602.16008v1) finds CLAP still best on everyday-sound retrieval. Newer models (e.g. [WavLink](https://arxiv.org/abs/2601.15118)) beat it by a few points, but not on music.
+  - **Bag of words.** ["Don't CLAP"](https://arxiv.org/pdf/2609.30540) (2026) confirms music–text models ignore word order and which word describes what, so rules must carry structure.
+  - **Brightness is weak in CLAP.** [A DAFx 2026 probe](https://arxiv.org/abs/2607.03806) finds reverb and loudness clearly encoded, but spectral centroid only non-linearly, which is why measurement judges bright/dark.
+- **First steps:**
+  1. **Benchmark:** time one offline render plus one CLAP score in the browser. That decides browser or server.
+  2. **The judge test:** render a few hundred rolls whose Character is known, and see how often each judge recovers it (LAION CLAP, its music version, MS-CLAP and the acoustic measurements). This shows which to trust for which words.
+
 ## Smaller ideas and to-dos
 
-- Test the SoundFont export in Logic properly.
-- A built-in library of starter sounds.
-- Automated tests: the patch file, the SoundFont writer, `sanitizeModulation`.
-- Move Randomize and Chaos out of `App.jsx` into `src/lib/randomize.js`.
+- Confirm the WAV export (30 roots + Zone per File + automap) plays the right notes in Logic.
+- A built-in library of starter sounds, perhaps from the best kept sounds.
+- More automated tests: `sanitizeModulation`, the WAV export's root keys.
 - Split voice handling into `src/audio/voices.js`.
-- Envelope curve shapes and a hold stage.
-- MIDI keyboard input.
+- A hold stage on the envelopes (a format change: needs a version bump). Curves are covered by bends on drawn shapes.
+- MIDI keyboard input (comes with the Logic live link's Web MIDI).
 - Record what you play to a WAV file.
 - An arpeggiator.
 - Hosting it publicly: free, maybe ads later.

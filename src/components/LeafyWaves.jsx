@@ -47,6 +47,8 @@ const layers = [
   { id: "mid", stems: 16, scale: 0.85, autumn: 0.12, blur: 0, sway: 0.03 },
   { id: "near", stems: 10, scale: 1.1, autumn: 0.16, blur: 0, sway: 0.055 },
 ];
+// The gap between leaves along a branch, as a share of their length.
+const leafSpacing = 0.42;
 
 // A small seeded random (mulberry32): the same numbers for the same seed.
 function seeded(seed) {
@@ -110,7 +112,7 @@ function growBranch(bush, layer, rng, plant, x, y, angle, length, thickness, gen
 
   // Leaves along the outer part, alternating sides, plus one at the tip.
   const leafSize = layer.scale * rand(13, 19) * (generation === 0 ? 1.1 : 1);
-  const spacing = leafSize * (layer.spacing ?? 0.42);
+  const spacing = leafSize * leafSpacing;
   let side = rng.chance(0.5) ? -1 : 1;
   for (let along = length * (generation === 0 ? 0.18 : 0.12); along < length; along += spacing * rand(0.8, 1.2)) {
     const spot = at(along / length);
@@ -157,7 +159,7 @@ function growTrunk(bush, layer, plant, base, total, thickness, seed, height0) {
     return [ax + (bx - ax) * t, ay + (by - ay) * t];
   };
   let side = rng.chance(0.5) ? -1 : 1;
-  for (let along = leafSize * 0.3; along < length; along += leafSize * (layer.spacing ?? 0.42) * rand(0.8, 1.2)) {
+  for (let along = leafSize * 0.3; along < length; along += leafSize * leafSpacing * rand(0.8, 1.2)) {
     const [x, y] = point(along);
     // Leaves point up and outward from a trunk that runs downward.
     addLeaf(bush, layer, rng, plant, x, y, -Math.PI / 2 + side * rand(0.5, 1.3), leafSize * rand(0.75, 1.1));
@@ -206,7 +208,8 @@ function makeBush(width, height, total = height) {
     const count = Math.max(4, Math.round(layer.stems * widthScale));
     // Plus one stem just past each end, so the corners are full too.
     for (let i = -1; i <= count; i++) {
-      const rng = seeded(1000 * (layerIndex + 1) + (i + 1) * 7919);
+      const seed = 1000 * (layerIndex + 1) + (i + 1) * 7919;
+      const rng = seeded(seed);
       const share = i < 0 ? rng.rand(-0.03, 0) : i === count ? rng.rand(1, 1.03) : (i + rng.rand(0.25, 0.75)) / count;
       // Branches and leaves add about a quarter again above the stem.
       const reach = growthHeight(share) * (layer.id === "far" ? 1.05 : 1);
@@ -226,11 +229,11 @@ function makeBush(width, height, total = height) {
         strength: 0,
         // When it starts growing up out of the ground (LeafyWaves' `grown`).
         // Its own seed, so the bush's shape stays exactly as it was.
-        growDelay: layerDelay[layer.id] + seeded(1000 * (layerIndex + 1) + (i + 1) * 7919 + 101).rand(0, 0.25),
+        growDelay: layerDelay[layer.id] + seeded(seed + 101).rand(0, 0.25),
       });
       const thickness = layer.scale * rng.rand(2.2, 3.2);
       growBranch(bush, layer, rng, plant, base[0], base[1], -Math.PI / 2 + lean, length, thickness, 0);
-      if (total > height) growTrunk(bush, layer, plant, base, total, thickness, 1000 * (layerIndex + 1) + (i + 1) * 7919 + 17, height);
+      if (total > height) growTrunk(bush, layer, plant, base, total, thickness, seed + 17, height);
     }
   });
   bush.leaves.forEach((leaf) => {
@@ -279,7 +282,6 @@ function getSprite(leaf, ratio) {
     const k = l * scale;
     ctx.setTransform(0, k, -k, 0, spritePad * scale + stemEnd[1] * k, (spritePad + l / 2) * scale - stemEnd[0] * k);
     drawMaple(ctx, seededMaple(Math.round(leaf.shape * 1000) + 7), { color: leaf.color, veins: leaf.veined, veinColor: "rgba(10, 30, 15, 0.45)" });
-    sprite.size = { w: l };
     sprites.set(key, sprite);
   }
   return sprite;
@@ -294,7 +296,7 @@ function drawLeaf(ctx, leaf, ratio, ox = 0, oy = 0) {
   const sin = Math.sin(leaf.angle) * ratio * k;
   ctx.setTransform(cos, sin, -sin, cos, (leaf.x - ox) * ratio, (leaf.y - oy) * ratio);
   ctx.globalAlpha = leaf.alpha;
-  ctx.drawImage(sprite, -spritePad, -(sprite.size.w / 2 + spritePad), spriteLength + spritePad * 2, sprite.size.w + spritePad * 2);
+  ctx.drawImage(sprite, -spritePad, -(spriteLength / 2 + spritePad), spriteLength + spritePad * 2, spriteLength + spritePad * 2);
   ctx.globalAlpha = 1;
 }
 

@@ -11,7 +11,7 @@ export function noteNameToMidi(fullName) {
   return (Number(match[2]) + 1) * 12 + chromaticNotes.indexOf(match[1]);
 }
 
-export function midiToNoteName(midi) {
+function midiToNoteName(midi) {
   const octave = Math.floor(midi / 12) - 1;
   return `${chromaticNotes[midi % 12]}${octave}`;
 }

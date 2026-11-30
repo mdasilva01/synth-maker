@@ -75,7 +75,7 @@ body {
   background-attachment: fixed;
   color: var(--text);
   /* Inter for text, labels and values; Fredericka the Great for headings
-     and the main buttons; Trade Winds for the name (see .brand-title). */
+     and the main buttons; Trade Winds for the name (see .stencil-word). */
   font-family: var(--font-body);
   /* Fredericka has one weight, so its bold is drawn by the browser. */
   font-synthesis: weight;
@@ -148,24 +148,6 @@ button {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 12px;
-}
-
-.brand-inline {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.brand-inline svg {
-  color: var(--accent);
-}
-
-.brand-inline h1 {
-  margin: 0;
-  white-space: nowrap;
-  font-size: 1.05rem;
-  letter-spacing: -0.03em;
-  line-height: 1.1;
 }
 
 .patch-name-input {
@@ -257,39 +239,6 @@ button {
   font-size: var(--button-size);
 }
 
-.topbar .preset-label {
-  min-height: 0;
-  padding: 2px 3px 2px 9px;
-  font-size: 0.74rem;
-}
-
-.topbar .preset-label select {
-  width: 150px;
-  padding: 4px 22px 4px 8px;
-  font-size: 0.78rem;
-}
-
-.preset-label {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 36px;
-  padding: 3px 5px 3px 9px;
-  border: 1px solid rgba(var(--accent-rgb), 0.12);
-  border-radius: 999px;
-  background: var(--button);
-  color: var(--button-text);
-  font-size: 0.78rem;
-  white-space: nowrap;
-}
-
-.preset-label select {
-  min-width: 0;
-  border-radius: 999px;
-  padding: 6px 24px 6px 9px;
-}
-
 .randomize-button,
 .export-button,
 .patch-button {
@@ -303,10 +252,6 @@ button {
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
-}
-
-.export-button {
-  background: var(--green);
 }
 
 .patch-button {
@@ -344,7 +289,6 @@ button {
   opacity: 0.35;
 }
 
-
 .scope {
   height: 170px;
   display: flex;
@@ -356,44 +300,21 @@ button {
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent 14%),
     #050604;
-  box-shadow:
-    inset 0 0 32px rgba(var(--gold-rgb), 0.08),
-    0 18px 50px rgba(0, 0, 0, 0.24);
 }
-
-
-
-
-
-
-
 
 .scope-screen {
   flex: 1;
   display: flex;
-  align-items: center;
   min-height: 0;
-  padding: 12px;
-  background: radial-gradient(circle at 50% 50%, rgba(var(--gold-rgb), 0.07), transparent 55%);
 }
-
-.wave-svg {
-  width: 100%;
-  height: auto;
-}
-
 
 .wave-path {
   fill: none;
-  stroke: var(--green);
-  stroke-width: 3.2;
   /* Cut square at the screen's edges, not rounded off. */
   stroke-linecap: butt;
 }
 
 .glow-path {
-  stroke-width: 11;
-  opacity: 0.18;
   filter: blur(3px);
 }
 
@@ -468,7 +389,6 @@ button {
 .section-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
 }
 
 .segmented {
@@ -791,11 +711,7 @@ select {
 
 .key:active,
 .key.is-playing {
-  background: var(--accent);
   transform: translateY(3px);
-  box-shadow:
-    inset 0 -4px 10px rgba(var(--deep-rgb), 0.18),
-    0 0 20px rgba(var(--accent-rgb), 0.28);
 }
 
 .key span {
@@ -807,7 +723,6 @@ select {
   color: rgba(var(--deep-rgb), 0.55);
   font-size: 0.62rem;
 }
-
 
 .hidden-file-input {
   display: none;
@@ -837,7 +752,6 @@ select:disabled {
   .topbar-row {
     flex-wrap: nowrap;
   }
-
 }
 
 /* File menu: the name, Save, Import and Export, opened from one button. */
@@ -1290,12 +1204,9 @@ select:disabled {
   white-space: nowrap;
 }
 
-
 .section-group.disabled .section-group-toggle {
   opacity: 0.55;
 }
-
-
 
 /* Collapsible sections */
 .section {
@@ -1583,24 +1494,16 @@ select:disabled {
 
   .keyboard-dock {
     flex-direction: column;
-    gap: 6px;
   }
 
   .keyboard-dock-controls {
     flex-direction: row;
     align-items: center;
-    gap: 12px;
-  }
-
-  .keyboard-dock .key {
-    min-height: 48px;
   }
 }
 
 /* ------------------------------------------------------------------
-   Liveliness layer: audio-reactive glow,
-accent color,
-and motion.
+   Liveliness layer: audio-reactive glow, accent color and motion.
    --level (0..1) is the smoothed output level set by <Oscilloscope>.
    ------------------------------------------------------------------ */
 
@@ -1644,19 +1547,6 @@ and motion.
   opacity: 0.08;
   mix-blend-mode: soft-light;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-
-/* Brand */
-.brand-inline h1 {
-  /* The leaf's fall colours, gold at the stem to red at the tip. */
-  background: linear-gradient(90deg, var(--green) 5%, var(--accent) 45%, var(--violet) 95%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-.brand-inline svg {
-  filter: drop-shadow(0 0 calc(var(--level) * 4px) rgba(var(--accent-rgb), 0.6));
 }
 
 /* Oscilloscope */
@@ -1881,8 +1771,6 @@ and motion.
   stroke-width: calc(7px + var(--level) * 10px);
   opacity: calc(0.14 + var(--level) * 0.36);
 }
-
-
 
 .topbar,
 .macro-field {
@@ -2139,76 +2027,6 @@ and motion.
   border-color: rgba(var(--gold-rgb), 0.4);
 }
 
-/* Auto-play controls in the keyboard dock */
-.autoplay-controls {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 6px;
-  min-width: 210px;
-}
-
-.autoplay-mode {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.autoplay-mode .segmented {
-  flex: 1;
-}
-
-.autoplay-controls .segmented button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-}
-
-.autoplay-controls .segmented button.active {
-  color: var(--ink);
-  background: linear-gradient(120deg, var(--accent), var(--pink));
-  box-shadow: 0 0 calc(10px + var(--level) * 20px) rgba(var(--gold-rgb), 0.45);
-}
-
-.autoplay-settings {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.autoplay-settings .select-label {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 0.7rem;
-}
-
-.autoplay-settings input {
-  width: 52px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
-  padding: 3px 6px;
-  color: var(--text);
-  background: rgba(0, 0, 0, 0.24);
-  font-size: 0.74rem;
-}
-
-.autoplay-note {
-  min-width: 34px;
-  color: var(--pink);
-  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-  font-size: 0.7rem;
-}
-
-@media (max-width: 720px) {
-  .autoplay-controls {
-    min-width: 0;
-  }
-}
-
 /* Sub-headings and notes inside section bodies */
 .osc-subhead {
   margin-top: 4px;
@@ -2293,30 +2111,7 @@ and motion.
   font-size: 0.76rem;
 }
 
-.mod-lfo2 {
-  display: grid;
-  gap: 6px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
-}
-
-.mod-lfo2.unused {
-  opacity: 0.6;
-}
-
-.mod-lfo2-label {
-  color: var(--muted);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
 /* MIDI connect button in the keyboard dock */
-
-
-
-
 
 /* 3D struck-object view */
 .object-viewer {
@@ -2373,13 +2168,6 @@ and motion.
   margin-top: 0;
 }
 
-.rate-control-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
 .rate-control > select {
   width: 100%;
 }
@@ -2418,7 +2206,7 @@ and motion.
 }
 
 /* Phones: one-row top bar (extra actions behind ⋯), all eight keys across
-   the width, and dock controls that wrap instead of running off the edge. */
+   the width, and the dock controls compact on one line. */
 @media (max-width: 720px) {
   .app {
     gap: 6px;
@@ -2434,18 +2222,9 @@ and motion.
     gap: 6px;
   }
 
-  .brand-inline h1 {
-    font-size: 0.95rem;
-  }
-
   .topbar-menu-toggle {
     display: flex;
     order: 3;
-  }
-
-  .brand-inline {
-    order: 0;
-    margin-right: auto;
   }
 
   .topbar .history-buttons {
@@ -2482,36 +2261,29 @@ and motion.
     flex: 1 1 100%;
   }
 
-
   .keyboard-dock {
     gap: 6px;
     padding: 6px;
   }
 
-  /* One top-bar line while ⋯ is closed; the title shortens if it must. */
+  /* One top-bar line while ⋯ is closed. */
   .topbar:not(.menu-open) .topbar-row {
     flex-wrap: nowrap;
-  }
-
-  .brand-inline {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-
-  .brand-inline h1 {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .topbar .randomize-button {
     padding: 6px 10px;
   }
 
-  /* Dock controls: two compact, left-aligned rows. */
-  .keyboard-dock-controls,
-  .autoplay-controls {
+  /* Dock controls: one compact, left-aligned row, the selects unlabelled. */
+  .keyboard-dock-controls {
+    flex-wrap: nowrap;
     justify-content: flex-start;
+    gap: 6px 10px;
+  }
+
+  .dock-label-text {
+    display: none;
   }
 
   .keyboard-dock select,
@@ -2526,26 +2298,8 @@ and motion.
     font-size: 0.7rem;
   }
 
-  .autoplay-controls .segmented {
-    flex: 0 0 auto;
-  }
-
-  .autoplay-controls .segmented button {
-    padding: 4px 8px;
-  }
-
-  .new-sound-label {
-    display: none;
-  }
-
-
   .keyboard-dock-title {
     display: none;
-  }
-
-  .keyboard-dock-controls {
-    flex-wrap: wrap;
-    gap: 6px 10px;
   }
 
   .keyboard-dock-controls .select-label {
@@ -2554,30 +2308,6 @@ and motion.
 
   .keyboard-dock-controls select {
     max-width: 96px;
-  }
-
-  .autoplay-settings {
-    gap: 6px;
-  }
-
-  .autoplay-settings input {
-    width: 44px;
-  }
-
-  .autoplay-note:empty {
-    display: none;
-  }
-
-  .autoplay-controls {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 10px;
-  }
-
-
-  .autoplay-settings label {
-    margin-top: 0;
   }
 
   .keyboard {
@@ -2596,39 +2326,6 @@ and motion.
 
   .keyboard-dock .key small {
     display: none;
-  }
-}
-
-/* The auto-play toggle only exists on phones. */
-.autoplay-toggle {
-  display: none;
-}
-
-@media (max-width: 720px) {
-  .dock-label-text {
-    display: none;
-  }
-
-  .keyboard-dock-controls {
-    flex-wrap: nowrap;
-  }
-
-  .autoplay-toggle {
-    display: flex;
-    margin-left: auto;
-  }
-
-  .autoplay-toggle.is-playing {
-    border-color: var(--green);
-    color: var(--green);
-  }
-
-  .keyboard-dock:not(.autoplay-open) .autoplay-controls {
-    display: none;
-  }
-
-  .autoplay-controls .segmented button {
-    white-space: nowrap;
   }
 }
 
@@ -2673,12 +2370,6 @@ and motion.
   background: var(--pink);
   box-shadow: 0 0 6px var(--pink);
 }
-
-
-
-
-
-
 
 /* Object view: aim cursor and the color legend (matches ObjectViewer). */
 .object-viewer canvas {
@@ -2735,11 +2426,6 @@ and motion.
   color: var(--ink);
   border-color: var(--accent);
   background: var(--accent);
-}
-
-.section-info {
-  display: inline-flex;
-  margin-left: -2px;
 }
 
 .info-popover {
@@ -2813,8 +2499,7 @@ and motion.
 
 /* Wider screens only: phones hide these labels to keep the dock one row. */
 @media (min-width: 721px) {
-  .dock-label-text,
-  .new-sound-label {
+  .dock-label-text {
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -2878,11 +2563,6 @@ and motion.
   font-size: 0.8rem;
   font-weight: 800;
   text-align: center;
-}
-
-.info-extra {
-  color: var(--muted);
-  font-size: 0.72rem;
 }
 
 /* The math panel's list of symbol definitions. */
@@ -2966,13 +2646,10 @@ and motion.
   height: 100%;
 }
 
-/* The logo's veins open with the sound. --level (0..1, from the scope) is
+/* The header logo sways with the sound. --level (0..1, from the scope) is
    around 0.15-0.3 for a normal note, so it is scaled up into --energy. */
 .brand-hero {
   --energy: min(1, calc(var(--level, 0) * 4));
-}
-
-.brand-hero {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2980,79 +2657,8 @@ and motion.
   padding: 6px 0 2px;
 }
 
-/* Each letter is its own colour (see BrandTitle), so nothing is clipped:
-   the line is tall enough for the g's descender. Letters ripple with the
-   sound; at rest --energy is 0 and they hold still. */
-.brand-hero h1 {
-  margin: 0;
-  padding-bottom: 0.08em;
-  font-size: 2.6rem;
-  letter-spacing: -0.04em;
-  line-height: 1.2;
-  white-space: nowrap;
-}
-
-.brand-letter {
-  display: inline-block;
-  animation: letter-ripple 1.4s ease-in-out infinite;
-}
-
-/* The leaf after the name, riding the same ripple. */
-.brand-mark {
-  margin-left: 0.3em;
-  vertical-align: -0.12em;
-  line-height: 0;
-}
-
-@keyframes letter-ripple {
-  0%,
-  100% {
-    transform: translateY(calc(var(--energy) * 5px)) rotate(calc(var(--energy) * -5deg));
-  }
-  50% {
-    transform: translateY(calc(var(--energy) * -6px)) rotate(calc(var(--energy) * 5deg));
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .brand-letter {
-    animation: none;
-  }
-}
-
 .brand-hero svg {
   filter: drop-shadow(0 0 calc(var(--level) * 4px) rgba(var(--accent-rgb), 0.6));
-}
-
-/* The leaf flutters as one piece with the sound, swinging from its stem
-   (on top of riding the name's ripple); at rest it holds still. */
-.leaf-logo {
-  transform-box: view-box;
-  transform-origin: 38.6px 54.9px;
-  animation: leaf-flutter 0.9s ease-in-out infinite;
-}
-
-@keyframes leaf-flutter {
-  0%,
-  100% {
-    transform: rotate(calc(var(--energy) * -7deg));
-  }
-  50% {
-    transform: rotate(calc(var(--energy) * 7deg));
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .leaf-logo {
-    animation: none;
-  }
-}
-
-/* A unit after a number field (Swing %, Humanize %). */
-.unit-suffix {
-  margin-left: -2px;
-  color: var(--muted);
-  font-size: 0.78rem;
 }
 
 /* Sampler: load a recording, pick its region, cut it into a wavetable. */
@@ -3227,7 +2833,6 @@ and motion.
   letter-spacing: 0.06em;
 }
 
-
 /* The lock and On pill sit in the same spot whether the group is a folded
    tile or open: pinned to its top-right corner, with the header keeping
    room for them, so they never shift as groups open and close. */
@@ -3301,10 +2906,6 @@ and motion.
 /* The indicator light sits at one fixed spot in the group's top-left
    corner, open or folded, so it never jumps or reappears when the group
    changes; the toggle leaves room for it. */
-.workspace-column > .section-group {
-  position: relative;
-}
-
 .workspace-column > .section-group > .section-group-header .power-dot {
   position: absolute;
   top: 16px;
@@ -3327,9 +2928,8 @@ and motion.
   flex: 1;
 }
 
-/* The title screen: the name and leaf, large, over the forest background,
-   waving on their own (the header's version only moves with the sound).
-   Clicking fades it out to the synth. */
+/* The title screen: the leaf logo, large, over the sky. Clicking fades it
+   out to the synth. */
 .title-screen {
   position: fixed;
   inset: 0;
@@ -3370,6 +2970,7 @@ and motion.
 .title-screen.is-leaving .title-screen-hint {
   opacity: 0;
   transition: opacity 0.25s ease-out;
+  animation: none;
 }
 
 /* The sky clears to the page's green as the page fades in, in step. */
@@ -3389,38 +2990,7 @@ and motion.
   opacity: 0;
 }
 
-.title-screen.is-leaving .title-screen-hint {
-  animation: none;
-}
-
-/* The name holds still on the title screen. */
-.title-screen-brand {
-  --energy: 0;
-}
-
-.title-screen-brand .brand-letter {
-  animation: none;
-}
-
-.title-screen-brand h1 {
-  margin: 0;
-  font-size: clamp(3rem, 11vw, 7.5rem);
-  letter-spacing: -0.04em;
-  line-height: 1.15;
-  white-space: nowrap;
-}
-
-
-/* The same size relative to the name as in the header, and at rest like
-   the header's (only the letters wave here), so it is the same logo at
-   any scale and lands true. */
-.title-screen-brand .leaf-logo {
-  --energy: 0;
-  width: 0.98em;
-  height: 0.98em;
-}
-
-/* The hint, in the name's gold with the same outline and thin 3D edge. */
+/* The hint, in gold, with the logo's dark outline and thin 3D edge. */
 .title-screen-hint {
   color: var(--green);
   font-size: 1.15rem;
@@ -3516,15 +3086,6 @@ body :where(*:not(.katex):not(.katex *)) {
   font-weight: 700 !important;
 }
 
-/* The name (title screen and header) in Trade Winds, at its own single
-   weight, never thickened. */
-.brand-title,
-.brand-title * {
-  font-family: "Trade Winds", "Fredericka the Great", Inter, ui-sans-serif, system-ui, sans-serif;
-  font-weight: 400 !important;
-  font-synthesis: none;
-}
-
 /* Going back to the title screen: the sky comes back as the page fades
    out, in step (0.5 s). */
 .title-sky.is-arriving {
@@ -3580,26 +3141,6 @@ body :where(*:not(.katex):not(.katex *)) {
 .title-screen.is-returning.is-leaving .title-screen-hint {
   animation: none;
   opacity: 0;
-}
-
-/* The name and leaf: a light dark outline and a slight raised, 3D edge
-   (a few stacked shadows just below, darkening). All in em, so it looks
-   the same at the title screen's size and the header's. */
-.brand-title .brand-letter {
-  -webkit-text-stroke: 0.022em rgba(0, 0, 0, 0.55);
-  paint-order: stroke fill;
-  text-shadow:
-    0 0.007em 0 rgba(var(--ember-mid-rgb), 0.95),
-    0 0.015em 0 rgba(var(--ember-dark-rgb), 0.9),
-    0 0.023em 0.017em rgba(0, 0, 0, 0.4);
-}
-
-.brand-title .brand-mark {
-  filter:
-    drop-shadow(0 0 0.012em rgba(0, 0, 0, 0.75))
-    drop-shadow(0 0.007em 0 rgba(var(--ember-mid-rgb), 0.95))
-    drop-shadow(0 0.007em 0 rgba(var(--ember-dark-rgb), 0.9))
-    drop-shadow(0 0.01em 0.013em rgba(0, 0, 0, 0.4));
 }
 
 /* The questions panel (? beside File): centred over the page, scrolling

@@ -170,10 +170,9 @@ export default function MathPanel({ sound, name, noteName, frequency: f0, ottDep
   // oscillator so the wave holds still from frame to frame.
   const period = lowestPeriod(sound, f0);
   const windowStart = Math.round((Math.floor(time / period) * period) * sampleRate);
-  const shownStage = stage;
   const signal = useMemo(
-    () => (taps ? taps[shownStage].subarray(windowStart, windowStart + windowSize) : new Float32Array(windowSize)),
-    [taps, shownStage, windowStart]
+    () => (taps ? taps[stage].subarray(windowStart, windowStart + windowSize) : new Float32Array(windowSize)),
+    [taps, stage, windowStart]
   );
   const spectrum = useMemo(() => spectrumDb(signal), [signal]);
   const tree = useMemo(() => buildFormulaTree(sound, context, time, { ottDepth }), [sound, context, time, ottDepth]);
@@ -276,9 +275,9 @@ export default function MathPanel({ sound, name, noteName, frequency: f0, ottDep
       plot(spectrum, "#c99252");
       // The filter's response, where it has a simple cutoff.
       const curve =
-        shownStage === "filter" && sound.filterEnabled !== false && ["lowpass", "highpass", "bandpass"].includes(sound.filterType)
+        stage === "filter" && sound.filterEnabled !== false && ["lowpass", "highpass", "bandpass"].includes(sound.filterType)
           ? [sound.filterType, c, resonanceToNative(sound.filterType, sound.filterResonance)]
-          : shownStage === "tone" && sound.driveEnabled !== false && sound.toneCutoff < 20000
+          : stage === "tone" && sound.driveEnabled !== false && sound.toneCutoff < 20000
             ? ["lowpass", sound.toneCutoff, resonanceToNative("lowpass", sound.toneResonance)]
             : null;
       if (curve) {
@@ -299,7 +298,7 @@ export default function MathPanel({ sound, name, noteName, frequency: f0, ottDep
       ctx.font = "11px Inter, sans-serif";
       [100, 1000, 10000].forEach((hz) => ctx.fillText(hz >= 1000 ? `${hz / 1000}k` : `${hz}`, hzToX(hz, width) + 3, height - 4));
     },
-    [spectrum, shownStage, c, f0, sound]
+    [spectrum, stage, c, f0, sound]
   );
 
   const timelineRef = useCanvas(
@@ -365,7 +364,7 @@ export default function MathPanel({ sound, name, noteName, frequency: f0, ottDep
       <div className="md-body">
         <section className="md-view">
           <div className="md-stage-head">
-            <h2>{stageInfo[shownStage].label}</h2>
+            <h2>{stageInfo[stage].label}</h2>
             <div className="md-actions">
               <button type="button" className="patch-button" onClick={startTimelapse} disabled={!taps} title="Play the note and watch it change over time">
                 {timelapse ? <Square size={13} /> : <Play size={13} />}
@@ -373,7 +372,7 @@ export default function MathPanel({ sound, name, noteName, frequency: f0, ottDep
               </button>
             </div>
           </div>
-          <p className="md-note">{stageInfo[shownStage].note}</p>
+          <p className="md-note">{stageInfo[stage].note}</p>
 
           <div className="md-plot">
             <span className="md-plot-label">
@@ -382,7 +381,7 @@ export default function MathPanel({ sound, name, noteName, frequency: f0, ottDep
             <canvas ref={waveRef} className="md-canvas" />
           </div>
           <div className="md-plot">
-            <span className="md-plot-label">Spectrum · dB by frequency{shownStage === "filter" || shownStage === "tone" ? " · dashed: filter curve" : ""}</span>
+            <span className="md-plot-label">Spectrum · dB by frequency{stage === "filter" || stage === "tone" ? " · dashed: filter curve" : ""}</span>
             <canvas ref={spectrumRef} className="md-canvas" />
           </div>
           <div className="md-plot">
@@ -410,7 +409,7 @@ export default function MathPanel({ sound, name, noteName, frequency: f0, ottDep
             <TeX tex={tree.top} />
           </div>
           {tree.nodes.map((node) => (
-            <Formula key={node.id} node={node} selected={shownStage} onSelect={setStage} />
+            <Formula key={node.id} node={node} selected={stage} onSelect={setStage} />
           ))}
           <p className="fx-after">
             Then, shared by all notes (not graphed): {tree.shared.length ? tree.shared.join(" → ") : "no chorus, delay or reverb"} → master.

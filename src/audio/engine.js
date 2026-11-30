@@ -3,7 +3,7 @@
 import { nativePerPercent, resonanceToNative } from "../lib/resonance.js";
 import { createDriveCurve } from "../lib/dsp.js";
 import { createDefaultWave, getHarmonicAmplitude, sampleShape, samplesToHarmonics, shapeToHarmonics, skewPhase, waveValueAt } from "../lib/shapes.js";
-import { isWorkletReady, loadWorklets } from "./worklets.js";
+import { isWorkletReady } from "./worklets.js";
 import { divisionSeconds, getActiveRoutes, getCurveLength, getLfoRate, getModTarget, getSourceInfo, sampleLfo } from "../lib/modulation.js";
 import { getMalletSeconds, getModalSpectrum } from "../lib/modal.js";
 import { getOscillatorTableSpec, getTable, hasTable } from "../lib/wavetables.js";
@@ -15,18 +15,17 @@ const sentTables = new WeakMap();
 const sharedNoiseBuffers = new WeakMap();
 const sharedReverbImpulses = new WeakMap();
 
-
-export function centsToMultiplier(cents) {
+function centsToMultiplier(cents) {
   return 2 ** (cents / 1200);
 }
 
-export function octaveToMultiplier(octave) {
+function octaveToMultiplier(octave) {
   return 2 ** octave;
 }
 
 // The sampler as virtual Table oscillators, if it is on and its tables are
 // built (see lib/sampleTables.js); none if its audio isn't loaded.
-export function samplerOscillators(sample) {
+function samplerOscillators(sample) {
   if (!sample?.enabled || !sample.tables?.length || !sample.tables.every(hasTable)) return [];
   const stereo = sample.tables.length > 1;
   return sample.tables.map((table, index) => ({
@@ -46,31 +45,31 @@ export function samplerOscillators(sample) {
 
 // Where an oscillator sits from the played note, in octaves: its octave
 // plus its coarse tune (semitones).
-export function oscillatorOctaves(oscillator) {
+function oscillatorOctaves(oscillator) {
   return (oscillator.octave ?? 0) + (oscillator.semi ?? 0) / 12;
 }
 
-export function getOscillatorFrequency(baseFrequency, oscillator) {
+function getOscillatorFrequency(baseFrequency, oscillator) {
   return baseFrequency * octaveToMultiplier(oscillatorOctaves(oscillator)) * centsToMultiplier(oscillator.detune);
 }
 
 const periodicWaveCache = new WeakMap();
 
-export function createPhaseShiftedPeriodicWave(audioContext, type, phaseDegrees, drawnShape, skew = 0) {
+function getPeriodicWave(audioContext, type, drawnShape, skew = 0) {
   let cache = periodicWaveCache.get(audioContext);
   if (!cache) {
     cache = new Map();
     periodicWaveCache.set(audioContext, cache);
   }
-  const key = `${type}|${phaseDegrees}|${skew}|${type === "draw" ? JSON.stringify(drawnShape) : ""}`;
+  const key = `${type}|${skew}|${type === "draw" ? JSON.stringify(drawnShape) : ""}`;
   if (!cache.has(key)) {
     if (cache.size > 300) cache.clear();
-    cache.set(key, buildPeriodicWave(audioContext, type, phaseDegrees, drawnShape, skew));
+    cache.set(key, buildPeriodicWave(audioContext, type, drawnShape, skew));
   }
   return cache.get(key);
 }
 
-function buildPeriodicWave(audioContext, type, phaseDegrees, drawnShape, skew) {
+function buildPeriodicWave(audioContext, type, drawnShape, skew) {
   const harmonicCount = 64;
 
   // A skewed wave is sampled through the warped phase, then turned back into
@@ -78,24 +77,19 @@ function buildPeriodicWave(audioContext, type, phaseDegrees, drawnShape, skew) {
   if (skew) {
     const shape = type === "draw" ? drawnShape || createDefaultWave() : null;
     const samples = Float32Array.from({ length: 2048 }, (_, k) => waveValueAt(type, shape, skewPhase(k / 2048, skew)));
-    const { real, imag } = samplesToHarmonics(samples, harmonicCount, phaseDegrees);
+    const { real, imag } = samplesToHarmonics(samples, harmonicCount);
     return audioContext.createPeriodicWave(real, imag, { disableNormalization: false });
   }
 
   if (type === "draw") {
-    const { real, imag } = shapeToHarmonics(drawnShape || createDefaultWave(), harmonicCount, phaseDegrees);
+    const { real, imag } = shapeToHarmonics(drawnShape || createDefaultWave(), harmonicCount);
     return audioContext.createPeriodicWave(real, imag, { disableNormalization: false });
   }
 
+  // Sine terms only (Web Audio's imag), starting at phase 0.
   const real = new Float32Array(harmonicCount + 1);
   const imag = new Float32Array(harmonicCount + 1);
-  const phaseRadians = (phaseDegrees * Math.PI) / 180;
-
-  for (let n = 1; n <= harmonicCount; n++) {
-    const amp = getHarmonicAmplitude(type, n);
-    real[n] = amp * Math.sin(n * phaseRadians);
-    imag[n] = amp * Math.cos(n * phaseRadians);
-  }
+  for (let n = 1; n <= harmonicCount; n++) imag[n] = getHarmonicAmplitude(type, n);
 
   return audioContext.createPeriodicWave(real, imag, { disableNormalization: false });
 }
@@ -109,19 +103,15 @@ export function getSyncedPhase(now, rate) {
   return (((now * rate) % 1) + 1) % 1;
 }
 
-export function connectChain(nodes) {
+function connectChain(nodes) {
   nodes.reduce((from, to) => {
     from.connect(to);
     return to;
   });
 }
 
-// Every processor loads from the bundled worklet module (src/audio/worklets).
-// `loadBitcrusherModule` is the older name, kept for existing callers.
-export { isWorkletReady, loadWorklets, loadWorklets as loadBitcrusherModule };
-export { getHarmonicAmplitude };
 
-export const keytrackReferenceHz = 261.63;
+const keytrackReferenceHz = 261.63;
 
 // The key track source: -1 to 1 over four octaves either side of middle C.
 function getKeytrackValue(frequency) {
@@ -131,14 +121,13 @@ function getKeytrackValue(frequency) {
 // The sample-and-hold rate is snapped to a whole multiple of the voice's
 // lowest pitch, so the aliasing it creates folds onto that note's harmonics
 // instead of fixed, note-independent frequencies that clash inside chords.
-export function getKeytrackedHoldRate(sampleRate, reduction, referenceHz) {
+function getKeytrackedHoldRate(sampleRate, reduction, referenceHz) {
   const holdHz = sampleRate * (1 - reduction * 0.92);
   const multiple = Math.max(1, Math.round(holdHz / referenceHz));
   return clamp((multiple * referenceHz) / sampleRate, 0.0005, 1);
 }
 
-
-export function createBitcrusher(audioContext, bits = 12, reduction = 1, referenceHz = keytrackReferenceHz) {
+function createBitcrusher(audioContext, bits = 12, reduction = 1, referenceHz = keytrackReferenceHz) {
   const safeReduction = clamp(reduction, 0, 1);
 
   // Until the worklet module has loaded (only the first notes after the audio
@@ -155,7 +144,7 @@ export function createBitcrusher(audioContext, bits = 12, reduction = 1, referen
   });
 }
 
-export function createNoiseBuffer(audioContext, durationSeconds) {
+function createNoiseBuffer(audioContext, durationSeconds) {
   const length = Math.floor(audioContext.sampleRate * durationSeconds);
   const buffer = audioContext.createBuffer(1, length, audioContext.sampleRate);
   const data = buffer.getChannelData(0);
@@ -165,7 +154,7 @@ export function createNoiseBuffer(audioContext, durationSeconds) {
   return buffer;
 }
 
-export function getSharedNoiseBuffer(audioContext, durationSeconds) {
+function getSharedNoiseBuffer(audioContext, durationSeconds) {
   const safeDuration = Math.max(0.05, durationSeconds);
   const key = safeDuration.toFixed(2);
   let buffers = sharedNoiseBuffers.get(audioContext);
@@ -182,7 +171,7 @@ export function getSharedNoiseBuffer(audioContext, durationSeconds) {
   return buffers.get(key);
 }
 
-export function createReverbImpulse(audioContext, decaySeconds = 1.6) {
+function createReverbImpulse(audioContext, decaySeconds = 1.6) {
   const safeDecay = clamp(decaySeconds, 0.2, 6);
   const length = Math.floor(audioContext.sampleRate * safeDecay);
   const impulse = audioContext.createBuffer(2, length, audioContext.sampleRate);
@@ -200,7 +189,7 @@ export function createReverbImpulse(audioContext, decaySeconds = 1.6) {
   return impulse;
 }
 
-export function getSharedReverbImpulse(audioContext, decaySeconds = 1.6) {
+function getSharedReverbImpulse(audioContext, decaySeconds = 1.6) {
   const safeDecay = clamp(decaySeconds, 0.2, 6);
   const key = (Math.round(safeDecay * 10) / 10).toFixed(1);
   let impulses = sharedReverbImpulses.get(audioContext);
@@ -223,7 +212,7 @@ export function getSharedReverbImpulse(audioContext, decaySeconds = 1.6) {
 export const voiceOutputGain = 0.5;
 const masterTrimGain = 0.6;
 
-export function createSoftClipCurve() {
+function createSoftClipCurve() {
   const samples = 4096;
   const curve = new Float32Array(samples);
   const knee = 0.8;
@@ -238,9 +227,7 @@ export function createSoftClipCurve() {
   return curve;
 }
 
-// Shared output stage: a fast peak limiter plus a soft clipper that is
-// transparent below 0.8. It only engages when several voices sum hot, and its
-// short release means one loud chord does not duck the next note.
+// Two Butterworth biquads in series: a steeper (24 dB/octave) band split.
 function createCascade(audioContext, type, frequency) {
   const first = audioContext.createBiquadFilter();
   const second = audioContext.createBiquadFilter();
@@ -323,35 +310,34 @@ export function createMasterBus(audioContext, destination, { ottEnabled = false,
   makeup.connect(softClip);
   softClip.connect(destination);
 
+  const ottMix = (enabled, depth) => (enabled ? clamp(depth, 0, 1) : 0);
   function setOtt(enabled, depth) {
-    const mix = enabled ? clamp(depth, 0, 1) : 0;
+    const mix = ottMix(enabled, depth);
     const t = audioContext.currentTime;
     dry.gain.setTargetAtTime(1 - mix * 0.6, t, 0.02);
     wet.gain.setTargetAtTime(mix, t, 0.02);
   }
 
   setOtt(ottEnabled, ottDepth);
-  dry.gain.value = 1 - (ottEnabled ? clamp(ottDepth, 0, 1) : 0) * 0.6;
-  wet.gain.value = ottEnabled ? clamp(ottDepth, 0, 1) : 0;
+  const startMix = ottMix(ottEnabled, ottDepth);
+  dry.gain.value = 1 - startMix * 0.6;
+  wet.gain.value = startMix;
 
-  return { input, makeup, setOtt, limiter };
+  return { input, setOtt, limiter };
 }
 
-// Each voice levels itself, so patches stay consistent in loudness without
-// voices affecting each other. Gentler than a hard leveler so note tails and
-// noise layers are not pumped back up as the note decays.
 // A note's own output level, into `destination` (the shared effects bus,
 // which levels every note together).
-export function createVoiceOutput(audioContext, now, destination, outputGain = voiceOutputGain) {
+function createVoiceOutput(audioContext, now, destination, outputGain = voiceOutputGain) {
   const voiceGain = audioContext.createGain();
   voiceGain.gain.setValueAtTime(outputGain, now);
   voiceGain.connect(destination);
-  return { input: voiceGain, output: voiceGain, nodes: [voiceGain] };
+  return voiceGain;
 }
 
 // Magnitude of the voice filter at a frequency. Web Audio's lowpass/highpass
 // Q is in dB; bandpass and notch Q are linear.
-export function getFilterMagnitude(filterType, cutoff, q, frequency) {
+function getFilterMagnitude(filterType, cutoff, q, frequency) {
   const linearQ = filterType === "bandpass" || filterType === "notch" ? Math.max(0.1, q) : Math.max(0.1, 10 ** (q / 20));
   const x = frequency / cutoff;
   const denominator = Math.sqrt((1 - x * x) ** 2 + (x / linearQ) ** 2);
@@ -367,7 +353,7 @@ export function getFilterMagnitude(filterType, cutoff, q, frequency) {
 // at this note (each oscillator's first harmonics, plus noise across the
 // band), so narrow bandpass/highpass settings far from the note don't starve
 // the later stages; quiet input there would otherwise come out as silence.
-export function getPatchInputGain({
+function getPatchInputGain({
   enabledOscillators,
   effectiveNoiseLevel,
   noiseLed = false,
@@ -417,7 +403,7 @@ export function getPatchInputGain({
 }
 
 // Resonance is 0–100 % (see lib/resonance.js), as everywhere.
-export function configureNoiseToneFilter(filter, { noiseFilterType = "bandpass", noiseColor = 2500, noiseResonance = 13 }, now) {
+function configureNoiseToneFilter(filter, { noiseFilterType = "bandpass", noiseColor = 2500, noiseResonance = 13 }, now) {
   filter.type = noiseFilterType;
   filter.frequency.setValueAtTime(clamp(noiseColor, 40, 20000), now);
   filter.Q.setValueAtTime(resonanceToNative(noiseFilterType, noiseResonance), now);
@@ -425,7 +411,7 @@ export function configureNoiseToneFilter(filter, { noiseFilterType = "bandpass",
 
 // A short filtered noise burst on top of the note: one crack ("snare") or
 // three quick claps ("clap").
-export function addCrispPercussionTransient({
+function addCrispPercussionTransient({
   audioContext,
   now,
   type,
@@ -473,8 +459,8 @@ export function addCrispPercussionTransient({
   transientSource.start(now);
   transientSource.stop(now + transientDuration);
 
-  sources?.push(transientSource);
-  nodes?.push(transientGain, transientHighpass, transientPeak);
+  sources.push(transientSource);
+  nodes.push(transientGain, transientHighpass, transientPeak);
 }
 
 // Vowel formants (F1, F2, F3 in Hz) for the formant filter; the vowel
@@ -488,7 +474,7 @@ const vowelFormants = [
 ];
 const formantLevels = [1, 0.7, 0.45];
 
-export function getVowelFormants(vowel) {
+function getVowelFormants(vowel) {
   const position = clamp(vowel, 0, vowelFormants.length - 1);
   const lower = Math.floor(position);
   const upper = Math.min(vowelFormants.length - 1, lower + 1);
@@ -923,17 +909,16 @@ export function getEffectsSettings(sound) {
   };
 }
 
-// One chorus -> delay -> reverb chain shared by every note, in the same order
-// and with the same dry/wet mixing as the per-note effects. Notes feed
-// `input`; tails keep ringing here after a note is cleaned up. `update`
-// moves the settings smoothly while notes and tails are playing.
+// One chorus -> delay -> reverb chain shared by every note, each effect
+// mixed dry/wet in series. Notes feed `input`; tails keep ringing here after
+// a note is cleaned up. `update` moves the settings smoothly while notes and
+// tails are playing.
 //
-// `leveler` replaces the per-note leveling compressor, which used to sit
-// after each note's effects (and, with its automatic makeup gain, lifted the
-// tails). It has the same settings, a threshold 6 dB lower because notes now
-// arrive after their 0.5 output gain, and makeup trimmed to match: single
-// notes measure within about 0.5 dB of the per-note version, tails included.
-export const effectsLevelerTrim = 0.73;
+// `leveler` is one compressor for every note together (a per-note one, with
+// its automatic makeup gain, lifted the tails). Its threshold allows for the
+// notes' 0.5 output gain, and the trim matches its makeup so single notes
+// came out within about 0.5 dB of the old per-note leveling.
+const effectsLevelerTrim = 0.73;
 export function createEffectsBus(audioContext, destination, settings, { leveler = true } = {}) {
   const gain = (value) => {
     const node = audioContext.createGain();
@@ -995,24 +980,23 @@ export function createEffectsBus(audioContext, destination, settings, { leveler 
   }
   output.connect(destination);
 
+  // Stops feeding the current convolver and lets its tail ring out.
+  function dropConvolver() {
+    if (!convolver) return;
+    const old = convolver;
+    delay.out.disconnect(old);
+    setTimeout(() => old.disconnect(), (Number(impulseKey) + 0.5) * 1000);
+    convolver = null;
+  }
+
   function setReverb(mix, decay) {
     const key = (Math.round(clamp(decay, 0.2, 6) * 10) / 10).toFixed(1);
     if (mix <= 0.001) {
-      if (convolver) {
-        const old = convolver;
-        delay.out.disconnect(old);
-        setTimeout(() => old.disconnect(), (Number(impulseKey) + 0.5) * 1000);
-        convolver = null;
-      }
+      dropConvolver();
       return;
     }
     if (convolver && key === impulseKey) return;
-    if (convolver) {
-      const old = convolver;
-      const oldDecay = Number(impulseKey);
-      delay.out.disconnect(old);
-      setTimeout(() => old.disconnect(), (oldDecay + 0.5) * 1000);
-    }
+    dropConvolver();
     convolver = audioContext.createConvolver();
     convolver.buffer = getSharedReverbImpulse(audioContext, Number(key));
     delay.out.connect(convolver);
@@ -1070,9 +1054,10 @@ const maxOscillatorSources = 40;
 // Builds one voice's full audio graph. Shared by live notes, sample export
 // and loudness calibration so they always sound identical. `glideFrom`
 // starts every oscillator at another note's pitch and slides into this one.
-// `velocity` (0..1) only matters to the routing. The voice ends at its
-// own processing (drive, crush, ring, tone, pan); chorus, delay and reverb
-// are on the shared effects bus (createEffectsBus) it is sent into.
+// `velocity` (0..1) feeds the routing and the struck object's mallet. The
+// voice ends at its own processing (drive, crush, ring, tone, pan); chorus,
+// delay and reverb are on the shared effects bus (createEffectsBus) it is
+// sent into.
 export function buildVoice(audioContext, sound, { baseFrequency, now, destination, outputGain, glideFrom = null, glideTime = 0, velocity = 1 }) {
   const {
     attack,
@@ -1109,8 +1094,6 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
   } = sound;
 
   const sources = [];
-  const lfos = [];
-  const lfoGains = [];
   const nodes = [];
 
   // The sampler plays as one more Table oscillator (two, hard left and
@@ -1173,9 +1156,9 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
   const lowestOctave = enabledOscillators.length > 0 ? Math.min(...enabledOscillators.map(oscillatorOctaves)) : 0;
   const keytrackHz = baseFrequency * 2 ** lowestOctave;
   // The note's own level; leveling happens once, on the shared effects bus.
-  const outputLeveler = createVoiceOutput(audioContext, now, destination, outputGain);
+  const voiceOutput = createVoiceOutput(audioContext, now, destination, outputGain);
 
-  nodes.push(ampGain, patchGain, ...filterStage1.nodes, ...(filterStage2?.nodes ?? []), filterOut, ...outputLeveler.nodes);
+  nodes.push(ampGain, patchGain, ...filterStage1.nodes, ...(filterStage2?.nodes ?? []), filterOut, voiceOutput);
 
   ampGain.gain.cancelScheduledValues(now);
   ampGain.gain.setValueAtTime(0, now);
@@ -1251,7 +1234,7 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
     }
 
     const oscillator = audioContext.createOscillator();
-    oscillator.setPeriodicWave(createPhaseShiftedPeriodicWave(audioContext, oscSpec.type, oscSpec.phase ?? 0, oscSpec.wave, oscSpec.skew ?? 0));
+    oscillator.setPeriodicWave(getPeriodicWave(audioContext, oscSpec.type, oscSpec.wave, oscSpec.skew ?? 0));
     schedulePitch(oscillator.frequency, frequency);
     return { node: oscillator, frequency: oscillator.frequency, detune: oscillator.detune };
   }
@@ -1338,20 +1321,20 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
   // playing also means a harder mallet.
   if (modal?.enabled && modal.level > 0 && isWorkletReady(audioContext)) {
     const modes = getModalSpectrum(modal);
-    const node = new AudioWorkletNode(audioContext, "fourier-modal", {
-      numberOfInputs: 0,
-      numberOfOutputs: 1,
-      outputChannelCount: [1],
-      processorOptions: {
-        modes,
-        malletSeconds: getMalletSeconds(modal.hardness * (0.6 + 0.4 * clamp(velocity, 0, 1))),
-        startTime: now,
-      },
-    });
+    const node = asScheduledSource(
+      new AudioWorkletNode(audioContext, "fourier-modal", {
+        numberOfInputs: 0,
+        numberOfOutputs: 1,
+        outputChannelCount: [1],
+        processorOptions: {
+          modes,
+          malletSeconds: getMalletSeconds(modal.hardness * (0.6 + 0.4 * clamp(velocity, 0, 1))),
+          startTime: now,
+        },
+      })
+    );
     const frequency = node.parameters.get("frequency");
     schedulePitch(frequency, baseFrequency);
-    node.start = () => {};
-    node.stop = (when) => node.port.postMessage({ stop: when });
     const modalGain = audioContext.createGain();
     modalGain.gain.setValueAtTime(modal.level, now);
     node.connect(modalGain);
@@ -1488,7 +1471,8 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
     connectChain([point.from, ...stages, point.to]);
   });
 
-  // --- Wiring: envelope -> (filter drive) -> filter stage(s) -> drive -> effects.
+  // --- Wiring: envelope -> (filter drive) -> filter stage(s) -> drive ->
+  // crush, ring, tone -> pan -> output.
   connectChain([ampGain, ...ampMods, patchGain]);
 
   // Drive stage after the filter (plus a DC blocker for asymmetric curves).
@@ -1587,7 +1571,7 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
   // processing, before the shared effects.
   const toneOut = signal;
   stage(voicePanner);
-  voicePanner.connect(outputLeveler.input);
+  voicePanner.connect(voiceOutput);
 
   // Everything that follows the note besides the oscillators: filter key
   // tracking, the comb's tuning, the key track source, the ring mod's
@@ -1654,7 +1638,7 @@ export function buildVoice(audioContext, sound, { baseFrequency, now, destinatio
 
   // Points along the chain the math panel listens to.
   const taps = { source: sourceBus, envelope: patchGain, filter: filterOut, drive: driveOut, tone: toneOut };
-  return { sources, lfos, lfoGains, nodes: [...nodes, sourceBus], ampGain, outputNode: outputLeveler.output, setPitch, pitchDrop, releaseFilter, taps };
+  return { sources, nodes: [...nodes, sourceBus], ampGain, outputNode: voiceOutput, setPitch, pitchDrop, releaseFilter, taps };
 }
 
 // Starts a voice's release at `time` (amp + filter envelopes) and stops its
@@ -1669,7 +1653,7 @@ export function releaseVoiceAt(voice, time, releaseSeconds) {
   gain.setValueAtTime(0, stopTime);
   voice.releaseFilter?.(time);
 
-  [...voice.sources, ...voice.lfos].forEach((source) => {
+  voice.sources.forEach((source) => {
     try {
       source.stop(stopTime);
     } catch {

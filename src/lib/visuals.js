@@ -83,12 +83,6 @@ export function industrialSamples(settings) {
   return toDisplay(industrialSigned(sine, settings));
 }
 
-// The sine as the effects chain colors it: drive and noise, then crush/ring.
-export function effectsChainSamples(settings) {
-  const textured = textureSigned(settings.drive, settings.distortionType, settings.noiseEnabled ? settings.noiseLevel : 0);
-  return toDisplay(industrialSigned(textured, settings));
-}
-
 export function chorusSamples({ chorusEnabled, chorusMix, chorusDepthMs }) {
   if (!chorusEnabled) return flat();
   const detune = 1 + 0.08 + chorusDepthMs / 120;
@@ -182,7 +176,7 @@ export function ottSamples({ ottEnabled, ottDepth }) {
 
 // One cycle of an oscillator's wave (-1..1 at cycle position 0..1). Table
 // oscillators show the frame at their Position.
-export function oscillatorCycle(osc) {
+function oscillatorCycle(osc) {
   if (osc.type === "table") {
     const frames = getTablePreview(getOscillatorTableSpec(osc));
     const scan = Math.min(1, Math.max(0, osc.tablePosition ?? 0)) * (frames.length - 1);

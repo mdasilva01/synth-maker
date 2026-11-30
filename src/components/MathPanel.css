@@ -147,13 +147,6 @@
   font-weight: 700;
 }
 
-.fx-expr {
-  color: var(--text);
-  font-family: "SFMono-Regular", Consolas, monospace;
-  font-size: 0.76rem;
-  opacity: 0.85;
-}
-
 .fx-value {
   margin-left: auto;
   padding: 1px 7px;

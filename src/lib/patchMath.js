@@ -3,8 +3,8 @@
 // values at a moment of the note. The graphs come from the engine itself
 // (renderStageTaps); this file only explains them.
 import { resonanceToNative } from "./resonance.js";
-import { getActiveRoutes, getCurveLength, getLfoRate, getModTarget, getModulatorLabel, getSourceInfo, sampleLfo } from "../lib/modulation.js";
-import { getModalSpectrum, modalMaterials, modalShapes } from "../lib/modal.js";
+import { getActiveRoutes, getCurveLength, getLfoRate, getModTarget, getModulatorLabel, getSourceInfo, sampleLfo } from "./modulation.js";
+import { getModalSpectrum, modalMaterials, modalShapes } from "./modal.js";
 import { sampleShape } from "./shapes.js";
 import { builtInTables } from "./wavetables.js";
 import { clamp } from "./helpers.js";
@@ -34,7 +34,7 @@ export function ampAt(t, sound) {
 
 // A route source's value at time t (0..1, or -1..1 for bipolar sources).
 // LFOs are shown starting at phase 0; in the synth they follow the tempo clock.
-export function sourceAt(id, t, sound, { velocity, baseFrequency }) {
+function sourceAt(id, t, sound, { velocity, baseFrequency }) {
   const modulator = sound.modulation.modulators.find((item) => item.id === id);
   if (modulator) {
     const map = modulator.polarity === "bipolar" ? (y) => y * 2 - 1 : (y) => y;
@@ -65,7 +65,7 @@ function sourceLabel(id, sound) {
 
 // The amp-route factor (tremolo, velocity...) at time t, as the engine
 // applies it: each route multiplies by (base + scale x source).
-export function ampRoutesAt(t, sound, context) {
+function ampRoutesAt(t, sound, context) {
   return routesTo(sound, "amp").reduce((product, route) => {
     const source = getSourceInfo(route.source, sound.modulation.modulators);
     const strength = Math.min(1, Math.abs(route.amount) / 100);
@@ -152,7 +152,6 @@ function routeTerm(route, sound) {
   return String.raw`${n(route.amount, target?.decimals ?? 2)}\,\text{${tex(sourceLabel(route.source, sound))}}`;
 }
 
-// The formula tree for a sound. Each node: { id, stage?, title, tex, value?, children? }.
 // Every symbol and function the formulas can use, with its definition. The
 // panel lists the ones the current sound's formulas actually contain
 // (`test` looks for the symbol in their TeX).
@@ -208,6 +207,7 @@ const glossary = [
   { test: /(^|[^a-z])A = /, sym: String.raw`A`, def: String.raw`\text{the drive amount turned into the curve's input gain}` },
 ];
 
+// The formula tree for a sound. Each node: { id, stage?, title, tex, value?, children? }.
 export function buildFormulaTree(sound, context, t, { ottDepth = 0 } = {}) {
   const { baseFrequency: f0 } = context;
   const enabledOscillators = sound.oscillators.filter((osc) => osc.enabled);
@@ -376,10 +376,12 @@ export function buildFormulaTree(sound, context, t, { ottDepth = 0 } = {}) {
   };
 
   const toneChildren = [];
-  if (sound.bitcrushEnabled && sound.bitcrushAmount > 0.001) {
+  const crushOn = sound.bitcrushEnabled && sound.bitcrushAmount > 0.001;
+  const ringOn = sound.ringModEnabled && sound.ringModMix > 0.001;
+  if (crushOn) {
     toneChildren.push({ id: "crush", title: "crush", tex: String.raw`y = \frac{\operatorname{round}(x\,2^{${sound.bitcrushBits - 1}})}{2^{${sound.bitcrushBits - 1}}},\ \ \text{held at} \approx ${n((1 - sound.bitcrushAmount * 0.92) * 100, 0)}\%\ f_s` });
   }
-  if (sound.ringModEnabled && sound.ringModMix > 0.001) {
+  if (ringOn) {
     toneChildren.push({ id: "ring", title: "ring", tex: String.raw`y = ${n(1 - sound.ringModMix)}\,x + ${n(sound.ringModMix)}\,x \sin(2\pi \cdot ${n(sound.ringModRatio)} f_\text{low} t)` });
   }
   const toneOn = driveOn && (sound.toneCutoff < 20000 || sound.toneResonance > 0);
@@ -388,7 +390,7 @@ export function buildFormulaTree(sound, context, t, { ottDepth = 0 } = {}) {
     id: "tone",
     stage: "tone",
     title: "Crush · ring · tone",
-    tex: toneChildren.length ? String.raw`\text{${[sound.bitcrushEnabled && sound.bitcrushAmount > 0.001 ? "crush" : "", sound.ringModEnabled && sound.ringModMix > 0.001 ? "ring" : "", toneOn ? "tone" : ""].filter(Boolean).join(" → ")}}` : String.raw`y = x\ \text{(nothing here)}`,
+    tex: toneChildren.length ? String.raw`\text{${[crushOn ? "crush" : "", ringOn ? "ring" : "", toneOn ? "tone" : ""].filter(Boolean).join(" → ")}}` : String.raw`y = x\ \text{(nothing here)}`,
     children: toneChildren,
   };
 

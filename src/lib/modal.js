@@ -88,7 +88,7 @@ const besselZeros = [
   [9.93611],
 ];
 
-export function besselJ(m, x) {
+function besselJ(m, x) {
   let sum = 0;
   let term = (x / 2) ** m;
   for (let k = 1; k <= m; k++) term /= k;

@@ -6,16 +6,10 @@
 // Pitches assume you play around C4: the kick sits two octaves down
 // (about 50-65 Hz), snare and tom bodies one octave down.
 
-import { resonanceFromNative } from "./resonance.js";
-import { createDefaultModal, modalMaterials, modalShapes } from "./modal.js";
+import { pick } from "./helpers.js";
+import { modalMaterials, modalShapes } from "./modal.js";
 import { createEnvelope, createLfo, freeLfoRange } from "./modulation.js";
-import { soundVersion } from "./soundHelpers.js";
-
-const rand = (min, max) => min + Math.random() * (max - min);
-const round = (value, digits = 3) => Number(value.toFixed(digits));
-const roll = (min, max, digits = 3) => round(rand(min, max), digits);
-const logRoll = (min, max, digits = 0) => round(min * (max / min) ** Math.random(), digits);
-const pick = (items) => items[Math.floor(Math.random() * items.length)];
+import { logRoll, roll, round } from "./randomizer/rollKit.js";
 
 // A curve falling from 1 to 0, fast at first like a struck skin (roughly
 // exponential).
@@ -58,8 +52,10 @@ export function drumModulation(recipe) {
   return { modulators, routes };
 }
 
+// An oscillator layer: a plain sine unless the recipe says otherwise.
 export const layer = (changes) => ({ type: "sine", octave: 0, semi: 0, detune: 0, gain: 0.5, pan: 0, unison: 1, mod: "none", fmIndex: 2, syncRatio: 2, modRatio: 1, ...changes });
-const noNoise = { enabled: false, level: 0, filterType: "bandpass", color: 2500, resonance: 0.8, snap: "off", decay: 0 };
+// For recipes without noise.
+export const noNoise = { enabled: false, level: 0, filterType: "bandpass", color: 2500, resonance: 0.8, snap: "off", decay: 0 };
 
 // The patch for one percussive type, or null for other types. `mode` is
 // the Quality (clean, balanced, industrial) and nudges grit.
@@ -221,72 +217,4 @@ function buildRecipe(type, mode) {
   }
 
   return null;
-}
-
-// A whole sound (current format) from a recipe, for places that play drums
-// without the synth's patch state, like Band. Fields the recipe doesn't name
-// take neutral values.
-export function recipeToSound(recipe, { tempo = 120 } = {}) {
-  const oscillators = Array.from({ length: 8 }, (_, index) => {
-    const base = { id: index + 1, enabled: false, added: false, type: "sine", octave: 0, semi: 0, detune: 0, gain: 0.3, pan: 0, unison: 1, unisonSpread: 20, skew: 0, mod: "none", fmIndex: 2, syncRatio: 2, modRatio: 1, table: "harmonics", tablePosition: 0 };
-    return recipe.oscillators[index] ? { ...base, ...recipe.oscillators[index], enabled: true, added: true } : base;
-  });
-  const modulation = drumModulation(recipe);
-  return {
-    version: soundVersion,
-    oscillators,
-    ...recipe.envelope,
-    filterEnabled: recipe.filter.enabled,
-    filterType: recipe.filter.type,
-    filterCutoff: recipe.filter.cutoff,
-    // Recipes write resonance in each type's own units; a sound holds %.
-    filterResonance: resonanceFromNative(recipe.filter.type, recipe.filter.resonance),
-    filterKeytrack: 50,
-    filterDrive: 0,
-    filterVowel: 0,
-    filter2Enabled: Boolean(recipe.filter2),
-    filter2Type: recipe.filter2?.type ?? "highpass",
-    filter2Cutoff: recipe.filter2?.cutoff ?? 100,
-    filter2Resonance: resonanceFromNative(recipe.filter2?.type ?? "highpass", recipe.filter2?.resonance ?? 0.7),
-    filter2Keytrack: 50,
-    filter2Routing: "serial",
-    voiceMode: "poly",
-    glideTime: 0,
-    noteLength: recipe.noteLength ?? "key",
-    modal: { ...createDefaultModal(), ...(recipe.object ? { ...recipe.object, enabled: true } : { enabled: false }) },
-    modulation,
-    noiseEnabled: recipe.noise.enabled,
-    noiseLevel: recipe.noise.level,
-    noiseFilterType: recipe.noise.filterType,
-    noiseColor: recipe.noise.color,
-    noiseResonance: resonanceFromNative(recipe.noise.filterType, recipe.noise.resonance),
-    noiseSnap: recipe.noise.snap,
-    noiseDecay: recipe.noise.decay,
-    driveEnabled: recipe.drive.enabled,
-    drive: recipe.drive.amount,
-    distortionType: recipe.drive.type,
-    toneCutoff: recipe.tone,
-    toneResonance: resonanceFromNative("lowpass", 0.7),
-    bitcrushEnabled: false,
-    bitcrushBits: 16,
-    bitcrushAmount: 0,
-    ringModEnabled: Boolean(recipe.ring),
-    ringModRatio: recipe.ring?.ratio ?? 1,
-    ringModMix: recipe.ring?.mix ?? 0,
-    chorusEnabled: false,
-    chorusMix: 0,
-    chorusDepthMs: 4,
-    chorusDivision: "1/4",
-    delayEnabled: false,
-    delayMix: 0,
-    delayFeedback: 0,
-    delayDivision: "1/8",
-    reverbEnabled: recipe.reverb > 0,
-    reverbMix: recipe.reverb,
-    reverbDecay: recipe.reverbDecay,
-    ottEnabled: false,
-    ottDepth: 0.5,
-    tempo,
-    tempoEpoch: 0,
-  };
 }

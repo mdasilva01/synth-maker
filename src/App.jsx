@@ -80,10 +80,10 @@ import {
   getEffectsSettings,
   getDelaySeconds,
   getSyncedPhase,
-  loadBitcrusherModule,
   releaseVoiceAt,
   voiceOutputGain,
 } from "./audio/engine.js";
+import { loadWorklets } from "./audio/worklets.js";
 import { getCalibratedGain } from "./audio/loudness.js";
 import { chordsLine, scales } from "./lib/melody.js";
 import {
@@ -128,8 +128,7 @@ function App() {
     oscillators, attack, decay, sustain, release, filterEnabled, driveEnabled, filterType, oscillatorsEnabled,
     sourcesEnabled, shapingEnabled, voiceEnabled, filterSectionEnabled, modulationEnabled, effectsEnabled, filterCutoff, filterResonance, filterDrive, filterVowel,
     filter2Enabled, filter2Type, filter2Cutoff, filter2Resonance, filter2Routing, voiceMode, glideTime, filterKeytrack, filter2Keytrack,
-    // Patches from before note lengths have none: they follow the key.
-    noteLength = "key",
+    noteLength,
     ottEnabled, ottDepth, noiseLevel, noiseFilterType, noiseColor, noiseResonance, noiseSnap, noiseDecay, drive,
     chorusMix, chorusDepthMs, delayFeedback, delayMix, distortionType,
     bitcrushBits, bitcrushAmount, ringModRatio, ringModMix, toneCutoff, toneResonance, reverbDecay, reverbMix, noiseEnabled,
@@ -156,16 +155,12 @@ function App() {
   const modulationRef = useRef(modulation);
   const noteStartRef = useRef(0);
 
-  // Beat-synced modulators count beats from here (the audio clock's start).
-  const tempoEpoch = 0;
-
   const [keyboardRoot, setKeyboardRoot] = useState("C");
   const [keyboardOctave, setKeyboardOctave] = useState(4);
   const [keyboardScale, setKeyboardScale] = useState("major");
   const [autoTempo, setAutoTempo] = useState(120);
   const [activeKeyboardNotes, setActiveKeyboardNotes] = useState({});
   const [locks, setLocks] = useState({});
-  // Which Table oscillator the wavetable view shows (the first one by default).
   // The math panel replaces the scope on the right while open.
   const [mathOpen, setMathOpen] = useState(false);
   // How far the 3D object visibly moves (display only; not saved).
@@ -217,7 +212,12 @@ function App() {
   const activeVoicesRef = useRef([]);
   const keyboardVoicesRef = useRef({});
   const monoRef = useRef({ voice: null, held: [], lastFrequency: null, nextId: 0 });
-  const playheadTimingRef = useRef({ tempo: 120, epoch: 0 });
+  // Forgets the mono voice and held notes; ids keep counting so a stale
+  // handle never matches a new note.
+  const resetMono = () => {
+    monoRef.current = { voice: null, held: [], lastFrequency: null, nextId: monoRef.current.nextId };
+  };
+  const tempoRef = useRef(autoTempo);
   const keyboardHandlersRef = useRef({ keyDown: null, keyUp: null });
   // When the struck object last rang, for the 3D view's animation.
   const modalHitRef = useRef(null);
@@ -227,8 +227,8 @@ function App() {
   }, [modulation]);
 
   useEffect(() => {
-    playheadTimingRef.current = { tempo: autoTempo, epoch: tempoEpoch };
-  }, [autoTempo, tempoEpoch]);
+    tempoRef.current = autoTempo;
+  }, [autoTempo]);
 
   // Playhead getters for the modulator editors, one per id and created once,
   // reading the latest modulation and tempo from refs so the editors'
@@ -241,11 +241,12 @@ function App() {
         const isPlaying = activeVoicesRef.current.some((voice) => !voice.released);
         if (!modulator || !isPlaying) return null;
 
-        const { tempo, epoch } = playheadTimingRef.current;
+        const tempo = tempoRef.current;
         if (modulator.kind === "env") return Math.min(1, (performance.now() - noteStartRef.current) / 1000 / getCurveLength(modulator, tempo));
-        // A restarting LFO counts from the latest note; others run on the song clock.
+        // A restarting LFO counts from the latest note; others run on the song
+        // clock, which counts beats from the audio clock's start.
         if (modulator.retrigger) return getSyncedPhase((performance.now() - noteStartRef.current) / 1000, getLfoRate(modulator, tempo));
-        return getSyncedPhase((audioContextRef.current?.currentTime ?? 0) - epoch, getLfoRate(modulator, tempo));
+        return getSyncedPhase(audioContextRef.current?.currentTime ?? 0, getLfoRate(modulator, tempo));
       };
     }
     return playheadGettersRef.current[id];
@@ -325,7 +326,7 @@ function App() {
 
   function addFilterEnvelopeModulator() {
     if (isLocked("group-modulators") || isLocked("group-routing")) return;
-    setModulation((current) => sanitizeModulation(addFilterEnvelope(current, { attack: 0.005, decay: 0.25, sustain: 0.4, release: 0.3, amount: 2000 }).modulation));
+    setModulation((current) => sanitizeModulation(addFilterEnvelope(current, { attack: 0.005, decay: 0.25, sustain: 0.4, release: 0.3, amount: 2000 })));
     setOpenSections((current) => (current.includes("modulation") ? current : [...current, "modulation"]));
   }
 
@@ -399,7 +400,8 @@ function App() {
   const gatherSlideMs = 750;
   const groupEasing = "cubic-bezier(0.45, 0, 0.25, 1)";
 
-  const groupRects = () => new Map([...(groupColumnRef.current?.querySelectorAll(":scope > .section-group") ?? [])].map((group) => [group, group.getBoundingClientRect()]));
+  const groupElements = () => [...(groupColumnRef.current?.querySelectorAll(":scope > .section-group") ?? [])];
+  const groupRects = () => new Map(groupElements().map((group) => [group, group.getBoundingClientRect()]));
   const reducedMotion = () => Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
 
   // Animates each category from where it was (`before`, measured before
@@ -418,7 +420,7 @@ function App() {
     const duration = first + second;
     const split = first / duration;
     let moved = false;
-    column.querySelectorAll(":scope > .section-group").forEach((group) => {
+    groupElements().forEach((group) => {
       const from = before.get(group);
       if (!from) return;
       const to = group.getBoundingClientRect();
@@ -534,21 +536,21 @@ function App() {
   const groupColumnRef = useRef(null);
   const groupHeightsRef = useRef(null);
   const toggleGroup = (id) => {
-    const column = groupColumnRef.current;
-    if (column) groupHeightsRef.current = new Map([...column.querySelectorAll(":scope > .section-group")].map((group) => [group.dataset.group, group.getBoundingClientRect().height]));
+    groupHeightsRef.current = new Map(groupElements().map((group) => [group.dataset.group, group.getBoundingClientRect().height]));
     setFoldedGroups((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
   };
   useLayoutEffect(() => {
     const before = groupHeightsRef.current;
     groupHeightsRef.current = null;
     const column = groupColumnRef.current;
-    if (!before || !column || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    if (!before || !column || reducedMotion()) return;
     // A folding group still holds its sections for a moment; measure where
     // everything settles without them.
     column.classList.add("is-measuring");
-    const after = new Map([...column.querySelectorAll(":scope > .section-group")].map((group) => [group, group.getBoundingClientRect().height]));
+    const groups = groupElements();
+    const after = new Map(groups.map((group) => [group, group.getBoundingClientRect().height]));
     column.classList.remove("is-measuring");
-    column.querySelectorAll(":scope > .section-group").forEach((group) => {
+    groups.forEach((group) => {
       const from = before.get(group.dataset.group);
       const to = after.get(group);
       if (!from || Math.abs(from - to) < 2) return;
@@ -583,9 +585,7 @@ function App() {
     setPatch(rollPatch(patch, { categories, isLocked, tempo: autoTempo }));
   }
 
-  // Chaos: anything goes (see lib/randomizer/rollChaos.js). rollChaos reads
-  // the patch and the locks and returns the changes, applied here as one
-  // undo step.
+  // Chaos: anything goes (lib/randomizer/rollChaos.js), applied the same way.
   function chaosParameters() {
     cutAllSound();
     checkpoint();
@@ -606,7 +606,7 @@ function App() {
       masterBusRef.current = createMasterBus(audioContextRef.current, analyser, { ottEnabled, ottDepth });
       // Chorus, delay and reverb are shared by every note (see createEffectsBus).
       effectsBusRef.current = createEffectsBus(audioContextRef.current, masterBusRef.current.input, getEffectsSettings(soundRef.current));
-      loadBitcrusherModule(audioContextRef.current).catch(() => {});
+      loadWorklets(audioContextRef.current).catch(() => {});
     }
     // The context is created at page load, before any click, so the worklet
     // processors are ready for the first note. Browsers keep it suspended
@@ -631,35 +631,32 @@ function App() {
       gain.cancelScheduledValues(now);
       gain.setValueAtTime(gain.value, now);
       gain.linearRampToValueAtTime(0, now + cutSeconds);
-      [...voice.sources, ...voice.lfos].forEach((source) => {
+      voice.sources.forEach((source) => {
         try {
           source.stop(now + cutSeconds + 0.02);
         } catch {
           // Already stopped.
         }
       });
-      setTimeout(() => {
-        try {
-          voice.sources.forEach((source) => source.disconnect());
-          voice.lfos.forEach((lfo) => lfo.disconnect());
-          voice.lfoGains.forEach((node) => node.disconnect());
-          voice.nodes.forEach((node) => node.disconnect());
-        } catch {
-          // Best-effort cleanup.
-        }
-      }, (cutSeconds + 0.1) * 1000);
+      setTimeout(() => disconnectVoice(voice), (cutSeconds + 0.1) * 1000);
     });
     activeVoicesRef.current = [];
     lightningRef.current?.releaseAll();
     keyboardVoicesRef.current = {};
     setActiveKeyboardNotes({});
-    monoRef.current = { voice: null, held: [], lastFrequency: null, nextId: monoRef.current.nextId };
+    resetMono();
     effectsBusRef.current?.retire(cutSeconds);
     effectsBusRef.current = createEffectsBus(audioContext, masterBusRef.current.input, getEffectsSettings(soundRef.current));
   }
 
-  function removeVoice(voice) {
-    activeVoicesRef.current = activeVoicesRef.current.filter((v) => v !== voice);
+  // Best-effort cleanup once a voice has gone quiet.
+  function disconnectVoice(voice) {
+    try {
+      voice.sources.forEach((source) => source.disconnect());
+      voice.nodes.forEach((node) => node.disconnect());
+    } catch {
+      // Already disconnected.
+    }
   }
 
   function enforceVoiceLimit() {
@@ -687,15 +684,8 @@ function App() {
     const lifetime = releaseTime + 0.5;
 
     setTimeout(() => {
-      try {
-        voice.sources.forEach((source) => source.disconnect());
-        voice.lfos.forEach((lfo) => lfo.disconnect());
-        voice.lfoGains.forEach((gain) => gain.disconnect());
-        voice.nodes.forEach((node) => node.disconnect());
-      } catch {
-        // Disconnect is best-effort cleanup for expired voices.
-      }
-      removeVoice(voice);
+      disconnectVoice(voice);
+      activeVoicesRef.current = activeVoicesRef.current.filter((v) => v !== voice);
     }, lifetime * 1000);
   }
 
@@ -704,9 +694,8 @@ function App() {
   }, [ottEnabled, ottDepth, effectsEnabled]);
 
   useEffect(() => {
-    const mono = monoRef.current;
-    if (mono.voice) releaseVoice(mono.voice);
-    monoRef.current = { voice: null, held: [], lastFrequency: null, nextId: mono.nextId };
+    if (monoRef.current.voice) releaseVoice(monoRef.current.voice);
+    resetMono();
     // Only a mode change should reset the mono voice.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voiceMode]);
@@ -770,7 +759,6 @@ function App() {
     reverbDecay,
     reverbMix,
     tempo: autoTempo,
-    tempoEpoch,
   };
 
   // The shared effects bus follows the patch's chorus, delay and reverb
@@ -877,7 +865,7 @@ function App() {
   }
 
   // Notes go through noteOn/noteOff so poly, mono and legato all work the same
-  // for the keyboard and auto-play. Mono keeps one voice and glides from the
+  // for the keyboard and the math panel. Mono keeps one voice and glides from the
   // last note; legato also slides an already-sounding voice instead of
   // retriggering it. Held notes stack, so releasing one returns to the last.
   function noteOn(frequency, { velocity = 1, sound: soundOverride = null } = {}) {
@@ -991,18 +979,11 @@ function App() {
     const note = keyboardNotes[noteIndex];
     if (!note) return;
 
-    const voice = keyboardVoicesRef.current[note.name];
-    if (!voice) {
-      setActiveKeyboardNotes((current) => {
-        const next = { ...current };
-        delete next[note.name];
-        return next;
-      });
-      return;
+    const handle = keyboardVoicesRef.current[note.name];
+    if (handle) {
+      noteOff(handle);
+      delete keyboardVoicesRef.current[note.name];
     }
-
-    noteOff(voice);
-    delete keyboardVoicesRef.current[note.name];
     setActiveKeyboardNotes((current) => {
       const next = { ...current };
       delete next[note.name];
@@ -1026,10 +1007,6 @@ function App() {
     keyboardRef.current?.focus();
   }
 
-  function isTypingTarget(target) {
-    return isTextEntry(target);
-  }
-
   function getKeyboardDigit(event) {
     if (event.code?.startsWith("Digit")) return Number(event.code.replace("Digit", ""));
     if (/^[1-8]$/.test(event.key)) return Number(event.key);
@@ -1037,7 +1014,7 @@ function App() {
   }
 
   function handleKeyboardKeyDown(event) {
-    if (isTypingTarget(event.target)) return;
+    if (isTextEntry(event.target)) return;
     if (event.repeat) return;
 
     const digit = getKeyboardDigit(event);
@@ -1049,7 +1026,7 @@ function App() {
   }
 
   function handleKeyboardKeyUp(event) {
-    if (isTypingTarget(event.target)) return;
+    if (isTextEntry(event.target)) return;
 
     const digit = getKeyboardDigit(event);
     const note = Number.isInteger(digit) ? keyboardNotes[digit - 1] : null;
@@ -1127,14 +1104,6 @@ function App() {
     return () => window.removeEventListener("blur", handleWindowBlur);
   }, []);
 
-  function renderSampleOffline(baseFrequency, durationSeconds = 2.5, { measure = false, noteOff = 0.7 } = {}) {
-    return renderSound(sound, { baseFrequency, durationSeconds, measure, noteOff, master: { ottEnabled: ottEnabled && effectsEnabled, ottDepth } });
-  }
-
-  function measureLevelCalibration() {
-    return measureSoundCalibration(sound, { weighting: "k" });
-  }
-
   // Every sound setting as one string, to notice when the sound changes
   // (the name aside). Worked out only when the patch itself changes, not on
   // every redraw (key presses, menus...).
@@ -1176,7 +1145,7 @@ function App() {
         return;
       }
       try {
-        const calibration = await measureLevelCalibration();
+        const calibration = await measureSoundCalibration(sound, { weighting: "k" });
         if (!cancelled) levelCalibrationRef.current = calibration;
       } catch {
         // Keep the previous calibration if an offline render fails.
@@ -1224,8 +1193,8 @@ function App() {
     window.setTimeout(() => setKeptNotice(""), 1400);
   }
 
-  // Keep: the sound as it is now (and the sampler's recording, if it uses
-  // one), under its name, numbered if that name is already kept.
+  // Keep: the sound as it is now, under its name, numbered if that name is
+  // already kept.
   async function keepCurrentSound() {
     const base = patchName.trim() || "Untitled";
     const taken = new Set(keptSounds.map((kept) => kept.name));
@@ -1258,7 +1227,7 @@ function App() {
   }
 
   // Save patch: the patch file (lib/patchFile.js).
-  async function downloadPatchJson() {
+  function downloadPatchJson() {
     const { blob, fileName } = buildPatchDownload({ json: getPatchJson(), safeName: sanitizeFileName(patchName) });
     downloadFile(blob, fileName);
   }
@@ -1291,7 +1260,8 @@ function App() {
         sound,
         patch: getPatchJson(),
         patchName,
-        render: (frequency, seconds, noteOff) => renderSampleOffline(frequency, seconds, { noteOff }),
+        render: (baseFrequency, durationSeconds, noteOff) =>
+          renderSound(sound, { baseFrequency, durationSeconds, noteOff, master: { ottEnabled: ottEnabled && effectsEnabled, ottDepth } }),
         onProgress: setExportProgress,
       });
       downloadFile(blob, fileName);
@@ -1356,7 +1326,7 @@ function App() {
     (route) => route.target === "filterHz" && modulation.modulators.some((item) => item.id === route.source && item.kind === "env")
   );
 
-  // The six categories, in signal order down the left column.
+  // The sections, placed below in the Sources, Shaping and Effects groups.
   const oscillatorsSection = (
     <Section
       info="oscillators"
@@ -1369,11 +1339,7 @@ function App() {
       enabled={oscillatorsEnabled}
       className={isLocked("group-oscillators") ? "frozen" : ""}
       power={{ on: oscillatorsEnabled, onToggle: () => setOscillatorsEnabled((v) => !v), disabled: isLocked("group-oscillators") }}
-      actions={
-        <>
-          <GroupLockButton locked={isLocked("group-oscillators")} label="Oscillators" onToggle={() => toggleLock("group-oscillators")} />
-        </>
-      }
+      actions={<GroupLockButton locked={isLocked("group-oscillators")} label="Oscillators" onToggle={() => toggleLock("group-oscillators")} />}
     >
       {oscillators.filter((osc) => osc.added).map((osc) => {
         const sectionId = `osc-${osc.id}`;
@@ -1534,11 +1500,7 @@ function App() {
       onToggle={() => toggleSection("noise")}
       className={`${isLocked("group-noise") ? "frozen" : ""} ${noiseEnabled ? "" : "disabled"}`}
       power={{ on: noiseEnabled, onToggle: () => setNoiseEnabled((v) => !v), disabled: isLocked("group-noise") }}
-      actions={
-        <>
-          <GroupLockButton locked={isLocked("group-noise")} label="Noise" onToggle={() => toggleLock("group-noise")} />
-        </>
-      }
+      actions={<GroupLockButton locked={isLocked("group-noise")} label="Noise" onToggle={() => toggleLock("group-noise")} />}
     >
       <NumberControl info="noiseLevel" {...control(ranges.noiseLevel)} label="Level" value={noiseLevel} locked={isLocked("group-noise")} onChange={setNoiseLevel} />
       <ChoiceLabel id="noiseFilter" choice={noiseFilterType} />
@@ -1581,11 +1543,7 @@ function App() {
       onToggle={() => toggleSection("object")}
       className={`${isLocked("group-object") ? "frozen" : ""} ${modal.enabled ? "" : "disabled"}`}
       power={{ on: modal.enabled, onToggle: () => updateModal({ enabled: !modal.enabled }), disabled: isLocked("group-object") }}
-      actions={
-        <>
-          <GroupLockButton locked={isLocked("group-object")} label="Object" onToggle={() => toggleLock("group-object")} />
-        </>
-      }
+      actions={<GroupLockButton locked={isLocked("group-object")} label="Object" onToggle={() => toggleLock("group-object")} />}
     >
       <ViewBoundary name="3D object view">
         <Suspense fallback={<div className="object-viewer is-loading">Loading 3D view…</div>}>
@@ -1686,11 +1644,7 @@ function App() {
       enabled={modulationEnabled}
       className={modulationFrozen ? "frozen" : ""}
       power={{ on: modulationEnabled, onToggle: () => setModulationEnabled((v) => !v), disabled: modulationFrozen }}
-      actions={
-        <>
-          <GroupLockButton locked={modulationFrozen} label="Modulation" onToggle={() => setLockGroup(modulationLockKeys, !modulationFrozen)} />
-        </>
-      }
+      actions={<GroupLockButton locked={modulationFrozen} label="Modulation" onToggle={() => setLockGroup(modulationLockKeys, !modulationFrozen)} />}
     >
       <ModulatorsPanel
         modulation={modulation}
@@ -1717,11 +1671,7 @@ function App() {
       enabled={voiceEnabled}
       className={voiceFrozen ? "frozen" : ""}
       power={{ on: voiceEnabled, onToggle: () => setVoiceEnabled((v) => !v), disabled: voiceFrozen }}
-      actions={
-        <>
-          <GroupLockButton locked={voiceFrozen} label="Voice" onToggle={() => setLockGroup(voiceLockKeys, !voiceFrozen)} />
-        </>
-      }
+      actions={<GroupLockButton locked={voiceFrozen} label="Voice" onToggle={() => setLockGroup(voiceLockKeys, !voiceFrozen)} />}
     >
       <WavePreview className="wave-preview large" width={320} height={70} values={envelopeDisplaySamples(Math.max(attack, 0.006), decay, sustain, release, 160)} />
       <div className="param-grid">
@@ -1771,11 +1721,7 @@ function App() {
       enabled={filterSectionEnabled}
       className={isLocked("group-filter") ? "frozen" : ""}
       power={{ on: filterSectionEnabled, onToggle: () => setFilterSectionEnabled((v) => !v), disabled: isLocked("group-filter") }}
-      actions={
-        <>
-          <GroupLockButton locked={isLocked("group-filter")} label="Filter" onToggle={() => toggleLock("group-filter")} />
-        </>
-      }
+      actions={<GroupLockButton locked={isLocked("group-filter")} label="Filter" onToggle={() => toggleLock("group-filter")} />}
     >
       <div className="osc-subhead filter-1-head">
         <span className="control-label">
@@ -1883,11 +1829,7 @@ function App() {
         onToggle={() => toggleSection("fx-dynamics")}
         className={isLocked("group-ott") ? "frozen" : ""}
         power={{ on: ottEnabled, onToggle: () => setOttEnabled((v) => !v), disabled: isLocked("group-ott") }}
-        actions={
-          <>
-            <GroupLockButton locked={isLocked("group-ott")} label="Dynamics" onToggle={() => toggleLock("group-ott")} />
-          </>
-        }
+        actions={<GroupLockButton locked={isLocked("group-ott")} label="Dynamics" onToggle={() => toggleLock("group-ott")} />}
       >
         <p className="section-note">Multiband squash on the whole mix: lifts quiet detail and flattens peaks for that loud, bright sound.</p>
         <SliderControl info="ottDepth" {...control(ranges.ottDepth)} label="Depth" value={ottDepth} disabled={isLocked("group-ott")} onChange={setOttDepth} />
@@ -1904,11 +1846,7 @@ function App() {
         enabled={driveEnabled}
         className={isLocked("group-texture") ? "frozen" : ""}
         power={{ on: driveEnabled, onToggle: () => setDriveEnabled((v) => !v), disabled: isLocked("group-texture") }}
-        actions={
-          <>
-            <GroupLockButton locked={isLocked("group-texture")} label="Drive" onToggle={() => toggleLock("group-texture")} />
-          </>
-        }
+        actions={<GroupLockButton locked={isLocked("group-texture")} label="Drive" onToggle={() => toggleLock("group-texture")} />}
       >
         <ChoiceLabel id="distortion" choice={distortionType} />
         <div className="segmented">
@@ -1938,11 +1876,7 @@ function App() {
         onToggle={() => toggleSection("fx-crush")}
         className={isLocked("group-crush") ? "frozen" : ""}
         power={{ on: bitcrushEnabled, onToggle: () => setBitcrushEnabled((v) => !v), disabled: isLocked("group-crush") }}
-        actions={
-          <>
-            <GroupLockButton locked={isLocked("group-crush")} label="Crush" onToggle={() => toggleLock("group-crush")} />
-          </>
-        }
+        actions={<GroupLockButton locked={isLocked("group-crush")} label="Crush" onToggle={() => toggleLock("group-crush")} />}
       >
         <div className="param-grid">
           <NumberControl info="bits" {...control(ranges.bitcrushBits)} label="Bit depth" value={bitcrushBits} locked={isLocked("group-crush")} onChange={setBitcrushBits} />
@@ -1961,11 +1895,7 @@ function App() {
         onToggle={() => toggleSection("fx-ring")}
         className={isLocked("group-ring") ? "frozen" : ""}
         power={{ on: ringModEnabled, onToggle: () => setRingModEnabled((v) => !v), disabled: isLocked("group-ring") }}
-        actions={
-          <>
-            <GroupLockButton locked={isLocked("group-ring")} label="Ring mod" onToggle={() => toggleLock("group-ring")} />
-          </>
-        }
+        actions={<GroupLockButton locked={isLocked("group-ring")} label="Ring mod" onToggle={() => toggleLock("group-ring")} />}
       >
         <div className="param-grid">
           <label className="select-label stacked">
@@ -1994,11 +1924,7 @@ function App() {
         onToggle={() => toggleSection("fx-chorus")}
         className={isLocked("group-chorus") ? "frozen" : ""}
         power={{ on: chorusEnabled, onToggle: () => setChorusEnabled((v) => !v), disabled: isLocked("group-chorus") }}
-        actions={
-          <>
-            <GroupLockButton locked={isLocked("group-chorus")} label="Chorus" onToggle={() => toggleLock("group-chorus")} />
-          </>
-        }
+        actions={<GroupLockButton locked={isLocked("group-chorus")} label="Chorus" onToggle={() => toggleLock("group-chorus")} />}
       >
         <div className="param-grid">
           <NumberControl info="chorusMix" {...control(ranges.chorusMix)} label="Mix" value={chorusMix} locked={isLocked("group-chorus")} onChange={setChorusMix} />
@@ -2024,11 +1950,7 @@ function App() {
         onToggle={() => toggleSection("fx-delay")}
         className={isLocked("group-delay") ? "frozen" : ""}
         power={{ on: delayEnabled, onToggle: () => setDelayEnabled((v) => !v), disabled: isLocked("group-delay") }}
-        actions={
-          <>
-            <GroupLockButton locked={isLocked("group-delay")} label="Delay" onToggle={() => toggleLock("group-delay")} />
-          </>
-        }
+        actions={<GroupLockButton locked={isLocked("group-delay")} label="Delay" onToggle={() => toggleLock("group-delay")} />}
       >
         <div className="param-grid">
           <RateControl
@@ -2056,11 +1978,7 @@ function App() {
         onToggle={() => toggleSection("fx-reverb")}
         className={isLocked("group-reverb") ? "frozen" : ""}
         power={{ on: reverbEnabled, onToggle: () => setReverbEnabled((v) => !v), disabled: isLocked("group-reverb") }}
-        actions={
-          <>
-            <GroupLockButton locked={isLocked("group-reverb")} label="Reverb" onToggle={() => toggleLock("group-reverb")} />
-          </>
-        }
+        actions={<GroupLockButton locked={isLocked("group-reverb")} label="Reverb" onToggle={() => toggleLock("group-reverb")} />}
       >
         <div className="param-grid">
           <NumberControl info="reverbDecay" {...control(ranges.reverbDecay)} label="Decay" value={reverbDecay} locked={isLocked("group-reverb")} onChange={setReverbDecay} />
@@ -2234,7 +2152,7 @@ function App() {
 
             <span className="topbar-spacer" />
 
-            {/* Save, Import, kept sounds and Export live in one menu. */}
+            {/* Look, Save, Import, kept sounds and Export live in one menu. */}
             <FaqPanel />
             <div className="file-menu topbar-secondary" ref={fileMenuRef}>
               <button
@@ -2405,9 +2323,7 @@ function App() {
               enabled={effectsEnabled}
               className={allEffectsFrozen ? "frozen" : ""}
               power={{ on: effectsEnabled, onToggle: () => setEffectsEnabled((v) => !v), disabled: allEffectsFrozen }}
-              actions={
-  <GroupLockButton locked={allEffectsFrozen} label="Effects" onToggle={() => setLockGroup(effectLockKeys, !allEffectsFrozen)} />
-              }
+              actions={<GroupLockButton locked={allEffectsFrozen} label="Effects" onToggle={() => setLockGroup(effectLockKeys, !allEffectsFrozen)} />}
             >
               {effectsSection}
             </SectionGroup>

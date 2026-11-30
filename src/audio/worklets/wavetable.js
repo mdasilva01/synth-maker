@@ -41,13 +41,13 @@ class FourierWavetable extends AudioWorkletProcessor {
   }
 
   constructor(options) {
-    const { table, tableId, startTime = 0, phase = 0 } = options.processorOptions;
+    const { table, tableId, startTime = 0 } = options.processorOptions;
     super();
     if (table) tables.set(table.id, table);
     this.table = tables.get(table?.id ?? tableId) ?? null;
     this.startTime = startTime;
     this.stopTime = Infinity;
-    this.phase = phase;
+    this.phase = 0;
     this.master = 0;
     this.port.onmessage = (event) => {
       if (typeof event.data?.stop === "number") this.stopTime = event.data.stop;

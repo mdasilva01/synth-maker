@@ -15,25 +15,16 @@ import { midiToFrequency } from "../lib/notes.js";
 
 export const exportRootNotes = Array.from({ length: 30 }, (_, i) => 21 + i * 3);
 
-// Each recording's key range: its own key and one either side; the ends
-// reach to MIDI 0 and 127.
-export function zoneKeyRange(root) {
-  const first = exportRootNotes[0];
-  const last = exportRootNotes[exportRootNotes.length - 1];
-  return { lo: root === first ? 0 : root - 1, hi: root === last ? 127 : root + 1 };
-}
-
 // Whether the sound holds while the key is down.
-export function sustains(sound) {
+function sustains(sound) {
   return sound.sustain > 0.02 && !fixedSeconds(sound);
 }
 
 const loopSeconds = 1.2;
 const crossfadeSeconds = 0.12;
 // Samples kept after the loop's end (copies of those after its start), so a
-// sampler interpolating across the jump reads the right values. The
-// SoundFont spec asks for at least 8.
-export const loopGuard = 32;
+// sampler interpolating across the jump reads the right values.
+const loopGuard = 32;
 
 // A loop length (in samples) close to `loopSeconds` that holds a whole
 // number of cycles of the note as nearly as whole samples allow, so the
@@ -83,7 +74,7 @@ function loopStartSeconds(sound) {
 // Blends the end of the loop into what comes just before its start, so the
 // jump from end back to start lands on matching sound, then copies what
 // follows the start to after the end (`loopGuard`).
-export function makeLoop(channels, start, end, sampleRate = 44100) {
+function makeLoop(channels, start, end, sampleRate = 44100) {
   const fade = Math.min(Math.round(crossfadeSeconds * sampleRate), Math.floor((end - start) / 3), start);
   channels.forEach((data) => {
     for (let i = 0; i < fade; i++) {

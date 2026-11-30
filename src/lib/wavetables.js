@@ -6,7 +6,7 @@
 //
 // A table is described by a spec:
 //   { kind: "harmonics" | "pulse" | ... }        a built-in table
-//   { kind: "pair", a: wave, b: wave, phase }    two waves (what Morph was),
+//   { kind: "pair", a: wave, b: wave }           two waves (what Morph was),
 //                                               wave = { type, wave? }
 //   { kind: "custom", id }                       a table built elsewhere and
 //                                               registered (the sampler's,
@@ -18,7 +18,7 @@ import { clamp } from "./helpers.js";
 export const tableSize = 2048;
 export const maxHarmonic = tableSize / 2 - 1;
 // Highest harmonic kept at each level, half an octave apart.
-export const levelLimits = Array.from({ length: 17 }, (_, l) => Math.max(2, Math.round(1024 / 2 ** (l / 2))));
+const levelLimits = Array.from({ length: 17 }, (_, l) => Math.max(2, Math.round(1024 / 2 ** (l / 2))));
 const builtInFrames = 16;
 
 // Vowel formants (Hz), as in the formant filter: A E I O U.
@@ -125,24 +125,19 @@ function frameSpectrum(source, t) {
 }
 
 // What a standard or drawn oscillator wave was as a PeriodicWave: 64
-// harmonics, shifted by `phase` degrees (Web Audio: real = cos, imag = sin).
-function waveSpectrum({ type, wave }, phase = 0) {
+// harmonics (Web Audio: real = cos, imag = sin).
+function waveSpectrum({ type, wave }) {
   const sin = new Float64Array(maxHarmonic + 1);
   const cos = new Float64Array(maxHarmonic + 1);
   if (type === "draw") {
-    const { real, imag } = shapeToHarmonics(wave || createDefaultWave(), 64, phase);
+    const { real, imag } = shapeToHarmonics(wave || createDefaultWave(), 64);
     for (let n = 1; n <= 64; n++) {
       cos[n] = real[n];
       sin[n] = imag[n];
     }
     return { sin, cos };
   }
-  const radians = (phase * Math.PI) / 180;
-  for (let n = 1; n <= 64; n++) {
-    const amp = getHarmonicAmplitude(type, n);
-    cos[n] = amp * Math.sin(n * radians);
-    sin[n] = amp * Math.cos(n * radians);
-  }
+  for (let n = 1; n <= 64; n++) sin[n] = getHarmonicAmplitude(type, n);
   return { sin, cos };
 }
 
@@ -222,15 +217,15 @@ export function hasTable(id) {
 // waves (from Morph in older patches).
 export function getOscillatorTableSpec(osc) {
   if (typeof osc.table === "string" && osc.table.startsWith("sample:")) return { kind: "custom", id: osc.table };
-  if (osc.table === "pair" && osc.tablePair) return { kind: "pair", a: osc.tablePair.a, b: osc.tablePair.b, phase: osc.phase ?? 0 };
+  if (osc.table === "pair" && osc.tablePair) return { kind: "pair", a: osc.tablePair.a, b: osc.tablePair.b };
   return { kind: builtInTables.some((table) => table.id === osc.table) ? osc.table : "harmonics" };
 }
 
-export function getTableId(spec) {
+function getTableId(spec) {
   if (spec.kind === "custom") return spec.id;
   if (spec.kind !== "pair") return spec.kind;
   const describe = (wave) => (wave.type === "draw" ? `draw:${JSON.stringify(wave.wave || null)}` : wave.type);
-  return `pair|${describe(spec.a)}|${describe(spec.b)}|${spec.phase || 0}`;
+  return `pair|${describe(spec.a)}|${describe(spec.b)}`;
 }
 
 const tableCache = new Map();
@@ -244,7 +239,7 @@ export function getTable(spec) {
     const builtIn = builtInTables.find((table) => table.id === spec.kind);
     const spectra = builtIn
       ? Array.from({ length: builtInFrames }, (_, f) => frameSpectrum(builtIn, f / (builtInFrames - 1)))
-      : [waveSpectrum(spec.a, spec.phase), waveSpectrum(spec.b, spec.phase)];
+      : [waveSpectrum(spec.a), waveSpectrum(spec.b)];
     tableCache.set(id, buildFromSpectra(id, spectra));
   }
   return tableCache.get(id);

@@ -1,11 +1,11 @@
-// Applying a drum recipe (lib/drumPatches) to the patch.
+// Applying a drum or FX recipe (lib/drumPatches, lib/fxPatches) to the patch.
 
 import { resonanceFromNative } from "./resonance.js";
 import { builtinSources, sanitizeModulation } from "./modulation.js";
 import { drumModulation } from "./drumPatches.js";
 
-// Applies a drum recipe (lib/drumPatches) to the patch, part by part,
-// wherever that part isn't locked.
+// Sets each part of the patch the recipe covers, wherever that part isn't
+// locked.
 export function applyDrumRecipe(drum, setters, isLocked) {
   const {
     setOscillators, setAttack, setDecay, setSustain, setRelease, setVoiceMode, setFilterEnabled, setFilterType, setFilterCutoff,
@@ -86,7 +86,7 @@ export function applyDrumRecipe(drum, setters, isLocked) {
   setIfUnlocked(setOttEnabled, false, "group-ott");
   if (!isLocked("group-object")) setModal((current) => ({ ...current, enabled: Boolean(drum.object), ...(drum.object ?? {}) }));
   if (!isLocked("group-modulators") && !isLocked("group-routing")) {
-    // The pitch drop, body fade and Motion LFO (see drumModulation).
+    // The pitch drop, body fade, FX sweep and Motion LFO (see drumModulation).
     const { modulators, routes } = drumModulation(drum);
     setModulation((current) => sanitizeModulation({ modulators, routes: [...routes, ...current.routes.filter((route) => builtinSources.some((source) => source.id === route.source))] }));
   }

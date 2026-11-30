@@ -88,10 +88,10 @@ for (let i = 1; i <= 13; i++) {
   });
 }
 
-export function StencilMark({ className = "" }) {
+export function StencilMark() {
   const id = useId().replace(/[^a-zA-Z0-9-]/g, "");
   return (
-    <svg className={`stencil-mark ${className}`} viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Foliage">
+    <svg className="stencil-mark" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Foliage">
       <defs>
         <linearGradient id={`${id}-fill`} x1="0" x2="1" y1="0" y2="1">
           <stop offset="0" style={{ stopColor: "var(--logo-1)" }} />

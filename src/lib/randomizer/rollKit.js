@@ -1,5 +1,6 @@
 // What every roll shares: a seeded random source, a way to roll with it,
-// and setters that collect changes instead of touching the app.
+// the draws the rolls and recipes make, and setters that collect changes
+// instead of touching the app.
 
 // A small seeded random number generator (mulberry32): the same seed always
 // gives the same sequence, so the same roll.
@@ -13,16 +14,25 @@ export function seededRandom(seed) {
   };
 }
 
-// A roll, and the shared helpers it uses (pick, rand, and the shape,
-// modulation and drum modules), draw from Math.random. With a `random`
-// source given, Math.random is that source for the length of the roll, which
-// is synchronous, and is put back afterwards.
-export function withRandom(random, roll) {
-  if (!random || random === Math.random) return roll();
+// Draws for the rolls and recipes, one Math.random call each: even across
+// [min, max), or on a log scale (each doubling equally likely), and either
+// one rounded to `decimals`.
+export const round = (value, decimals = 3) => Number(value.toFixed(decimals));
+export const uniform = (min, max) => min + Math.random() * (max - min);
+export const logUniform = (min, max) => min * (max / min) ** Math.random();
+export const roll = (min, max, decimals = 3) => round(uniform(min, max), decimals);
+export const logRoll = (min, max, decimals = 0) => round(logUniform(min, max), decimals);
+
+// A roll, and the shared helpers it uses (these draws, pick and rand, and
+// the shape, modulation and drum modules), draw from Math.random. With a
+// `random` source given, Math.random is that source for the length of the
+// roll, which is synchronous, and is put back afterwards.
+export function withRandom(random, run) {
+  if (!random || random === Math.random) return run();
   const original = Math.random;
   Math.random = random;
   try {
-    return roll();
+    return run();
   } finally {
     Math.random = original;
   }

@@ -5,10 +5,10 @@ import {
   createEffectsBus,
   createMasterBus,
   getEffectsSettings,
-  loadBitcrusherModule,
   releaseVoiceAt,
   voiceOutputGain,
 } from "./engine.js";
+import { loadWorklets } from "./worklets.js";
 import { calibrationMidiNotes, getCalibrationCorrectionDb, measureGatedRmsDb, measureLoudnessDb } from "./loudness.js";
 import { normalizeAudioBuffer } from "./wav.js";
 import { clamp } from "../lib/helpers.js";
@@ -21,7 +21,7 @@ import { midiToFrequency } from "../lib/notes.js";
 export async function renderSound(sound, { baseFrequency, durationSeconds = 2.5, measure = false, master = {}, leveler = true, noteOff = 0.7 }) {
   const sampleRate = 44100;
   const audioContext = new OfflineAudioContext(2, Math.ceil(sampleRate * durationSeconds), sampleRate);
-  await loadBitcrusherModule(audioContext).catch(() => {});
+  await loadWorklets(audioContext).catch(() => {});
 
   // Same signal path as live notes: voice -> shared effects -> master.
   const output = measure ? audioContext.destination : createMasterBus(audioContext, audioContext.destination, master).input;
@@ -39,7 +39,7 @@ export async function renderSound(sound, { baseFrequency, durationSeconds = 2.5,
   // and modulation envelopes together). Measurements hold the note.
   if (!measure && noteOff != null) releaseVoiceAt(voice, noteOff, clamp(sound.release, 0.045, 2.5));
 
-  [...voice.sources, ...voice.lfos].forEach((source) => {
+  voice.sources.forEach((source) => {
     try {
       source.stop(durationSeconds);
     } catch {
@@ -72,12 +72,12 @@ export async function measureSoundCalibration(sound, { leveler = true, weighting
 // One note through the real engine with every stage recorded: one channel per
 // tap (source mix, envelope, filter, drive, tone; see buildVoice's `taps`),
 // each mixed to mono. For the math panel. The note is held until `noteOff`.
-export const stageTapIds = ["source", "envelope", "filter", "drive", "tone"];
+const stageTapIds = ["source", "envelope", "filter", "drive", "tone"];
 
 export async function renderStageTaps(sound, { baseFrequency, durationSeconds = 1.8, noteOff = 0.8, velocity = 1 }) {
   const sampleRate = 44100;
   const audioContext = new OfflineAudioContext(stageTapIds.length, Math.ceil(sampleRate * durationSeconds), sampleRate);
-  await loadBitcrusherModule(audioContext).catch(() => {});
+  await loadWorklets(audioContext).catch(() => {});
 
   // The voice's own output goes nowhere; only the taps are recorded.
   const sink = audioContext.createGain();

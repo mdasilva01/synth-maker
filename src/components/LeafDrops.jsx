@@ -1,14 +1,14 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
-import { drawMaple, seeded } from "../lib/maple.js";
+import { mapleSprite, seeded } from "../lib/maple.js";
 import { currentLookColors } from "../lib/looks.js";
 
 // Leaves knocked out of the header's bush: `drop(x, y)` (screen pixels)
 // sends three maple leaves tumbling down from around that spot, each its
 // own shape and shade, in the colours of the trees they fell from (the
-// look's middle and near layers, lib/looks.js), falling the way the title screen's leaves do
-// (swaying, spinning, turning over) until they leave the bottom of the
-// screen. Drawn on one canvas over the page that never blocks a click, and
-// only animated while leaves are in the air.
+// look's middle and near layers, lib/looks.js). They fall the way the title
+// screen's leaves do (swaying, spinning, turning over) until they leave the
+// bottom of the screen. Drawn on one canvas over the page that never blocks
+// a click, and only animated while leaves are in the air.
 
 const spriteSize = 128;
 // The colours of the leaves on the trees right now.
@@ -18,14 +18,7 @@ function treeLeafColors() {
 }
 
 function sprite(seed, color, back) {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = spriteSize;
-  const ctx = canvas.getContext("2d");
-  const pad = 6;
-  const scale = spriteSize - pad * 2;
-  ctx.setTransform(scale, 0, 0, scale, pad, pad);
-  drawMaple(ctx, seeded(seed), { color, back });
-  return canvas;
+  return mapleSprite(seeded(seed), spriteSize, 6, { color, back });
 }
 
 function makeLeaf(x, y) {

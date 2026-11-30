@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { drawMaple, seeded } from "../lib/maple.js";
+import { mapleSprite, seeded } from "../lib/maple.js";
 
 // Leaves drifting down behind the title screen, endlessly, in many layers
 // of depth: lots of small, soft, faint ones far back, fewer big ones near.
@@ -24,14 +24,7 @@ const spriteSize = 160; // drawn at this size, scaled per leaf
 const farFade = 0.6;
 
 function drawLeafSprite(random, color, back) {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = spriteSize;
-  const ctx = canvas.getContext("2d");
-  const pad = 8;
-  const scale = spriteSize - pad * 2;
-  ctx.setTransform(scale, 0, 0, scale, pad, pad);
-  drawMaple(ctx, random, { color, back, veinColor: back ? undefined : "rgba(70, 25, 5, 0.4)" });
-  return canvas;
+  return mapleSprite(random, spriteSize, 8, { color, back, veinColor: back ? undefined : "rgba(70, 25, 5, 0.4)" });
 }
 
 // A softened copy, for the farthest leaves.

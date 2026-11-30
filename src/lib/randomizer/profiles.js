@@ -20,7 +20,7 @@ export const qualityProfiles = {
     oscOn: [true, true, 0.45, false, false],
     // Odds each effect is on before the Type, Character and Space nudges.
     effects: { noise: 0.25, chorus: 0.65, delay: 0.35, bitcrush: 0.08, ring: 0.08, reverb: 0.35 },
-    driveMax: 0.16, crushMax: 0.18, ringMax: 0.18, delayMax: 0.22, reverbMax: 0.18,
+    driveMax: 0.16, crushMax: 0.18, ringMax: 0.18,
     // Odds each upper layer is on, before the other axes' bonuses.
     layerChance: 0.12,
     drawWaveChance: 0.04,
@@ -44,7 +44,7 @@ export const qualityProfiles = {
   balanced: {
     oscOn: [true, true, 0.8, 0.38, 0.22],
     effects: { noise: 0.55, chorus: 0.65, delay: 0.55, bitcrush: 0.3, ring: 0.28, reverb: 0.55 },
-    driveMax: 0.42, crushMax: 0.48, ringMax: 0.38, delayMax: 0.38, reverbMax: 0.28,
+    driveMax: 0.42, crushMax: 0.48, ringMax: 0.38,
     layerChance: 0.34,
     drawWaveChance: 0.1,
     wildness: 1,
@@ -66,7 +66,7 @@ export const qualityProfiles = {
   industrial: {
     oscOn: [true, true, true, 0.72, 0.52],
     effects: { noise: 0.78, chorus: 0.38, delay: 0.48, bitcrush: 0.62, ring: 0.55, reverb: 0.62 },
-    driveMax: 0.82, crushMax: 0.74, ringMax: 0.62, delayMax: 0.42, reverbMax: 0.36,
+    driveMax: 0.82, crushMax: 0.74, ringMax: 0.62,
     layerChance: 0.5,
     drawWaveChance: 0.18,
     wildness: 1.5,

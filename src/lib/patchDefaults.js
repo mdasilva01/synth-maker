@@ -119,24 +119,28 @@ export const rootOptions = [
   ["B", "B"],
 ];
 export const maxLiveVoices = 10;
-// `added` puts an oscillator slot in the list; `enabled` is its On/Off switch,
-// so a slot can be switched off without disappearing.
-export function withAddedFlags(oscillators) {
-  return oscillators.map((osc) => ({ ...osc, added: osc.added ?? osc.enabled }));
-}
 
-// Unison copies, FM/sync modulation, and the wavetable (for Table waves).
 // How long a note plays: "key" while the key is held (the usual), or at
 // least a length at the BPM, longer while the key is held (so a tap plays a
 // whole riser).
 export const noteLengths = ["key", "1/16", "1/8", "1/4", "1/2", "1/1", "2/1", "4/1", "8/1"];
 
-export const oscillatorDefaults = { semi: 0, pan: 0, unison: 1, unisonSpread: 20, skew: 0, mod: "none", fmIndex: 2, syncRatio: 2, modRatio: 1, table: "harmonics", tablePosition: 0 };
+// Unison copies, FM/sync modulation, and the wavetable (for Table waves).
+const oscillatorDefaults = { semi: 0, pan: 0, unison: 1, unisonSpread: 20, skew: 0, mod: "none", fmIndex: 2, syncRatio: 2, modRatio: 1, table: "harmonics", tablePosition: 0 };
 
 // The starting sound: one plain sine; the other slots wait in reserve.
-export const initialOscillators = withAddedFlags(
-  Array.from({ length: 8 }, (_, index) => ({ id: index + 1, enabled: index === 0, type: "sine", octave: 0, detune: 0, gain: index === 0 ? 0.5 : 0.25, ...oscillatorDefaults }))
-);
+// `added` puts an oscillator slot in the list; `enabled` is its On/Off switch,
+// so a slot can be switched off without disappearing.
+export const initialOscillators = Array.from({ length: 8 }, (_, index) => ({
+  id: index + 1,
+  enabled: index === 0,
+  type: "sine",
+  octave: 0,
+  detune: 0,
+  gain: index === 0 ? 0.5 : 0.25,
+  ...oscillatorDefaults,
+  added: index === 0,
+}));
 
 // Everything the patch store tracks (and undo/redo restores). UI state such as
 // open sections, locks and keyboard settings stays outside it.

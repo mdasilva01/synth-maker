@@ -11,8 +11,8 @@ const scopeFreeRunSamples = 2048;
 const cycleAspect = 1.1;
 const maxCycles = 8;
 
-// The trace's colors run along this scale, ember -> orange -> gold.
-// The trace's colour scale comes from the look (lib/looks.js).
+// The trace's colour scale (ember -> orange -> gold), from the look
+// (lib/looks.js), and the pitches at its two ends.
 const pitchColors = () => currentLookColors().trace;
 const lowHz = 55;
 const highHz = 1760;
@@ -30,7 +30,7 @@ function colorAt(t) {
 // level as the --level CSS variable (0..1), and the pitch as --pitch (0 low
 // to 1 high), so the page can react to sound.
 // When the signal repeats, the trace is locked to the repeating portion:
-// it starts on a rising zero crossing and shows exactly one cycle. Its
+// it starts on a rising zero crossing and shows whole cycles. Its
 // gradient slides along the ember-to-gold scale with the pitch: low notes
 // run ember into orange, high notes orange into gold.
 // `on`: the screen is lit. It zaps on like an old TV, from a bright point

@@ -1,5 +1,5 @@
-// Maple leaves, for the header's bush and the title screen's falling
-// leaves. Each is grown the way fractal coastlines and branches are: a
+// Maple leaves, for the header's bush, the leaves shaken out of it and the
+// title screen's falling leaves. Each is grown the way fractal coastlines and branches are: a
 // rough five-lobed outline (pointed lobes, deep notches between them, a
 // couple of teeth along each lobe) is split again and again, every new
 // midpoint pushed in or out a little less than the last, so the edge ends
@@ -19,7 +19,7 @@ export function seeded(seed) {
 }
 
 // Where the lobes meet the stem, and where the stem ends.
-export const mapleCenter = [0.5, 0.6];
+const mapleCenter = [0.5, 0.6];
 export const stemEnd = [0.47, 0.99];
 
 // The five lobes, in order around the leaf from the stem (lower left, up
@@ -131,4 +131,16 @@ export function drawMaple(ctx, random, { color, back = false, veins = true, vein
   ctx.moveTo(mapleCenter[0], mapleCenter[1]);
   ctx.quadraticCurveTo(0.52, 0.82, stemEnd[0], stemEnd[1]);
   ctx.stroke();
+}
+
+// One leaf on its own square canvas (`size` px, `pad` px clear at the
+// edges), drawn once and then scaled and turned every frame.
+export function mapleSprite(random, size, pad, options) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  const scale = size - pad * 2;
+  ctx.setTransform(scale, 0, 0, scale, pad, pad);
+  drawMaple(ctx, random, options);
+  return canvas;
 }

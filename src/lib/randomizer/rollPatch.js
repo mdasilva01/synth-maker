@@ -3,8 +3,8 @@
 // result (App does it with setPatch, as one undo step).
 //
 // What each axis means lives in profiles.js; this file is the procedure that
-// rolls within them. Pass `random` (for example seededRandom(42)) to roll
-// the same sound every time.
+// rolls within them. Pass `random` (for example seededRandom(42), from
+// rollKit.js) to roll the same sound every time.
 
 import { clamp, pick, rand, randInt } from "../helpers.js";
 import { maxNativeResonanceAt, resonanceFromNative } from "../resonance.js";
@@ -27,8 +27,8 @@ import { addFilterEnvelope, getSpacePan, getTypeNoiseColor } from "../soundHelpe
 import { builtInTables } from "../wavetables.js";
 import { createDefaultShapers, delayDivisions, nearestDivision, randomWaveShape, rollShaper } from "../shapes.js";
 import { modalMaterials, modalShapes } from "../modal.js";
-import { builtinSources, freeLfoRange, migrateLegacyModulation, sanitizeModulation } from "../modulation.js";
-import { collectChanges, seededRandom, withRandom } from "./rollKit.js";
+import { builtinSources, freeLfoRange, modulationFromRoll, sanitizeModulation } from "../modulation.js";
+import { collectChanges, withRandom } from "./rollKit.js";
 import { clampChanges } from "../ranges.js";
 import {
   characterProfiles,
@@ -42,13 +42,6 @@ import {
   typeProfiles,
 } from "./profiles.js";
 
-export { seededRandom };
-
-// A drum recipe shaded by the axes: Character's `drum` field changes its
-// tone, filter, drive, ring, noise, length, reverb and struck object,
-// Motion's scales the pitch drop (and may add its LFO), Space's sets the
-// reverb and whether delay and chorus join. The recipe is still the drum;
-// these only push it around.
 // A quiet struck object under a drum (metallic, glassy): hard, so it rings
 // at the hit, for one to two times the drum's length (the object's decay
 // multiplies its material's ring time).
@@ -67,6 +60,11 @@ function addedObject(material, drumDecay) {
   };
 }
 
+// A drum (or FX) recipe shaded by the axes: Character's `drum` field changes
+// its tone, filter, drive, ring, noise, length, reverb and struck object,
+// Motion's scales the pitch drop (and may add its LFO), Space's sets the
+// reverb and whether delay and chorus join. The recipe is still the drum;
+// these only push it around.
 function shapeDrum(drum, { character = {}, motion = {}, space, lfo, delay, chorus }) {
   const length = character.decay ?? 1;
   // A recipe's `max` keeps Character from pushing its filter past where it
@@ -162,7 +160,6 @@ function roll(patch, { categories, isLocked, tempo }) {
   };
   // A number in an oscOn list is the odds that layer is on.
   const rollOdds = (odds) => (typeof odds === "number" ? chance(odds) : odds);
-
 
   // The four categories steer the roll and can be locked. Quality,
   // transient, density and register vary the result too, but are picked
@@ -550,10 +547,11 @@ function roll(patch, { categories, isLocked, tempo }) {
     setOttDepth(rand(0.3, quality.ottDepthMax, 2));
   }
 
-  // Modulators follow the categories the way the old LFO and shapers did:
-  // motion sets how often shapes appear and how fast loops run, transient
-  // stretches one-shots, quality sets intensity. Routes from the built-in
-  // sources (velocity, key track, random) are kept.
+  // Modulators follow the categories: the motion LFO rolled above, and up
+  // to three shapers (lib/shapes.js rollShaper), each becoming an LFO or
+  // envelope with its route. Motion sets how often shapes appear and how
+  // fast loops run, transient stretches one-shots, quality sets intensity.
+  // Routes from the built-in sources (velocity, key track, random) are kept.
   if (!drum && !isLocked("group-modulators") && !isLocked("group-routing")) {
     const baseChance = clamp(quality.modulatorChance + motionProfile.modulatorBonus, 0, 0.8);
     const rolledShapers = createDefaultShapers().map((slot, index) =>
@@ -566,7 +564,7 @@ function roll(patch, { categories, isLocked, tempo }) {
         activeChance: baseChance * [1, 0.7, 0.5][index],
       })
     );
-    let generated = migrateLegacyModulation({ lfoTarget: nextTarget, lfoRate: rolledLfoRate, lfoDepth: rolledLfoDepth, shapers: rolledShapers, modMatrix: [] });
+    let generated = modulationFromRoll({ lfoTarget: nextTarget, lfoRate: rolledLfoRate, lfoDepth: rolledLfoDepth, shapers: rolledShapers });
     // The motion LFO (lfo1, made first when there is one) runs free for
     // vibrato and gentle drifts, at the speed rolled for it whatever the
     // tempo; pitch wobbles mostly restart with each note, and leads and
@@ -589,7 +587,7 @@ function roll(patch, { categories, isLocked, tempo }) {
       };
     }
     // Formant and comb filters have no cutoff for an envelope to sweep.
-    if (nextFilterType !== "formant" && nextFilterType !== "comb") generated = addFilterEnvelope(generated, filterEnvelope).modulation;
+    if (nextFilterType !== "formant" && nextFilterType !== "comb") generated = addFilterEnvelope(generated, filterEnvelope);
     setModulation((current) =>
       sanitizeModulation({
         modulators: generated.modulators,

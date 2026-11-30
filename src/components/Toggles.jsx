@@ -3,15 +3,12 @@
 
 import { Lock, Unlock } from "lucide-react";
 
-// The On/Off pill used by every section, oscillator, modulator and route.
-// `offBecause` names a switch above it that is off: the pill then reads Off
-// (it is silent) while remembering its own setting.
-export function PowerToggle({ on, onToggle, disabled = false, label, offBecause = null }) {
-  const sounding = on && !offBecause;
-  const title = offBecause && on ? `${label} is on, but ${offBecause} is off` : `${on ? "Switch off" : "Switch on"} ${label}`;
+// A standalone On/Off pill, for a switch inside a section's body (sections
+// and groups draw their own in the header, see Section.jsx).
+export function PowerToggle({ on, onToggle, disabled = false, label }) {
   return (
-    <button type="button" className={`toggle ${sounding ? "active" : ""} ${offBecause && on ? "held-off" : ""}`} onClick={onToggle} disabled={disabled} aria-pressed={on} title={title}>
-      {sounding ? "On" : "Off"}
+    <button type="button" className={`toggle ${on ? "active" : ""}`} onClick={onToggle} disabled={disabled} aria-pressed={on} title={`${on ? "Switch off" : "Switch on"} ${label}`}>
+      {on ? "On" : "Off"}
     </button>
   );
 }

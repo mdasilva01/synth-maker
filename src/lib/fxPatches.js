@@ -5,13 +5,9 @@
 // one tap gives the whole sweep; `sweep` is one envelope, synced to that length,
 // routed to several targets at once.
 
-import { layer, pitchDrop } from "./drumPatches.js";
-
-const rand = (min, max) => min + Math.random() * (max - min);
-const round = (value, digits = 3) => Number(value.toFixed(digits));
-const roll = (min, max, digits = 3) => round(rand(min, max), digits);
-const logRoll = (min, max, digits = 0) => round(min * (max / min) ** Math.random(), digits);
-const pick = (items) => items[Math.floor(Math.random() * items.length)];
+import { pick } from "./helpers.js";
+import { layer, noNoise, pitchDrop } from "./drumPatches.js";
+import { logRoll, roll, uniform } from "./randomizer/rollKit.js";
 
 // Sweep curves, 0 to 1 over the note.
 // Rise: slow at first, steepest at the end, like a riser building.
@@ -21,15 +17,14 @@ const drop = { curve: "line", points: [{ x: 0, y: 0 }, { x: 0.1, y: 0.4 }, { x: 
 // Swell: an even fade in, for drones.
 const swell = { curve: "line", points: [{ x: 0, y: 0 }, { x: 0.5, y: 0.6 }, { x: 1, y: 1 }] };
 
-export const fxKinds = ["riser", "downlifter", "impact", "zap", "drone"];
+const fxKinds = ["riser", "downlifter", "impact", "zap", "drone"];
 
 // The recipe for an FX sound, or null for other types. `mode` is the
 // Quality (clean, balanced, industrial) and nudges grit.
 export function fxRecipe(type, mode = "balanced") {
   if (type !== "fx") return null;
   const grit = mode === "industrial" ? 1 : mode === "clean" ? 0 : 0.5;
-  const kind = pick(fxKinds);
-  return { kind, ...build(kind, grit) };
+  return build(pick(fxKinds), grit);
 }
 
 function build(kind, grit) {
@@ -40,7 +35,7 @@ function build(kind, grit) {
       // over the whole length.
       noteLength: length,
       oscillators: [
-        layer({ type: "saw", octave: 0, gain: roll(0.18, 0.26, 2), unison: Math.round(rand(3, 6)), unisonSpread: Math.round(rand(20, 45)) }),
+        layer({ type: "saw", octave: 0, gain: roll(0.18, 0.26, 2), unison: Math.round(uniform(3, 6)), unisonSpread: Math.round(uniform(20, 45)) }),
         layer({ type: "square", octave: 1, gain: roll(0.06, 0.12, 2) }),
       ],
       envelope: { attack: 0.005, decay: 4, sustain: 1, release: roll(0.2, 0.6, 2) },
@@ -51,7 +46,7 @@ function build(kind, grit) {
         routes: [
           { target: "filter", amount: roll(3.5, 4.5, 2) },
           { target: "noiseColor", amount: roll(3, 4, 2) },
-          { target: "pitch", amount: Math.round(rand(7, 24)) },
+          { target: "pitch", amount: Math.round(uniform(7, 24)) },
           { target: "amp", amount: 100 },
         ],
       },
@@ -70,7 +65,7 @@ function build(kind, grit) {
       // Bright noise and a saw falling in pitch and closing down, fading
       // out (the amp envelope's long decay) as it goes.
       noteLength: length,
-      oscillators: [layer({ type: "saw", octave: 1, gain: roll(0.12, 0.2, 2), unison: Math.round(rand(2, 4)), unisonSpread: Math.round(rand(15, 35)) })],
+      oscillators: [layer({ type: "saw", octave: 1, gain: roll(0.12, 0.2, 2), unison: Math.round(uniform(2, 4)), unisonSpread: Math.round(uniform(15, 35)) })],
       envelope: { attack: 0.002, decay: roll(1.5, 3.5, 2), sustain: 0, release: roll(0.3, 0.8, 2) },
       pitch: null,
       sweep: {
@@ -79,7 +74,7 @@ function build(kind, grit) {
         routes: [
           { target: "filter", amount: -roll(3, 4, 2) },
           { target: "noiseColor", amount: -roll(2.5, 3.5, 2) },
-          { target: "pitch", amount: -Math.round(rand(12, 24)) },
+          { target: "pitch", amount: -Math.round(uniform(12, 24)) },
         ],
       },
       filter: { enabled: true, type: "lowpass", cutoff: logRoll(6000, 10000), resonance: roll(1, 3, 1) },
@@ -122,7 +117,7 @@ function build(kind, grit) {
       envelope: { attack: 0.001, decay: roll(0.12, 0.4), sustain: 0, release: 0.1 },
       pitch: pitchDrop(direction * roll(18, 24, 0), roll(0.05, 0.25)),
       filter: { enabled: true, type: "lowpass", cutoff: logRoll(2000, 6000), resonance: roll(4, 8, 1) },
-      noise: { enabled: false, level: 0, filterType: "bandpass", color: 2500, resonance: 0.8, snap: "off", decay: 0 },
+      noise: noNoise,
       drive: { enabled: true, amount: roll(0.1, 0.25 + grit * 0.2, 2), type: "softClip" },
       tone: 20000,
       reverb: roll(0.08, 0.2, 2),
@@ -135,8 +130,8 @@ function build(kind, grit) {
   return {
     noteLength: length,
     oscillators: [
-      layer({ type: "saw", octave: -1, gain: roll(0.2, 0.28, 2), unison: Math.round(rand(4, 7)), unisonSpread: Math.round(rand(25, 50)) }),
-      layer({ type: pick(["saw", "triangle"]), octave: 0, semi: 7, gain: roll(0.08, 0.15, 2), unison: Math.round(rand(2, 4)), unisonSpread: Math.round(rand(15, 35)) }),
+      layer({ type: "saw", octave: -1, gain: roll(0.2, 0.28, 2), unison: Math.round(uniform(4, 7)), unisonSpread: Math.round(uniform(25, 50)) }),
+      layer({ type: pick(["saw", "triangle"]), octave: 0, semi: 7, gain: roll(0.08, 0.15, 2), unison: Math.round(uniform(2, 4)), unisonSpread: Math.round(uniform(15, 35)) }),
     ],
     envelope: { attack: 0.5, decay: 4, sustain: 1, release: roll(1.5, 2, 2) },
     pitch: null,

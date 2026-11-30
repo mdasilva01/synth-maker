@@ -1,14 +1,12 @@
 // How loud a sound is, and the per-pitch gains that even it out.
-// Calibration renders each patch offline at a few pitches (audio/render.js
-// measureSoundCalibration) and every live voice takes a gain from it
-// (getCalibratedGain) that pulls its level toward a shared target.
+// Calibration renders each patch offline at a few pitches across the playable
+// range (audio/render.js measureSoundCalibration) and every live voice takes
+// a gain from it (getCalibratedGain) that pulls its level toward a shared
+// target. Only part of the difference is corrected so patches keep some of
+// their natural loudness character.
 
 import { clamp } from "../lib/helpers.js";
 
-// Loudness calibration: each patch is rendered offline at a few pitches across
-// the playable range, and every voice gets a gain that pulls its level toward
-// a shared target. Only part of the difference is corrected so patches keep
-// some of their natural loudness character.
 export const calibrationMidiNotes = [24, 48, 72, 96];
 const calibrationTargetDb = -10;
 const calibrationStrength = 0.8;

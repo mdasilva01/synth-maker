@@ -1,5 +1,5 @@
-// The patch format's version, and small pieces Randomize builds sounds
-// from (lib/randomizer/rollPatch.js).
+// The patch format's version, and small pieces Randomize
+// (lib/randomizer/rollPatch.js) and the app build sounds from.
 
 import { buildPreset } from "./shapes.js";
 import { createEnvelope, nextModulatorId } from "./modulation.js";
@@ -14,11 +14,8 @@ export function addFilterEnvelope(modulation, { attack, decay, sustain, release,
   const id = nextModulatorId(modulation.modulators, "env");
   const envelope = createEnvelope(id, { polarity: "unipolar", style: "adsr", attack, decay, sustain, release, shape: buildPreset("zap") });
   return {
-    id,
-    modulation: {
-      modulators: [...modulation.modulators, envelope],
-      routes: [...modulation.routes, { source: id, target: "filterHz", amount }],
-    },
+    modulators: [...modulation.modulators, envelope],
+    routes: [...modulation.routes, { source: id, target: "filterHz", amount }],
   };
 }
 

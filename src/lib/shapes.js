@@ -5,7 +5,8 @@
 // segment after it: 0 (or none) is straight, above 0 it starts slow and
 // speeds up (ease in), below 0 it starts fast and settles (ease out).
 
-import { clamp } from "./helpers.js";
+import { clamp, pick } from "./helpers.js";
+import { uniform } from "./randomizer/rollKit.js";
 
 export const MAX_SHAPE_POINTS = 32;
 
@@ -107,8 +108,6 @@ export function sampleShape(shape, count, { inclusive = false } = {}) {
   return values;
 }
 
-// Fourier series of a drawn single-cycle wave, with the DC offset removed and
-// the oscillator's phase applied, for audioContext.createPeriodicWave.
 // Sine-series amplitude of harmonic n for the standard waves (the
 // oscillators' PeriodicWaves and the wavetable builder use these).
 export function getHarmonicAmplitude(type, n) {
@@ -129,16 +128,17 @@ export function getHarmonicAmplitude(type, n) {
   return 0;
 }
 
-export function shapeToHarmonics(shape, harmonicCount, phaseDegrees) {
-  return samplesToHarmonics(sampleShape(shape, 1024), harmonicCount, phaseDegrees);
+// Fourier series of a drawn single-cycle wave, with the DC offset removed,
+// for audioContext.createPeriodicWave.
+export function shapeToHarmonics(shape, harmonicCount) {
+  return samplesToHarmonics(sampleShape(shape, 1024), harmonicCount);
 }
 
 // Fourier coefficients of one sampled cycle (values 0..1), for a PeriodicWave.
-export function samplesToHarmonics(samples, harmonicCount, phaseDegrees = 0) {
+export function samplesToHarmonics(samples, harmonicCount) {
   const sampleCount = samples.length;
   const real = new Float32Array(harmonicCount + 1);
   const imag = new Float32Array(harmonicCount + 1);
-  const phaseRadians = (phaseDegrees * Math.PI) / 180;
 
   for (let n = 1; n <= harmonicCount; n++) {
     let cosSum = 0;
@@ -151,11 +151,8 @@ export function samplesToHarmonics(samples, harmonicCount, phaseDegrees = 0) {
       sinSum += value * Math.sin(angle);
     }
 
-    const a = (2 / sampleCount) * cosSum;
-    const b = (2 / sampleCount) * sinSum;
-    const shift = n * phaseRadians;
-    real[n] = a * Math.cos(shift) + b * Math.sin(shift);
-    imag[n] = b * Math.cos(shift) - a * Math.sin(shift);
+    real[n] = (2 / sampleCount) * cosSum;
+    imag[n] = (2 / sampleCount) * sinSum;
   }
 
   return { real, imag };
@@ -179,12 +176,12 @@ export function waveValueAt(type, drawnShape, t) {
   return 0.5 + 0.5 * Math.sin(2 * Math.PI * t);
 }
 
-export function samplesToPoints(values, width, height, padding = 0) {
+function samplesToPoints(values, width, height, padding = 0) {
   const usableHeight = height - padding * 2;
   return Array.from(values, (y, i) => ({ x: (i / (values.length - 1)) * width, y: padding + (1 - y) * usableHeight }));
 }
 
-export function pointsToPath(points) {
+function pointsToPath(points) {
   return points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
 }
 
@@ -210,18 +207,7 @@ export function samplesToPath(values, width, height, padding = 0) {
   return pointsToPath(samplesToPoints(values, width, height, padding));
 }
 
-
-// Modulation shapers: what each target means and how a curve value maps to it.
-export const shaperTargets = {
-  pitch: { label: "Pitch", unit: "st", maxDepth: 24, step: 0.5, bipolar: true },
-  filter: { label: "Filter", unit: "oct", maxDepth: 5, step: 0.1, bipolar: true },
-  amp: { label: "Volume", unit: "%", maxDepth: 100, step: 1, bipolar: false },
-  drive: { label: "Drive", unit: "dB", maxDepth: 18, step: 0.5, bipolar: false },
-  pan: { label: "Pan", unit: "%", maxDepth: 100, step: 1, bipolar: true },
-  morph: { label: "Morph", unit: "%", maxDepth: 100, step: 1, bipolar: false },
-};
-
-// Tempo-synced shaper lengths, in beats (quarter notes) per cycle.
+// Tempo-synced lengths, in beats (quarter notes) per cycle.
 // Every rate and time in the synth is one of these, so all of it follows the
 // BPM. The long ones are for slow drifts and sweeps.
 export const shaperDivisions = {
@@ -249,7 +235,7 @@ export const shaperDivisions = {
 export const delayDivisions = ["1/32", "1/16T", "1/16", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2"];
 
 // The division nearest (on a log scale) to a length in seconds at a tempo:
-// how older patches' Hz and seconds settings become synced ones.
+// how a time in Hz or seconds becomes a synced one.
 export function nearestDivision(seconds, tempo = 120, choices = Object.keys(shaperDivisions)) {
   const beats = Math.max(1e-6, Number(seconds) || 0.5) / (60 / (tempo || 120));
   let best = "1/8";
@@ -264,67 +250,8 @@ export function nearestDivision(seconds, tempo = 120, choices = Object.keys(shap
   return best;
 }
 
-// A shaper's loop rate (Hz) and one-shot length (s), from Hz/seconds or from
-// the tempo when it is synced.
-export function getShaperTiming(shaper, tempo) {
-  if (!shaper.sync) return { rate: shaper.rate, length: shaper.length };
-  const beats = (shaperDivisions[shaper.division] || shaperDivisions["1/8"]).beats;
-  const beatSeconds = 60 / tempo;
-  return { rate: 1 / (beats * beatSeconds), length: beats * beatSeconds };
-}
-
-// Converts curve values (0..1) into the value added to the target AudioParam.
-// Pitch and filter are in cents (oscillator.detune / filter.detune); volume
-// and drive feed a dedicated gain node whose own value is set to 0.
-export function mapShaperValues(target, depth, values) {
-  const mapped = new Float32Array(values.length);
-  const driveGain = 10 ** (depth / 20) - 1;
-
-  for (let i = 0; i < values.length; i++) {
-    const y = values[i];
-    if (target === "pitch") mapped[i] = (y * 2 - 1) * depth * 100;
-    else if (target === "filter") mapped[i] = (y * 2 - 1) * depth * 1200;
-    else if (target === "amp") mapped[i] = 1 - (depth / 100) * (1 - y);
-    else if (target === "drive") mapped[i] = 1 + driveGain * y;
-    else if (target === "morph") mapped[i] = (depth / 100) * y;
-    else mapped[i] = (y * 2 - 1) * (depth / 100);
-  }
-
-  return mapped;
-}
-
 export function createDefaultWave() {
   return { curve: "line", points: [{ x: 0, y: 0.5 }, { x: 0.12, y: 1 }, { x: 0.45, y: 0.3 }, { x: 0.7, y: 0.85 }, { x: 0.88, y: 0 }, { x: 1, y: 0.5 }] };
-}
-
-export function createDefaultShapers() {
-  return [
-    { id: "A", enabled: false, target: "pitch", mode: "once", rate: 4, length: 0.18, sync: false, division: "1/8", depth: 12, shape: buildPreset("zap") },
-    { id: "B", enabled: false, target: "amp", mode: "loop", rate: 8, length: 0.5, sync: true, division: "1/16", depth: 100, shape: buildPreset("gate") },
-    { id: "C", enabled: false, target: "filter", mode: "loop", rate: 2, length: 0.5, sync: false, division: "1/4", depth: 2, shape: buildPreset("sine") },
-  ];
-}
-
-export function sanitizeShapers(imported, fallback) {
-  if (!Array.isArray(imported)) return fallback;
-
-  return fallback.map((slot, index) => {
-    const source = imported[index] || {};
-    const target = shaperTargets[source.target] ? source.target : slot.target;
-
-    return {
-      ...slot,
-      enabled: Boolean(source.enabled ?? slot.enabled),
-      target,
-      mode: source.mode === "once" || source.mode === "loop" ? source.mode : slot.mode,
-      rate: clamp(Number(source.rate ?? slot.rate), 0.1, 80),
-      length: clamp(Number(source.length ?? slot.length), 0.02, 4),
-      sync: Boolean(source.sync ?? slot.sync),
-      division: shaperDivisions[source.division] ? source.division : slot.division,
-      depth: clamp(Number(source.depth ?? slot.depth), 0, shaperTargets[target].maxDepth),
-      shape: sanitizeShape(source.shape, slot.shape),
-    };
-  });
 }
 
 // Display samples (0..1) of an ADSR envelope, with the sustain held for a
@@ -349,26 +276,27 @@ export function envelopeDisplaySamples(attack, decay, sustain, release, count = 
 // Randomizer support: drawn waves and shaper slots that follow the patch's
 // categories instead of being independent noise.
 
-function randomBetween(min, max) {
-  return min + Math.random() * (max - min);
-}
-
-function pickOne(items) {
-  return items[Math.floor(Math.random() * items.length)];
-}
-
 function roundTo(value, step) {
   return Math.round(value / step) * step;
 }
 
-// A single-cycle wave: smooth with few points, or jagged/stepped with more.
-// A random shape. With `bends`, about half of a line shape's segments
+// Randomize's three shaper slots, all off until rollShaper rolls them.
+export function createDefaultShapers() {
+  return [
+    { id: "A", enabled: false, target: "pitch", mode: "once", rate: 4, length: 0.18, sync: false, division: "1/8", depth: 12, shape: buildPreset("zap") },
+    { id: "B", enabled: false, target: "amp", mode: "loop", rate: 8, length: 0.5, sync: true, division: "1/16", depth: 100, shape: buildPreset("gate") },
+    { id: "C", enabled: false, target: "filter", mode: "loop", rate: 2, length: 0.5, sync: false, division: "1/4", depth: 2, shape: buildPreset("sine") },
+  ];
+}
+
+// A random single-cycle shape: smooth with few points, or jagged (sometimes
+// stepped) with more. With `bends`, about half of a line shape's segments
 // get a random bend (any amount either way).
 export function randomWaveShape({ jagged = false, bends = false } = {}) {
   const count = jagged ? 6 + Math.floor(Math.random() * 7) : 3 + Math.floor(Math.random() * 4);
   const interior = Array.from({ length: count }, () => ({
-    x: randomBetween(0.04, 0.96),
-    y: jagged ? randomBetween(0, 1) : randomBetween(0.12, 0.88),
+    x: uniform(0.04, 0.96),
+    y: jagged ? uniform(0, 1) : uniform(0.12, 0.88),
   })).sort((a, b) => a.x - b.x);
   const curve = jagged && Math.random() < 0.5 ? "step" : "line";
   const points = [{ x: 0, y: 0.5 }, ...interior, { x: 1, y: 0.5 }];
@@ -378,7 +306,7 @@ export function randomWaveShape({ jagged = false, bends = false } = {}) {
     points:
       bends && curve === "line"
         ? points.map((point, i) => {
-            const bend = i < points.length - 1 && Math.random() < 0.5 ? Number(randomBetween(-1, 1).toFixed(2)) : 0;
+            const bend = i < points.length - 1 && Math.random() < 0.5 ? Number(uniform(-1, 1).toFixed(2)) : 0;
             // A bend of 0 is straight, stored as no bend.
             return bend ? { ...point, bend } : point;
           })
@@ -386,18 +314,9 @@ export function randomWaveShape({ jagged = false, bends = false } = {}) {
   };
 }
 
-const percussiveTypes = ["kick", "snare", "clap", "hat", "cymbal", "tom", "rim", "perc"];
-
-// What each synth type tends to want from a shaper, as weighted options.
+// What each pitched type tends to want from a shaper, as weighted options.
+// (Drums and FX take their modulation from their recipes.)
 const shaperIdeasByType = {
-  kick: [{ target: "pitch", mode: "once", weight: 5 }, { target: "drive", mode: "once", weight: 1 }],
-  tom: [{ target: "pitch", mode: "once", weight: 5 }, { target: "filter", mode: "once", weight: 1 }],
-  perc: [{ target: "pitch", mode: "once", weight: 3 }, { target: "filter", mode: "once", weight: 2 }, { target: "amp", mode: "loop", weight: 1 }],
-  rim: [{ target: "pitch", mode: "once", weight: 2 }, { target: "filter", mode: "once", weight: 2 }],
-  snare: [{ target: "amp", mode: "loop", weight: 2 }, { target: "pitch", mode: "once", weight: 2 }, { target: "filter", mode: "once", weight: 2 }],
-  clap: [{ target: "amp", mode: "loop", weight: 3 }, { target: "filter", mode: "once", weight: 2 }],
-  hat: [{ target: "amp", mode: "loop", weight: 3 }, { target: "pan", mode: "loop", weight: 1 }, { target: "filter", mode: "once", weight: 1 }],
-  cymbal: [{ target: "filter", mode: "loop", weight: 2 }, { target: "pan", mode: "loop", weight: 2 }, { target: "amp", mode: "loop", weight: 1 }],
   pad: [{ target: "filter", mode: "loop", weight: 3 }, { target: "pan", mode: "loop", weight: 2 }, { target: "morph", mode: "loop", weight: 2 }, { target: "amp", mode: "loop", weight: 1 }],
   bass: [{ target: "filter", mode: "loop", weight: 3 }, { target: "drive", mode: "loop", weight: 2 }, { target: "pitch", mode: "once", weight: 1 }],
   pluck: [{ target: "filter", mode: "once", weight: 2 }, { target: "pitch", mode: "once", weight: 2 }, { target: "amp", mode: "loop", weight: 1 }],
@@ -415,18 +334,29 @@ function pickWeighted(options) {
 
 function shapePresetFor(target, mode, quality) {
   const wild = quality === "industrial";
-  if (mode === "once") return pickOne(target === "pitch" ? ["zap", "zap", "rampDown"] : ["zap", "rampDown", wild ? "random" : "zap"]);
-  if (target === "amp") return pickOne(wild ? ["gate", "square", "random"] : ["gate", "square", "sine"]);
-  if (target === "pan" || target === "morph") return pickOne(["sine", "triangle"]);
-  if (target === "drive") return pickOne(["rampDown", "square", wild ? "random" : "zap"]);
-  return pickOne(wild ? ["sine", "triangle", "rampDown", "random"] : ["sine", "triangle", "rampDown"]);
+  if (mode === "once") return pick(target === "pitch" ? ["zap", "zap", "rampDown"] : ["zap", "rampDown", wild ? "random" : "zap"]);
+  if (target === "amp") return pick(wild ? ["gate", "square", "random"] : ["gate", "square", "sine"]);
+  if (target === "pan" || target === "morph") return pick(["sine", "triangle"]);
+  if (target === "drive") return pick(["rampDown", "square", wild ? "random" : "zap"]);
+  return pick(wild ? ["sine", "triangle", "rampDown", "random"] : ["sine", "triangle", "rampDown"]);
 }
 
-function depthFor(target, mode, type, quality) {
+// Randomize's shaper targets (see rollShaper): each one's deepest setting
+// and the step its depth is rounded to.
+const shaperTargets = {
+  pitch: { maxDepth: 24, step: 0.5 },
+  filter: { maxDepth: 5, step: 0.1 },
+  amp: { maxDepth: 100, step: 1 },
+  drive: { maxDepth: 18, step: 0.5 },
+  pan: { maxDepth: 100, step: 1 },
+  morph: { maxDepth: 100, step: 1 },
+};
+
+function depthFor(target, mode, quality) {
   const intensity = { clean: 0.55, balanced: 0.8, industrial: 1.1 }[quality] ?? 0.8;
   const ranges = {
     // Pitch loops stay shallow so chords don't clash; one-shots can dive.
-    pitch: mode === "once" ? (type === "kick" ? [12, 24] : [3, 14]) : [0.2, 1],
+    pitch: mode === "once" ? [3, 14] : [0.2, 1],
     filter: [0.6, 3],
     amp: [45, 100],
     drive: [3, 12],
@@ -434,25 +364,26 @@ function depthFor(target, mode, type, quality) {
     morph: [40, 100],
   }[target];
   const { maxDepth, step } = shaperTargets[target];
-  return Math.min(maxDepth, roundTo(randomBetween(ranges[0], ranges[1]) * intensity, step));
+  return Math.min(maxDepth, roundTo(uniform(ranges[0], ranges[1]) * intensity, step));
 }
 
-// Rolls one shaper slot from the patch's categories. `motion` provides a rate
-// range ([min, max] Hz) and `transientScale` stretches one-shot lengths.
+// Rolls one shaper slot from the patch's categories: on for `activeChance`
+// of rolls, at a speed in `motionRate` ([min, max] Hz), with one-shot
+// lengths stretched by `transientScale`.
 export function rollShaper(slot, { type, quality, motionId, motionRate, transientScale, activeChance }) {
   if (Math.random() >= activeChance) return { ...slot, enabled: false };
 
   const idea = pickWeighted(shaperIdeasByType[type] || shaperIdeasByType.lead);
   const gateRate = idea.target === "amp" ? 2 : 1;
   const growl = quality === "industrial" && motionId === "chaotic" && Math.random() < 0.3;
-  const rate = growl ? randomBetween(16, 40) : randomBetween(motionRate[0], motionRate[1]) * gateRate;
-  const baseLength = percussiveTypes.includes(type) ? randomBetween(0.04, 0.18) : randomBetween(0.08, 0.45);
+  const rate = growl ? uniform(16, 40) : uniform(motionRate[0], motionRate[1]) * gateRate;
+  const baseLength = uniform(0.08, 0.45);
 
   // Rhythmic loops (gates, drive pulses) lock to the tempo most of the time;
   // slower sweeps sometimes do.
   const rhythmic = idea.target === "amp" || idea.target === "drive";
   const sync = idea.mode === "loop" && !growl && Math.random() < (rhythmic ? 0.85 : 0.5);
-  const division = rhythmic ? pickOne(["1/16", "1/8", "1/8T", "1/16T", "1/8"]) : pickOne(["1/4", "1/2", "1/1", "1/8", "1/4D"]);
+  const division = rhythmic ? pick(["1/16", "1/8", "1/8T", "1/16T", "1/8"]) : pick(["1/4", "1/2", "1/1", "1/8", "1/4D"]);
 
   return {
     ...slot,
@@ -463,7 +394,7 @@ export function rollShaper(slot, { type, quality, motionId, motionRate, transien
     division,
     rate: Number(Math.min(80, Math.max(0.1, rate)).toFixed(2)),
     length: Number(Math.min(4, Math.max(0.02, baseLength * transientScale)).toFixed(3)),
-    depth: depthFor(idea.target, idea.mode, type, quality),
+    depth: depthFor(idea.target, idea.mode, quality),
     shape: buildPreset(shapePresetFor(idea.target, idea.mode, quality)),
   };
 }

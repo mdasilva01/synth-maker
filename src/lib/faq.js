@@ -8,7 +8,7 @@ export const faq = [
     items: [
       {
         q: "What is Foliage?",
-        a: "A synth that runs in your browser. You grow a sound from simple parts (waves, noise, a struck object, a recording), shape it, add effects, and play it on the keys. Nothing to install, and nothing you make leaves your computer unless you save or export it.",
+        a: "A synth that runs in your browser. You grow a sound from simple parts (waves, noise, a struck object), shape it, add effects, and play it on the keys. Nothing to install, and nothing you make leaves your computer unless you save or export it.",
       },
       {
         q: "How do I make my first sound?",
@@ -29,7 +29,7 @@ export const faq = [
     items: [
       {
         q: "What are Sources, Shaping and Effects?",
-        a: "The three stages a sound goes through. Sources make the raw sound (oscillators, noise, a struck object, a sample). Shaping decides how each note starts and ends, filters it and moves it over time. Effects colour the result (drive, crush, chorus, delay, reverb and more). Each has an On/Off switch; turning one off keeps its settings for when you turn it back on.",
+        a: "The three stages a sound goes through. Sources make the raw sound (oscillators, noise, a struck object). Shaping decides how each note starts and ends, filters it and moves it over time. Effects colour the result (drive, crush, chorus, delay, reverb and more). Each has an On/Off switch; turning one off keeps its settings for when you turn it back on.",
       },
       {
         q: "What's the difference between Randomize and Chaos?",
@@ -44,10 +44,6 @@ export const faq = [
         a: "So movement always fits the music. Wobbles, sweeps, chorus and echoes are set as note lengths (like 1/8 or 1 bar) and follow the BPM: change the tempo and they all speed up or slow down together. How a note fades in and out (the Voice envelope) is still in seconds.",
       },
       {
-        q: "How does the Sample source work?",
-        a: "Load an audio file, or press Resample to record the synth itself. Pick the part of the recording you want, and Foliage turns it into a wavetable: a stack of single waves you can scan through with Position. It's played at whatever note you press, like any other source.",
-      },
-      {
         q: "What is Math mode?",
         a: "It shows the actual formulas behind the sound you're hearing, with graphs, and updates as you change things. You can also play a note through it slowly to see each part at work. It's there to learn from; you never need it to make sounds.",
       },
@@ -58,15 +54,15 @@ export const faq = [
     items: [
       {
         q: "How do I save a sound?",
-        a: "Open File, give it a name, and save. You get a small patch file (or a zip, if the sound uses a sample, so the audio comes with it). Import it later from the same menu to get the sound back exactly.",
+        a: "Name it in the box at the top, then press Keep: it's saved in this browser and listed under File, Kept sounds. To take it elsewhere, use Save patch in File for a small patch file, and Import patch to get the sound back exactly.",
       },
       {
         q: "What does Export to Logic do?",
-        a: "It records your sound across the keyboard and saves it as 30 WAV files in a zip. Unzip it, select all the WAVs, drag them onto the Mapping tab of Logic's Sampler and choose Zone per File: each one lands on its own key, and you can play it like any other instrument. The zip also holds the patch, so to keep editing the sound itself, open the zip with Import patch.",
+        a: "It records your sound across the keyboard and saves it as 30 WAV files in a zip, one every third key. Unzip it, select all the WAVs, drag them onto the Mapping tab of Logic's Sampler and choose Zone per File: each one lands on its own key. Then select all the zones and use the Zone menu's automap (by root note) to stretch them over the keys in between, and you can play it like any other instrument. If notes land on the wrong keys, set Logic's Settings > Audio > Sampler > Read Root Key from to File/Analysis (each file stores its key). The zip also holds the patch, so to keep editing the sound itself, open the zip with Import patch.",
       },
       {
         q: "Does anything I make get uploaded?",
-        a: "No. Sounds, samples and recordings stay in your browser. Files only leave when you save or export them yourself.",
+        a: "No. Your sounds stay in your browser. Files only leave when you save or export them yourself.",
       },
     ],
   },

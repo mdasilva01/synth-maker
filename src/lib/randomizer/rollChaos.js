@@ -31,7 +31,7 @@ import {
   nextModulatorId,
   sanitizeModulation,
 } from "../modulation.js";
-import { collectChanges, withRandom } from "./rollKit.js";
+import { collectChanges, logUniform, round, uniform, withRandom } from "./rollKit.js";
 import { clampChanges, ranges } from "../ranges.js";
 
 // Chaos: anything goes. Every unlocked setting is rolled evenly across its
@@ -39,25 +39,23 @@ import { clampChanges, ranges } from "../ranges.js";
 // rates and times spread on a log scale (so each octave or doubling is
 // equally likely, rather than mostly highs). Two guards stay on: at least
 // one source loud enough to hear, and resonance capped at high cutoffs to
-// protect ears. Nothing is rolled that would be thrown away (rates that
-// the tempo sync replaces, modulators left switched off).
+// protect ears. Nothing else is steered: no centering on the played note.
+
 /**
  * Rolls a Chaos sound.
  *
  * @param patch The current patch (every field the app keeps).
  * @param options.isLocked (groupKey) => whether that group is locked; locked
  *   parts are left as they are.
- * @param options.center Keep each key on its own note (see Centering,
- *   below). Off by default: Chaos is fully random.
  * @param options.random A random source (0 to 1), e.g. seededRandom(seed).
  * @returns The changed fields, { fieldName: newValue }, ready for setPatch.
  */
-export function rollChaos(patch, { isLocked = () => false, center = false, random } = {}) {
+export function rollChaos(patch, { isLocked = () => false, random } = {}) {
   // Every number pulled into its range (lib/ranges.js): savable as rolled.
-  return clampChanges(withRandom(random, () => roll(patch, { isLocked, center })));
+  return clampChanges(withRandom(random, () => roll(patch, { isLocked })));
 }
 
-function roll(patch, { isLocked, center }) {
+function roll(patch, { isLocked }) {
   const { oscillators, noiseEnabled, noiseLevel, modal, oscillatorsEnabled, sourcesEnabled } = patch;
   const { changes, setters } = collectChanges(patch);
   const {
@@ -73,9 +71,6 @@ function roll(patch, { isLocked, center }) {
   } = setters;
 
   const coin = () => Math.random() < 0.5;
-  const uniform = (min, max) => min + Math.random() * (max - min);
-  const logUniform = (min, max) => min * (max / min) ** Math.random();
-  const round = (value, decimals) => Number(value.toFixed(decimals));
   const divisions = Object.keys(shaperDivisions);
   const unlocked = (key) => !isLocked(key);
 
@@ -147,12 +142,11 @@ function roll(patch, { isLocked, center }) {
     setModal(nextModal);
   }
 
-
   // At least one source loud enough to hear: an oscillator, noise or the
-  // object at a level that carries (a source turned almost
-  // all the way down doesn't count). If none, turn on an unlocked
-  // oscillator at a clear level (and the Oscillators switch), or else
-  // noise. The Sources group is switched on too, if it was off.
+  // object at a level that carries (a source turned almost all the way
+  // down doesn't count). If none, turn on an unlocked oscillator at a clear
+  // level (and the Oscillators switch), or else noise. The Sources group is
+  // switched on too, if it was off.
   const oscillatorsSound = oscillatorsEnabled && nextOscillators.some((osc) => osc.enabled && osc.gain >= 0.1);
   const noiseSounds = nextNoise && nextNoiseLevel >= 0.03;
   const objectSounds = nextModal.enabled && nextModal.level >= 0.2;
@@ -172,30 +166,6 @@ function roll(patch, { isLocked, center }) {
       }
     }
     if (!sourcesEnabled && (fixed || oscillatorsSound || noiseSounds || objectSounds)) setSourcesEnabled(true);
-  }
-  // Centering (only with `center`), so each key plays its own note: the
-  // loudest unlocked oscillator that sounds moves onto the played note (no
-  // octave, semitones or cents), and the other unlocked oscillators move
-  // with it, keeping the intervals Chaos rolled between them. Locked ones
-  // stay put.
-  const totalSemis = (osc) => osc.octave * 12 + (osc.semi ?? 0);
-  const main = center && oscillatorsFree
-    ? nextOscillators
-        .filter((osc) => osc.enabled && !isLocked(`osc-${osc.id}`))
-        .reduce((loudest, osc) => (!loudest || osc.gain > loudest.gain ? osc : loudest), null)
-    : null;
-  if (main) {
-    const offset = totalSemis(main);
-    nextOscillators = nextOscillators.map((osc) => {
-      if (isLocked(`osc-${osc.id}`)) return osc;
-      // Past the ±4 octaves a layer can reach, fold back by octaves: the same
-      // interval, an octave or more nearer.
-      let semis = totalSemis(osc) - offset;
-      while (semis > 48) semis -= 12;
-      while (semis < -48) semis += 12;
-      const octave = Math.max(-2, Math.min(2, Math.round(semis / 12)));
-      return { ...osc, octave, semi: semis - octave * 12, ...(osc.id === main.id ? { detune: 0 } : {}) };
-    });
   }
   if (oscillatorsFree) setOscillators(nextOscillators);
 
@@ -285,18 +255,9 @@ function roll(patch, { isLocked, center }) {
     builtinSources.forEach((source) => addRoutes(source.id));
     const targetIds = listModTargets({ oscillators: nextOscillators, modulators: next.modulators }).flatMap((group) => group.targets.map((target) => target.id));
     const viaIds = [...next.modulators.map((modulator) => modulator.id), ...builtinSources.map((source) => source.id)];
-    // Centering: only a bipolar LFO may move the pitch of the whole note or
-    // of the centered oscillator: it wobbles around the note. Anything else there
-    // (an envelope, velocity, a one-sided LFO) would hold the note off its
-    // key, so it gets another target.
-    const centeredPitch = ["pitch", ...(main ? [`osc${main.id}.pitch`] : [])];
-    const wobblesAroundNote = (id) =>
-      next.modulators.some((modulator) => modulator.id === id && modulator.kind === "lfo" && modulator.polarity === "bipolar");
     routeSources.forEach((id) => {
       for (let i = randInt(0, 2); i > 0; i--) {
-        const choices = targetIds.filter(
-          (targetId) => getModTarget(targetId)?.modulator !== id && (!center || wobblesAroundNote(id) || !centeredPitch.includes(targetId))
-        );
+        const choices = targetIds.filter((targetId) => getModTarget(targetId)?.modulator !== id);
         const target = getModTarget(pick(choices));
         const via = Math.random() < 1 / 3 ? pick(viaIds.filter((viaId) => viaId !== id)) : null;
         next.routes.push({ source: id, target: target.id, amount: round(uniform(-target.range, target.range), target.decimals), ...(via ? { via } : {}) });

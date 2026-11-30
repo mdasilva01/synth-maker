@@ -36,6 +36,36 @@ function thickLineFor(values, z, color, resolution) {
   return new Line2(geometry, material);
 }
 
+// Dragging up or down over `element` moves Position. Returns the undo.
+function dragPosition(element, callbacksRef) {
+  let dragging = false;
+  const moveTo = (event) => {
+    const rect = element.getBoundingClientRect();
+    const next = Math.min(1, Math.max(0, 1 - (event.clientY - rect.top - rect.height * 0.15) / (rect.height * 0.7)));
+    callbacksRef.current.onPosition?.(Number(next.toFixed(2)));
+  };
+  const down = (event) => {
+    if (callbacksRef.current.disabled) return;
+    dragging = true;
+    element.setPointerCapture(event.pointerId);
+    moveTo(event);
+  };
+  const move = (event) => dragging && moveTo(event);
+  const up = () => {
+    dragging = false;
+  };
+  element.addEventListener("pointerdown", down);
+  element.addEventListener("pointermove", move);
+  element.addEventListener("pointerup", up);
+  element.addEventListener("pointercancel", up);
+  return () => {
+    element.removeEventListener("pointerdown", down);
+    element.removeEventListener("pointermove", move);
+    element.removeEventListener("pointerup", up);
+    element.removeEventListener("pointercancel", up);
+  };
+}
+
 // Without WebGL: the same stack drawn flat on a 2D canvas, each frame a
 // line stepping up and to the right, the wave at Position highlighted.
 // Dragging up or down still moves Position.
@@ -79,31 +109,13 @@ function createFlatView(container, callbacksRef) {
   };
   const observer = new ResizeObserver(() => draw(last.frames, last.position));
   observer.observe(container);
-  let dragging = false;
-  const moveTo = (event) => {
-    const rect = canvas.getBoundingClientRect();
-    const next = Math.min(1, Math.max(0, 1 - (event.clientY - rect.top - rect.height * 0.15) / (rect.height * 0.7)));
-    callbacksRef.current.onPosition?.(Number(next.toFixed(2)));
-  };
-  const down = (event) => {
-    if (callbacksRef.current.disabled) return;
-    dragging = true;
-    canvas.setPointerCapture(event.pointerId);
-    moveTo(event);
-  };
-  const move = (event) => dragging && moveTo(event);
-  const up = () => {
-    dragging = false;
-  };
-  canvas.addEventListener("pointerdown", down);
-  canvas.addEventListener("pointermove", move);
-  canvas.addEventListener("pointerup", up);
-  canvas.addEventListener("pointercancel", up);
+  const stopDrag = dragPosition(canvas, callbacksRef);
   return {
     flat: true,
     draw,
     dispose: () => {
       observer.disconnect();
+      stopDrag();
       canvas.remove();
     },
   };
@@ -154,33 +166,11 @@ export default function WavetableView({ frames, position, onPosition, disabled =
     observer.observe(container);
     resize();
 
-    let dragging = false;
-    const moveTo = (event) => {
-      const rect = renderer.domElement.getBoundingClientRect();
-      const next = Math.min(1, Math.max(0, 1 - (event.clientY - rect.top - rect.height * 0.15) / (rect.height * 0.7)));
-      callbacksRef.current.onPosition?.(Number(next.toFixed(2)));
-    };
-    const down = (event) => {
-      if (callbacksRef.current.disabled) return;
-      dragging = true;
-      renderer.domElement.setPointerCapture(event.pointerId);
-      moveTo(event);
-    };
-    const move = (event) => dragging && moveTo(event);
-    const up = () => {
-      dragging = false;
-    };
-    renderer.domElement.addEventListener("pointerdown", down);
-    renderer.domElement.addEventListener("pointermove", move);
-    renderer.domElement.addEventListener("pointerup", up);
-    renderer.domElement.addEventListener("pointercancel", up);
+    const stopDrag = dragPosition(renderer.domElement, callbacksRef);
 
     return () => {
       observer.disconnect();
-      renderer.domElement.removeEventListener("pointerdown", down);
-      renderer.domElement.removeEventListener("pointermove", move);
-      renderer.domElement.removeEventListener("pointerup", up);
-      renderer.domElement.removeEventListener("pointercancel", up);
+      stopDrag();
       group.traverse((item) => {
         item.geometry?.dispose();
         item.material?.dispose();

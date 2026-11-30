@@ -1,7 +1,6 @@
 // The whole patch lives in one object with an undo/redo history. Every field
 // gets a useState-style setter (`setAttack`, `setOscillators`, ...) that accepts
-// a value or an updater function, so components keep working as they did with
-// separate state hooks.
+// a value or an updater function, like a separate state hook would.
 //
 // Changes that arrive close together (a slider drag, typing, one Randomize
 // press setting dozens of fields) are merged into a single history step: the
@@ -91,7 +90,7 @@ export function usePatchHistory(initialPatch) {
 
   const setPatch = useCallback((changes) => dispatch({ type: "change", changes }), []);
   // Starts a fresh history step for the next change, for actions that should
-  // never merge with what came just before (Randomize, loading a preset).
+  // never merge with what came just before (Randomize, loading a patch).
   const checkpoint = useCallback(() => dispatch({ type: "settle" }), []);
   const undo = useCallback(() => dispatch({ type: "undo" }), []);
   const redo = useCallback(() => dispatch({ type: "redo" }), []);

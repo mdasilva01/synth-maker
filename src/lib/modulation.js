@@ -44,7 +44,7 @@ export const builtinSources = [
 // "mix" does the same to an effect's wet/dry mix. `group` sorts the menus.
 const percent = { unit: "%", range: 100, step: 1, decimals: 0 };
 const octaves = { unit: "oct", range: 5, step: 0.01, decimals: 2 };
-export const modTargets = [
+const modTargets = [
   { id: "pitch", label: "Pitch", group: "Voice", kind: "param", unit: "st", range: 24, step: 0.05, decimals: 2 },
   { id: "amp", label: "Volume", group: "Voice", kind: "level", ...percent },
   { id: "pan", label: "Pan", group: "Voice", kind: "param", ...percent },
@@ -140,8 +140,6 @@ export function defaultRouteAmount(targetId) {
   if (!target) return 0;
   return defaultAmounts[targetId] ?? defaultAspectAmounts[target.aspect] ?? target.range / 2;
 }
-// (Kept for older callers: the fixed targets' starting amounts.)
-export const defaultRouteAmounts = defaultAmounts;
 
 export const lfoWaves = [
   { id: "sine", label: "Sine" },
@@ -179,8 +177,8 @@ export function getModulatorLabel(id) {
   return `${match[1] === "lfo" ? "LFO" : "Env"} ${match[2]}`;
 }
 
-// The old Filter section envelope. Routes from it are only read from older
-// patches, which upgradeSound (lib/upgrade.js) turns into an envelope.
+// The old Filter section envelope. Nothing makes routes from it any more,
+// but one already in a saved patch is still read.
 const legacyFilterEnvSource = { id: "filterEnv", label: "Filter env", bipolar: false };
 
 export function getSourceInfo(id, modulators) {
@@ -316,6 +314,7 @@ export function sanitizeModulation(value) {
   };
   const routes = [];
   (Array.isArray(value?.routes) ? value.routes : [])
+    // "morph" is Table position's old name, which Randomize's shapers still use.
     .map((route) => (route?.target === "morph" ? { ...route, target: "position" } : route))
     .forEach((route) => {
       if (!route || routes.length >= maxRoutes) return;
@@ -354,40 +353,30 @@ export function getActiveRoutes({ modulators, routes }) {
     .map((route) => (route.via && !isBuiltin(route.via) && !(modulators.some((item) => item.id === route.via) && isOn(route.via)) ? { ...route, via: undefined } : route));
 }
 
-// --- Older patches ----------------------------------------------------------
-// Before modulators existed, patches had one LFO (pitch or filter), three
-// fixed shapers, and a mod matrix with LFO 2. They convert to the same sound:
-// shaper depths already use the route units, and the curve mappings match.
-
-const legacyLfo2Shapes = { sine: "sine", triangle: "triangle", sawtooth: "rampUp", square: "square" };
-const legacyMatrixScale = { pitch: 12, filter: 4, filter2: 4, amp: 100, pan: 100, morph: 100 };
-const legacyMatrixSources = { lfo: "lfo1", lfo2: "lfo2", env2: "filterEnv" };
-const bipolarShaperTargets = ["pitch", "filter", "pan"];
-
 export function createDefaultRoutes() {
   return [{ source: "velocity", target: "amp", amount: 60 }];
 }
 
-export function migrateLegacyModulation(legacy) {
+// --- Randomize's motion LFO and shapers ----------------------------------------
+// Randomize rolls one LFO (pitch or filter) and three shapers (lib/shapes.js
+// rollShaper), then turns them into modulators and routes here: shaper
+// depths already use the route units. A shaper aimed at "morph" lands on
+// "position" (see sanitizeModulation).
+
+const bipolarShaperTargets = ["pitch", "filter", "pan"];
+
+export function modulationFromRoll({ lfoTarget = "off", lfoRate, lfoDepth, shapers }) {
   const modulators = [];
   const routes = [];
-  const matrix = Array.isArray(legacy.modMatrix) ? legacy.modMatrix : null;
-  const matrixUses = (source) => (matrix || []).some((slot) => slot?.source === source && Math.abs(Number(slot.amount) || 0) > 0.001);
-  const lfoTarget = legacy.lfoTarget ?? "off";
-  const lfoDepth = Number(legacy.lfoDepth) || 0;
+  const depth = Number(lfoDepth) || 0;
 
-  if ((lfoTarget !== "off" && lfoDepth > 0) || matrixUses("lfo")) {
-    modulators.push(createLfo("lfo1", { rate: number(legacy.lfoRate, 1, 0.02, 80) }));
-    if (lfoTarget === "pitch" && lfoDepth > 0) routes.push({ source: "lfo1", target: "pitch", amount: lfoDepth / 100 });
-    if (lfoTarget === "filter" && lfoDepth > 0) routes.push({ source: "lfo1", target: "filterHz", amount: lfoDepth });
+  if (lfoTarget !== "off" && depth > 0) {
+    modulators.push(createLfo("lfo1", { rate: number(lfoRate, 1, 0.02, 80) }));
+    if (lfoTarget === "pitch") routes.push({ source: "lfo1", target: "pitch", amount: depth / 100 });
+    if (lfoTarget === "filter") routes.push({ source: "lfo1", target: "filterHz", amount: depth });
   }
 
-  if (matrixUses("lfo2")) {
-    const wave = legacyLfo2Shapes[legacy.lfo2Wave] || "triangle";
-    modulators.push(createLfo("lfo2", { rate: number(legacy.lfo2Rate, 2, 0.02, 80), wave, shape: buildPreset(wave) }));
-  }
-
-  (Array.isArray(legacy.shapers) ? legacy.shapers : []).forEach((shaper) => {
+  (Array.isArray(shapers) ? shapers : []).forEach((shaper) => {
     if (!shaper?.enabled || !(Number(shaper.depth) > 0)) return;
     const polarity = bipolarShaperTargets.includes(shaper.target) ? "bipolar" : "unipolar";
     const timing = { sync: Boolean(shaper.sync), division: shaper.division };
@@ -397,26 +386,9 @@ export function migrateLegacyModulation(legacy) {
         : createLfo(nextModulatorId(modulators, "lfo"), { polarity, wave: "custom", shape: shaper.shape, rate: shaper.rate, ...timing });
     modulators.push(modulator);
     routes.push({ source: modulator.id, target: shaper.target, amount: Number(shaper.depth) });
-    // Filter shapers moved both filters.
+    // A filter shaper moves both filters.
     if (shaper.target === "filter") routes.push({ source: modulator.id, target: "filter2", amount: Number(shaper.depth) });
   });
 
-  if (matrix) {
-    matrix.forEach((slot) => {
-      const source = legacyMatrixSources[slot?.source] ?? slot?.source;
-      const scale = legacyMatrixScale[slot?.target];
-      if (!scale || !(Math.abs(Number(slot.amount) || 0) > 0.001)) return;
-      routes.push({ source, target: slot.target, amount: Number((Number(slot.amount) * scale).toFixed(3)) });
-    });
-  } else {
-    routes.push(...createDefaultRoutes());
-  }
-
   return sanitizeModulation({ modulators, routes });
-}
-
-// A patch's modulation, from the current format or converted from an older one.
-export function readModulation(patchLike) {
-  if (patchLike?.modulation?.version === 2) return sanitizeModulation(patchLike.modulation);
-  return migrateLegacyModulation(patchLike || {});
 }

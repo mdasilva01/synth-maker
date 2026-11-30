@@ -39,8 +39,6 @@ function timingLabel(modulator) {
   return shaperDivisions[modulator.division]?.label ?? modulator.division;
 }
 
-const previewValues = (modulator) => modulatorPreviewValues(modulator);
-
 // The list of LFOs and envelopes. Each card edits its modulator and shows
 // where it is routed; "Route to" adds a route, which the Routing panel owns.
 // `routingDisabled` (Routing locked) blocks anything here that would add or
@@ -98,7 +96,7 @@ export function ModulatorsPanel({ modulation, oscillators = [], onChange, getPla
             level={2}
             title={label}
             info={modulator.kind}
-            preview={<WavePreview values={previewValues(modulator)} />}
+            preview={<WavePreview values={modulatorPreviewValues(modulator)} />}
             summary={`${on ? "" : "off · "}${modulator.kind === "lfo" || modulator.style === "curve" ? timingLabel(modulator) : "ADSR"} · ${ownRoutes.length ? ownRoutes.map((route) => formatAmount(route, oscillators)).join(", ") : "not routed"}`}
             open={openIds.has(modulator.id)}
             onToggle={() => toggleOpen(modulator.id)}
@@ -219,7 +217,7 @@ export function ModulatorsPanel({ modulation, oscillators = [], onChange, getPla
                 </div>
                 {modulator.style === "adsr" ? (
                   <>
-                    <WavePreview className="wave-preview large" width={320} height={70} values={previewValues(modulator)} />
+                    <WavePreview className="wave-preview large" width={320} height={70} values={modulatorPreviewValues(modulator)} />
                     <div className="param-grid">
                       <SliderControl info="envAttack" {...control(ranges.envelope.attack)} label="Attack" value={modulator.attack} disabled={disabled} onChange={(attack) => set({ attack })} />
                       <SliderControl info="envDecay" {...control(ranges.envelope.decay)} label="Decay" value={modulator.decay} disabled={disabled} onChange={(decay) => set({ decay })} />

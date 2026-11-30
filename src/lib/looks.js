@@ -23,8 +23,6 @@ export const presets = [
     id: "autumn",
     name: "Autumn",
     colors: { ground: "#0b2216", foliage: "#c8602a", accent: "#ba682e" },
-    // (App.css holds this look's page colours, with the accent lifted the
-    // same way the others are.)
     // The page keeps its own hand-tuned colours (App.css); only the trees,
     // trace and lightning come from the three.
     keepPageColors: true,
@@ -119,7 +117,7 @@ function leafColors(recipe, foliage, accent, ground, { groundLeaves = true, acce
   });
 }
 
-export function deriveLook(
+function deriveLook(
   { ground: groundHex, foliage: foliageHex, accent: accentHex },
   { groundLeaves = true, accentLeaves = true, barkFromAccent = false, fog = false, leafShade = 0, leafSpread = 1 } = {}
 ) {
@@ -193,14 +191,8 @@ export function deriveLook(
 // A look by id, worked out from its colours.
 export function getLook(id) {
   const preset = presets.find((look) => look.id === id) ?? presets[0];
-  const derived = deriveLook(preset.colors, {
-    groundLeaves: preset.groundLeaves !== false,
-    accentLeaves: preset.accentLeaves !== false,
-    barkFromAccent: Boolean(preset.barkFromAccent),
-    fog: Boolean(preset.fog),
-    leafShade: preset.leafShade ?? 0,
-    leafSpread: preset.leafSpread ?? 1,
-  });
+  // The preset's own tree options (deriveLook fills in the rest).
+  const derived = deriveLook(preset.colors, preset);
   return { ...preset, ...derived, vars: preset.keepPageColors ? {} : derived.vars };
 }
 

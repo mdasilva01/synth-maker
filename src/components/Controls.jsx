@@ -12,7 +12,7 @@ function applyStep(value, min, max, step, decimals) {
 // drag move in steps that fit the scale: a few percent for log values
 // (frequencies, times), one step for linear ones. Shift is coarser, Alt
 // finer.
-export function NumberField({ value, min, max, step = 1, decimals = 0, log = false, disabled = false, onChange, ariaLabel, className = "" }) {
+export function NumberField({ value, min, max, step = 1, decimals = 0, log = false, disabled = false, onChange, ariaLabel }) {
   const inputRef = useRef(null);
   const [draft, setDraft] = useState(null);
   const latest = useRef({ value, onChange });
@@ -83,7 +83,7 @@ export function NumberField({ value, min, max, step = 1, decimals = 0, log = fal
   return (
     <input
       ref={inputRef}
-      className={`number-field ${className}`}
+      className="number-field"
       type="text"
       inputMode="decimal"
       aria-label={ariaLabel}
