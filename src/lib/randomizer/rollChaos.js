@@ -300,14 +300,16 @@ function roll(patch, { isLocked }) {
     setChorusDivision(pick(divisions));
     setChorusDepthMs(round(uniform(0, 18), 1));
   }
+  // Delay and reverb are rolled but always left off, so every Chaos sound
+  // starts dry; switch one on (or lock it on) to hear it.
   if (unlocked("group-delay")) {
-    setDelayEnabled(coin());
+    setDelayEnabled(false);
     setDelayDivision(pick(delayDivisions));
     setDelayFeedback(round(uniform(0, 0.85), 2));
     setDelayMix(round(uniform(0, 0.75), 2));
   }
   if (unlocked("group-reverb")) {
-    setReverbEnabled(coin());
+    setReverbEnabled(false);
     setReverbDecay(round(logUniform(0.2, 6), 2));
     setReverbMix(round(uniform(0, 0.75), 2));
   }
