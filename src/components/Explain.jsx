@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Info } from "lucide-react";
 import { explanations, getChoiceText } from "../lib/explanations.js";
+import { SettingLockButton } from "./Toggles.jsx";
 
 const hoverDelayMs = 900;
 const popoverWidth = 300;
@@ -116,12 +117,15 @@ export function InfoTip({ id, value, choice, children }) {
   );
 }
 
-export function ChoiceLabel({ id, choice, children }) {
+// `lock`: the choice's single-setting lock key, for its padlock (wrap the
+// choice's buttons in a LockScope with the same key).
+export function ChoiceLabel({ id, choice, children, lock }) {
   return (
     <div className="choice-label">
       <InfoTip id={id} choice={choice}>
         {children ?? explanations[id]?.title}
       </InfoTip>
+      <SettingLockButton lockKey={lock} label={typeof children === "string" ? children : explanations[id]?.title} />
     </div>
   );
 }

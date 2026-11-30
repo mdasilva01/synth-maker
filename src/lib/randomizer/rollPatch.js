@@ -30,6 +30,7 @@ import { modalMaterials, modalShapes } from "../modal.js";
 import { builtinSources, freeLfoRange, modulationFromRoll, sanitizeModulation } from "../modulation.js";
 import { collectChanges, withRandom } from "./rollKit.js";
 import { clampChanges } from "../ranges.js";
+import { keepLockedSettings } from "./settingLocks.js";
 import {
   characterProfiles,
   densityProfiles,
@@ -125,15 +126,16 @@ function shapeDrum(drum, { character = {}, motion = {}, space, lfo, delay, choru
  * @param patch The current patch (every field the app keeps).
  * @param options.categories Type, character, motion and space to roll within;
  *   without it, each unlocked axis is picked at random too.
- * @param options.isLocked (groupKey) => whether that group is locked; locked
- *   parts are left as they are.
+ * @param options.isLocked (lockKey) => whether that group, or a single
+ *   setting (lib/randomizer/settingLocks.js), is locked; locked parts are
+ *   left as they are.
  * @param options.tempo The BPM, for the synced delay.
  * @param options.random A random source (0 to 1), e.g. seededRandom(seed).
  * @returns The changed fields, { fieldName: newValue }, ready for setPatch.
  */
 export function rollPatch(patch, { categories = null, isLocked = () => false, tempo = 120, random } = {}) {
   // Every number pulled into its range (lib/ranges.js): savable as rolled.
-  return clampChanges(withRandom(random, () => roll(patch, { categories, isLocked, tempo })));
+  return keepLockedSettings(clampChanges(withRandom(random, () => roll(patch, { categories, isLocked, tempo }))), patch, isLocked);
 }
 
 function roll(patch, { categories, isLocked, tempo }) {

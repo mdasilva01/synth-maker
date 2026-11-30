@@ -2,6 +2,7 @@
 // like rollPatch. The app applies them as one undo step.
 
 import { pick, randInt } from "../helpers.js";
+import { keepLockedSettings } from "./settingLocks.js";
 import { maxResonanceAt } from "../resonance.js";
 import {
   distortionTypes,
@@ -45,14 +46,16 @@ import { clampChanges, ranges } from "../ranges.js";
  * Rolls a Chaos sound.
  *
  * @param patch The current patch (every field the app keeps).
- * @param options.isLocked (groupKey) => whether that group is locked; locked
- *   parts are left as they are.
+ * @param options.isLocked (lockKey) => whether that group, or a single
+ *   setting (lib/randomizer/settingLocks.js), is locked; locked parts are
+ *   left as they are.
  * @param options.random A random source (0 to 1), e.g. seededRandom(seed).
  * @returns The changed fields, { fieldName: newValue }, ready for setPatch.
  */
 export function rollChaos(patch, { isLocked = () => false, random } = {}) {
   // Every number pulled into its range (lib/ranges.js): savable as rolled.
-  return clampChanges(withRandom(random, () => roll(patch, { isLocked })));
+  // Then any setting locked on its own goes back to what it was.
+  return keepLockedSettings(clampChanges(withRandom(random, () => roll(patch, { isLocked }))), patch, isLocked);
 }
 
 function roll(patch, { isLocked }) {

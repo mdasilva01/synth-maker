@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { InfoTip } from "./Explain.jsx";
+import { SettingLockButton } from "./Toggles.jsx";
+import { useSettingLock } from "../state/settingLocks.js";
 import { clamp } from "../lib/helpers.js";
 
 function applyStep(value, min, max, step, decimals) {
@@ -118,8 +120,11 @@ export function NumberControl({ locked = false, ...props }) {
 
 // Slider + number box. With `log`, the slider moves
 // on a logarithmic scale so wide ranges (e.g. 0.1–80 Hz) stay controllable.
-// `info` names its explanation (src/lib/explanations.js).
-export function SliderControl({ label, value, min, max, step = 0.01, unit = "", decimals = 2, log = false, disabled = false, onChange, info }) {
+// `info` names its explanation (src/lib/explanations.js). `lock` is its
+// single-setting lock key: it gets a padlock, and is off while locked.
+export function SliderControl({ label, value, min, max, step = 0.01, unit = "", decimals = 2, log = false, disabled: disabledByOwner = false, onChange, info, lock }) {
+  const [locked] = useSettingLock(lock);
+  const disabled = disabledByOwner || locked;
   const toPosition = (v) => (log ? Math.log(v / min) / Math.log(max / min) : (v - min) / (max - min));
   const fromPosition = (t) => (log ? min * (max / min) ** t : min + t * (max - min));
   const round = (v) => Number(clamp(v, min, max).toFixed(decimals));
@@ -135,6 +140,7 @@ export function SliderControl({ label, value, min, max, step = 0.01, unit = "", 
           ) : (
             label
           )}
+          <SettingLockButton lockKey={lock} label={typeof label === "string" ? label : undefined} />
         </span>
         <div className="number-box">
           <NumberField value={value} min={min} max={max} step={step} decimals={decimals} log={log} disabled={disabled} onChange={onChange} ariaLabel={typeof label === "string" && label ? label : undefined} />

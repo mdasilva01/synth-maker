@@ -5,6 +5,16 @@
 //
 // Each record: { id, name, savedAt (ms), json (the patch file's JSON) }.
 
+// What makes two kept sounds the same sound: every saved setting except the
+// name and the Randomize categories, which don't change how it sounds. The
+// patch writer always lists fields in the same order, so equal sounds give
+// equal strings.
+export function soundFingerprint(json) {
+  // eslint-disable-next-line no-unused-vars
+  const { name, randomizer, ...settings } = json;
+  return JSON.stringify(settings);
+}
+
 const dbName = "foliage";
 const storeName = "keptSounds";
 
@@ -44,11 +54,12 @@ async function withStore(mode, work) {
   });
 }
 
-// Every kept sound, newest first, for the list.
+// Every kept sound, newest first, for the list, with its fingerprint (so
+// the app can tell when the sound playing is already kept).
 export async function listKeptSounds() {
   const all = (await withStore("readonly", (store) => store.getAll())) ?? [];
   return all
-    .map(({ id, name, savedAt }) => ({ id, name, savedAt }))
+    .map(({ id, name, savedAt, json }) => ({ id, name, savedAt, fingerprint: soundFingerprint(json) }))
     .sort((a, b) => b.savedAt - a.savedAt);
 }
 

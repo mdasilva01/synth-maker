@@ -865,7 +865,7 @@ select:disabled {
   font-weight: 800;
 }
 
-/* The Keep button's heart fills for a moment once a sound is kept. */
+/* The Keep button's heart fills once the sound playing is kept. */
 .keep-button.is-kept svg {
   fill: var(--accent);
   color: var(--accent);
@@ -3307,4 +3307,53 @@ body :where(*:not(.katex):not(.katex *)) {
   .brand-home:has(.stencil-hit:hover) .stencil-mark {
     animation: none;
   }
+}
+
+/* Single-setting locks: the small padlock beside a control's name, faint
+   until the control is hovered or the lock is on. */
+.setting-lock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  color: rgba(255, 255, 255, 0.5);
+  opacity: 0.35;
+  cursor: pointer;
+  transition: opacity 120ms ease, color 120ms ease;
+}
+
+.setting-lock:hover,
+.setting-lock:focus-visible,
+.slider-control:hover .setting-lock,
+.choice-label:hover .setting-lock,
+.select-label:hover .setting-lock,
+.rate-control:hover .setting-lock {
+  opacity: 1;
+}
+
+.setting-lock:hover {
+  color: white;
+}
+
+.setting-lock.is-locked {
+  opacity: 1;
+  color: var(--ink);
+  background: var(--green);
+}
+
+@media (hover: none) {
+  .setting-lock {
+    opacity: 0.6;
+  }
+}
+
+/* Holds a choice's buttons so a lock can switch them all off; adds no box. */
+.lock-scope {
+  display: contents;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
 }
