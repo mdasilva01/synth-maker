@@ -97,7 +97,7 @@ function roll(patch, { isLocked, center }) {
         added: on,
         enabled: on,
         type,
-        wave: type === "draw" ? randomWaveShape({ jagged: coin() }) : osc.wave,
+        wave: type === "draw" ? randomWaveShape({ jagged: coin(), bends: true }) : osc.wave,
         octave: randInt(ranges.osc.octave.min, ranges.osc.octave.max),
         semi: randInt(ranges.osc.semi.min, ranges.osc.semi.max),
         detune: randInt(ranges.osc.detune.min, ranges.osc.detune.max),
@@ -252,7 +252,7 @@ function roll(patch, { isLocked, center }) {
         createLfo(id, {
           polarity: coin() ? "bipolar" : "unipolar",
           wave,
-          shape: wave === "custom" ? randomWaveShape({ jagged: coin() }) : buildPreset(wave),
+          shape: wave === "custom" ? randomWaveShape({ jagged: coin(), bends: true }) : buildPreset(wave),
           sync: true,
           division: pick(divisions),
           // Synced or free (any speed from 0.05 to 20 Hz), restarting with
@@ -275,7 +275,7 @@ function roll(patch, { isLocked, center }) {
           decay: round(logUniform(0.001, 4), 3),
           sustain: round(uniform(0, 1), 2),
           release: round(logUniform(0.01, 6), 2),
-          shape: randomWaveShape({ jagged: coin() }),
+          shape: randomWaveShape({ jagged: coin(), bends: true }),
           sync: true,
           division: pick(divisions),
         })

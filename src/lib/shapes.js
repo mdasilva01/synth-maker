@@ -1,6 +1,9 @@
 // A shape is a drawable curve over one cycle: points with x and y in [0, 1],
 // sorted by x, always starting at x=0 and ending at x=1. "line" interpolates
 // between points; "step" holds each point's value until the next one.
+// In a "line" shape a point may carry a `bend` (-1 to 1) that curves the
+// segment after it: 0 (or none) is straight, above 0 it starts slow and
+// speeds up (ease in), below 0 it starts fast and settles (ease out).
 
 import { clamp } from "./helpers.js";
 
@@ -41,14 +44,39 @@ export function buildPreset(name) {
 export function sanitizeShape(shape, fallback) {
   if (!shape || !Array.isArray(shape.points) || shape.points.length < 2) return fallback;
 
+  const curve = shape.curve === "step" ? "step" : "line";
   const points = shape.points
     .slice(0, MAX_SHAPE_POINTS)
-    .map((point) => ({ x: clamp(Number(point.x) || 0, 0, 1), y: clamp(Number(point.y) || 0, 0, 1) }))
+    .map((point) => {
+      const bend = curve === "line" ? clamp(Number(point.bend) || 0, -1, 1) : 0;
+      return { x: clamp(Number(point.x) || 0, 0, 1), y: clamp(Number(point.y) || 0, 0, 1), ...(bend ? { bend } : {}) };
+    })
     .sort((a, b) => a.x - b.x);
   points[0].x = 0;
-  points[points.length - 1].x = 1;
+  const last = points[points.length - 1];
+  last.x = 1;
+  // The last point starts no segment, so it has nothing to bend.
+  delete last.bend;
 
-  return { curve: shape.curve === "step" ? "step" : "line", points };
+  return { curve, points };
+}
+
+// How steep a full bend is: at ±1 a segment's middle sits about 2 % of the
+// way along (or 98 %).
+const bendSteepness = 8;
+
+// How far along a segment's rise `t` (0–1 across it) has got, given its bend.
+export function bendFraction(t, bend = 0) {
+  const k = bend * bendSteepness;
+  if (Math.abs(k) < 1e-3) return t;
+  return (Math.exp(k * t) - 1) / (Math.exp(k) - 1);
+}
+
+// The bend that puts a segment's middle `fraction` of the way from its start
+// value to its end value (0.5 is straight).
+export function bendForMiddle(fraction) {
+  const f = clamp(fraction, 0.01, 0.99);
+  return clamp((2 * Math.log(1 / f - 1)) / bendSteepness, -1, 1);
 }
 
 export function evaluateShape(shape, x) {
@@ -61,7 +89,7 @@ export function evaluateShape(shape, x) {
       const left = points[i - 1];
       if (x === right.x) return right.y;
       if (shape.curve === "step") return left.y;
-      return left.y + ((x - left.x) / (right.x - left.x)) * (right.y - left.y);
+      return left.y + bendFraction((x - left.x) / (right.x - left.x), left.bend) * (right.y - left.y);
     }
   }
 
@@ -334,16 +362,27 @@ function roundTo(value, step) {
 }
 
 // A single-cycle wave: smooth with few points, or jagged/stepped with more.
-export function randomWaveShape({ jagged = false } = {}) {
+// A random shape. With `bends`, about half of a line shape's segments
+// get a random bend (any amount either way).
+export function randomWaveShape({ jagged = false, bends = false } = {}) {
   const count = jagged ? 6 + Math.floor(Math.random() * 7) : 3 + Math.floor(Math.random() * 4);
   const interior = Array.from({ length: count }, () => ({
     x: randomBetween(0.04, 0.96),
     y: jagged ? randomBetween(0, 1) : randomBetween(0.12, 0.88),
   })).sort((a, b) => a.x - b.x);
+  const curve = jagged && Math.random() < 0.5 ? "step" : "line";
+  const points = [{ x: 0, y: 0.5 }, ...interior, { x: 1, y: 0.5 }];
 
   return {
-    curve: jagged && Math.random() < 0.5 ? "step" : "line",
-    points: [{ x: 0, y: 0.5 }, ...interior, { x: 1, y: 0.5 }],
+    curve,
+    points:
+      bends && curve === "line"
+        ? points.map((point, i) => {
+            const bend = i < points.length - 1 && Math.random() < 0.5 ? Number(randomBetween(-1, 1).toFixed(2)) : 0;
+            // A bend of 0 is straight, stored as no bend.
+            return bend ? { ...point, bend } : point;
+          })
+        : points,
   };
 }
 

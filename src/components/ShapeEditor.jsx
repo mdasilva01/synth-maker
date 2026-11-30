@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { MAX_SHAPE_POINTS, buildPreset, evaluateShape, samplesToPath, shapePresets } from "../lib/shapes.js";
+import { MAX_SHAPE_POINTS, bendForMiddle, bendFraction, buildPreset, evaluateShape, samplesToPath, shapePresets } from "../lib/shapes.js";
 import { clamp } from "../lib/helpers.js";
 
 const WIDTH = 320;
@@ -10,15 +10,39 @@ function toPx(point) {
   return { px: point.x * WIDTH, py: PAD + (1 - point.y) * (HEIGHT - PAD * 2) };
 }
 
+// Steps across a bent segment when drawing it.
+const BEND_STEPS = 16;
+
 function curvePath(shape) {
-  const [first, ...rest] = shape.points.map(toPx);
+  const { points } = shape;
+  const first = toPx(points[0]);
   let path = `M${first.px} ${first.py}`;
 
-  rest.forEach((point) => {
-    path += shape.curve === "step" ? ` H${point.px} V${point.py}` : ` L${point.px} ${point.py}`;
+  points.slice(1).forEach((point, i) => {
+    const { px, py } = toPx(point);
+    const left = points[i];
+    if (shape.curve === "step") {
+      path += ` H${px} V${py}`;
+    } else if (left.bend) {
+      for (let step = 1; step <= BEND_STEPS; step++) {
+        const t = step / BEND_STEPS;
+        const along = toPx({ x: left.x + (point.x - left.x) * t, y: left.y + bendFraction(t, left.bend) * (point.y - left.y) });
+        path += ` L${along.px} ${along.py}`;
+      }
+    } else {
+      path += ` L${px} ${py}`;
+    }
   });
 
   return path;
+}
+
+// The handle in the middle of a segment (from point `index` to the next),
+// sitting on the curve.
+function bendHandle(points, index) {
+  const left = points[index];
+  const right = points[index + 1];
+  return toPx({ x: (left.x + right.x) / 2, y: left.y + bendFraction(0.5, left.bend) * (right.y - left.y) });
 }
 
 export function WavePreview({ values, className = "wave-preview", width = 48, height = 18 }) {
@@ -31,10 +55,13 @@ export function WavePreview({ values, className = "wave-preview", width = 48, he
 
 // Drag points to move them, click empty space to add one, double-click or
 // right-click a point to remove it. The first and last points stay pinned to
-// the left and right edges so loops and waveforms wrap cleanly.
+// the left and right edges so loops and waveforms wrap cleanly. In a line
+// shape, the small handle in the middle of each segment bends it: drag it up
+// or down to curve the segment, double-click it to straighten it.
 export function ShapeEditor({ shape, onChange, bipolar = false, disabled = false, getPlayhead, presets = Object.keys(shapePresets) }) {
   const svgRef = useRef(null);
   const dragIndexRef = useRef(null);
+  const bendIndexRef = useRef(null);
   const shapeRef = useRef(shape);
   const playheadLineRef = useRef(null);
   const playheadDotRef = useRef(null);
@@ -91,7 +118,7 @@ export function ShapeEditor({ shape, onChange, bipolar = false, disabled = false
     const next = points.map((point) => ({ ...point }));
     const isEdge = index === 0 || index === points.length - 1;
     const x = isEdge ? points[index].x : clamp(value.x, points[index - 1].x, points[index + 1].x);
-    next[index] = { x, y: value.y };
+    next[index] = { ...next[index], x, y: value.y };
     return next;
   }
 
@@ -102,6 +129,12 @@ export function ShapeEditor({ shape, onChange, bipolar = false, disabled = false
 
     const value = pointerToValue(event);
     const pointIndex = event.target.dataset.index;
+    const bendIndex = event.target.dataset.bend;
+
+    if (bendIndex !== undefined) {
+      bendIndexRef.current = Number(bendIndex);
+      return;
+    }
 
     if (pointIndex !== undefined) {
       dragIndexRef.current = Number(pointIndex);
@@ -118,12 +151,29 @@ export function ShapeEditor({ shape, onChange, bipolar = false, disabled = false
   }
 
   function handlePointerMove(event) {
+    if (bendIndexRef.current !== null) {
+      // Where the segment's middle is dragged sets its bend.
+      const { points } = shapeRef.current;
+      const index = bendIndexRef.current;
+      const rise = points[index + 1].y - points[index].y;
+      if (Math.abs(rise) < 0.01) return;
+      const fraction = (pointerToValue(event).y - points[index].y) / rise;
+      onChange({ ...shapeRef.current, points: points.map((point, i) => (i === index ? { ...point, bend: Number(bendForMiddle(fraction).toFixed(2)) } : point)) });
+      return;
+    }
     if (dragIndexRef.current === null) return;
     onChange({ ...shapeRef.current, points: movePoint(shapeRef.current.points, dragIndexRef.current, pointerToValue(event)) });
   }
 
   function handlePointerUp() {
     dragIndexRef.current = null;
+    bendIndexRef.current = null;
+  }
+
+  function straighten(event, index) {
+    event.preventDefault();
+    if (disabled) return;
+    onChange({ ...shape, points: shape.points.map((point, i) => (i === index ? { x: point.x, y: point.y } : point)) });
   }
 
   function removePoint(event, index) {
@@ -156,6 +206,25 @@ export function ShapeEditor({ shape, onChange, bipolar = false, disabled = false
         <path className="shape-line" d={path} />
         <line ref={playheadLineRef} className="shape-playhead" y1={0} y2={HEIGHT} style={{ opacity: 0 }} />
         <circle ref={playheadDotRef} className="shape-playhead-dot" r={4} style={{ opacity: 0 }} />
+        {shape.curve !== "step" &&
+          shape.points.slice(0, -1).map((point, index) => {
+            const { px, py } = bendHandle(shape.points, index);
+            return (
+              <rect
+                key={`bend${index}`}
+                data-bend={index}
+                className={`shape-bend ${point.bend ? "bent" : ""}`}
+                x={px - 3.5}
+                y={py - 3.5}
+                width={7}
+                height={7}
+                transform={`rotate(45 ${px} ${py})`}
+                onDoubleClick={(event) => straighten(event, index)}
+              >
+                <title>Drag up or down to bend this segment; double-click to straighten it</title>
+              </rect>
+            );
+          })}
         {shape.points.map((point, index) => {
           const { px, py } = toPx(point);
           return (

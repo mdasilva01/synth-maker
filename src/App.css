@@ -543,6 +543,24 @@ button {
   fill: var(--accent);
 }
 
+/* A segment's bend handle: a small diamond in its middle, filled once the
+   segment is bent. */
+.shape-bend {
+  fill: var(--ink);
+  stroke: rgba(var(--accent-rgb), 0.55);
+  stroke-width: 1.5;
+  cursor: ns-resize;
+}
+
+.shape-bend.bent {
+  fill: rgba(var(--accent-rgb), 0.7);
+}
+
+.shape-bend:hover {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+
 .shape-playhead {
   stroke: var(--green);
   stroke-width: 1.5;
