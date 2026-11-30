@@ -9,6 +9,10 @@ class FourierBitcrusher extends AudioWorkletProcessor {
     this.phase = 0;
     this.held = [];
     this.hasHadInput = false;
+    // A legato slide moves the hold rate with the note (see setPitch).
+    this.port.onmessage = ({ data }) => {
+      if (Number.isFinite(data?.holdRate)) this.holdRate = data.holdRate;
+    };
   }
 
   process(inputs, outputs) {

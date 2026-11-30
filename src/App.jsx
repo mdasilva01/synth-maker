@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { control, ranges } from "./lib/ranges.js";
 import {
   Keyboard,
   AudioWaveform,
@@ -16,7 +17,6 @@ import {
   Dices,
   Sigma,
   Download,
-  AudioLines,
   FolderOpen,
   ChevronDown,
   Upload,
@@ -32,6 +32,7 @@ import {
   X,
   Box,
   MoreHorizontal,
+  Heart,
 } from "lucide-react";
 import "./App.css";
 import { usePatchHistory } from "./state/usePatchHistory.js";
@@ -50,19 +51,6 @@ import { ModulatorsPanel } from "./components/ModulatorsPanel.jsx";
 import { RoutingPanel } from "./components/RoutingPanel.jsx";
 import { RateControl } from "./components/RateControl.jsx";
 import { modalMaterials, modalShapes } from "./lib/modal.js";
-import {
-  addSample,
-  buildSampleTables,
-  cutMethods,
-  findAudibleRegion,
-  getSample,
-  getSampleAudio,
-  getSampleTableIds,
-  loadSampleFile,
-  maxRegionSeconds,
-} from "./lib/sampleTables.js";
-import { hasTable } from "./lib/wavetables.js";
-import { SamplerPanel } from "./components/SamplerPanel.jsx";
 import { ViewBoundary } from "./components/ViewBoundary.jsx";
 
 // three.js is large, so the 3D object view loads only once its section opens.
@@ -83,7 +71,6 @@ import { lookOptions } from "./lib/looks.js";
 import { useLook } from "./hooks/useLook.js";
 import { useTitleSequence } from "./hooks/useTitleSequence.js";
 import { Section, SectionGroup } from "./components/Section.jsx";
-import { audioBufferToWav } from "./audio/wav.js";
 import { measureSoundCalibration, renderSound } from "./audio/render.js";
 import { Oscilloscope } from "./components/Oscilloscope.jsx";
 import {
@@ -121,46 +108,46 @@ import {
   envelopeDisplaySamples,
 } from "./lib/shapes.js";
 import { builtInTables, getOscillatorTableSpec, getTablePreview } from "./lib/wavetables.js";
-import { addFilterEnvelope, soundVersion } from "./lib/upgrade.js";
-import { noteLengths, waveTypes, filterTypes, filter2Types, vowelLabels, fmRatios, distortionTypes, synthTypeOptions, characterOptions, motionOptions, spaceOptions, randomizeAxisLocks, effectLockKeys, voiceLockKeys, modulationLockKeys, sourceLockKeys, shapingLockKeys, noiseFilterTypes, noiseSnaps, ringRatios, chromaticNotes, rootOptions, maxLiveVoices, initPatch, initialPatchState } from "./lib/patchDefaults.js";
+import { addFilterEnvelope, soundVersion } from "./lib/soundHelpers.js";
+import { noteLengths, waveTypes, filterTypes, filter2Types, vowelLabels, fmRatios, distortionTypes, synthTypeOptions, characterOptions, motionOptions, spaceOptions, randomizeAxisLocks, effectLockKeys, voiceLockKeys, modulationLockKeys, sourceLockKeys, shapingLockKeys, noiseFilterTypes, noiseSnaps, ringRatios, chromaticNotes, rootOptions, maxLiveVoices, initialPatchState } from "./lib/patchDefaults.js";
 import { isTextEntry } from "./lib/dom.js";
 import { clamp, formatSeconds, sanitizeFileName } from "./lib/helpers.js";
 import { noteNameToMidi, midiToFrequency, getScaleKeyboard } from "./lib/notes.js";
 import { GroupLockButton, PowerToggle } from "./components/Toggles.jsx";
 import { getDistortionLabel, oscLabel, tableLabel } from "./lib/labels.js";
-import { buildPatchDownload, readPatch, readPatchFile } from "./lib/patchFile.js";
+import { buildPatchDownload, readPatch, readPatchFile, writePatch } from "./lib/patchFile.js";
 import { downloadFile } from "./lib/download.js";
 import { buildLogicPack } from "./audio/logicExport.js";
 import { rollPatch } from "./lib/randomizer/rollPatch.js";
 import { rollChaos } from "./lib/randomizer/rollChaos.js";
+import { deleteKeptSound, getKeptSound, keepSound, listKeptSounds } from "./lib/keptSounds.js";
 
 function App() {
   const { patch, setters, setPatch, checkpoint, undo, redo, canUndo, canRedo } = usePatchHistory(initialPatchState);
   const {
     oscillators, attack, decay, sustain, release, filterEnabled, driveEnabled, filterType, oscillatorsEnabled,
     sourcesEnabled, shapingEnabled, voiceEnabled, filterSectionEnabled, modulationEnabled, effectsEnabled, filterCutoff, filterResonance, filterDrive, filterVowel,
-    filter2Enabled, filter2Type, filter2Cutoff, filter2Resonance, filter2Routing, voiceMode, glideTime,
+    filter2Enabled, filter2Type, filter2Cutoff, filter2Resonance, filter2Routing, voiceMode, glideTime, filterKeytrack, filter2Keytrack,
     // Patches from before note lengths have none: they follow the key.
     noteLength = "key",
     ottEnabled, ottDepth, noiseLevel, noiseFilterType, noiseColor, noiseResonance, noiseSnap, noiseDecay, drive,
-    chorusMix, chorusRate, chorusDepthMs, delayTime, delayFeedback, delayMix, distortionType,
+    chorusMix, chorusDepthMs, delayFeedback, delayMix, distortionType,
     bitcrushBits, bitcrushAmount, ringModRatio, ringModMix, toneCutoff, toneResonance, reverbDecay, reverbMix, noiseEnabled,
     chorusEnabled, delayEnabled, bitcrushEnabled, ringModEnabled, reverbEnabled, synthType, synthCharacter,
-    synthMotion, synthSpace, patchName, modal, modulation, delaySync, delayDivision, chorusSync, chorusDivision,
-    sample,
+    synthMotion, synthSpace, patchName, modal, modulation, delayDivision, chorusDivision,
   } = patch;
   const {
     setOscillators, setAttack, setDecay, setSustain, setRelease, setFilterEnabled, setDriveEnabled, setFilterType,
     setSourcesEnabled, setShapingEnabled, setOscillatorsEnabled, setVoiceEnabled, setFilterSectionEnabled, setModulationEnabled, setEffectsEnabled, setFilterCutoff,
     setFilterResonance, setFilterDrive, setFilterVowel, setFilter2Enabled, setFilter2Type, setFilter2Cutoff,
-    setFilter2Resonance, setFilter2Routing, setVoiceMode, setGlideTime, setNoteLength, setOttEnabled, setOttDepth,
+    setFilter2Resonance, setFilter2Routing, setFilterKeytrack, setFilter2Keytrack, setVoiceMode, setGlideTime, setNoteLength, setOttEnabled, setOttDepth,
     setNoiseLevel, setNoiseFilterType, setNoiseColor, setNoiseResonance, setNoiseSnap, setNoiseDecay, setDrive,
     setChorusMix, setChorusDepthMs, setDelayFeedback,
     setDelayMix, setDistortionType, setBitcrushBits, setBitcrushAmount, setRingModRatio, setRingModMix,
     setToneCutoff, setToneResonance, setReverbDecay, setReverbMix, setNoiseEnabled, setChorusEnabled, setDelayEnabled,
     setBitcrushEnabled, setRingModEnabled, setReverbEnabled, setSynthType, setSynthCharacter, setSynthMotion,
     setSynthSpace, setPatchName, setModal, setModulation, setDelayDivision,
-    setChorusDivision, setSample,
+    setChorusDivision,
   } = setters;
   // Every section starts collapsed.
   const [openSections, setOpenSections] = useState([]);
@@ -190,6 +177,12 @@ function App() {
   // On phones the top bar keeps only the essentials; the rest opens from ⋯.
   const [topbarMenuOpen, setTopbarMenuOpen] = useState(false);
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
+  // Kept sounds (lib/keptSounds.js): saved in this browser with Keep, listed
+  // in the File menu. `keptNotice` flashes on the Keep button; a delete
+  // asks once (`deletingKeptId`) before it happens.
+  const [keptSounds, setKeptSounds] = useState([]);
+  const [keptNotice, setKeptNotice] = useState("");
+  const [deletingKeptId, setDeletingKeptId] = useState(null);
   // The page's look (hooks/useLook.js), picked in the File menu.
   const { lookId, setLookId, appliedLook } = useLook();
   // Why the last import failed, shown in the File menu until the next one.
@@ -710,30 +703,6 @@ function App() {
     masterBusRef.current?.setOtt(ottEnabled && effectsEnabled, ottDepth);
   }, [ottEnabled, ottDepth, effectsEnabled]);
 
-  // The sampler's wavetables: rebuilt when the settings that shape them
-  // change, after edits pause (a big table takes a moment to build).
-  // Level, Position and Octave don't rebuild anything.
-  const [sampleTableIds, setSampleTableIds] = useState([]);
-  const [resampling, setResampling] = useState(false);
-  const sampleShapeKey = JSON.stringify([sample.sampleId, sample.start, sample.end, sample.frames, sample.method, sample.channel, sample.reverse, sample.normalize]);
-  useEffect(() => {
-    let cancelled = false;
-    const ready = getSampleTableIds(sample).every(hasTable);
-    const timer = setTimeout(() => {
-      buildSampleTables(sample)
-        .then((ids) => {
-          if (!cancelled) setSampleTableIds(ids);
-        })
-        .catch(() => {});
-    }, ready ? 0 : 150);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-    // sampleShapeKey holds every setting that shapes the tables.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sampleShapeKey]);
-
   useEffect(() => {
     const mono = monoRef.current;
     if (mono.voice) releaseVoice(mono.voice);
@@ -760,17 +729,16 @@ function App() {
     filterType,
     filterCutoff,
     filterResonance,
+    filterKeytrack,
     filterDrive,
     filterVowel,
     filter2Enabled: filter2Enabled && filterSectionEnabled && shapingEnabled,
     filter2Type,
     filter2Cutoff,
     filter2Resonance,
+    filter2Keytrack,
     filter2Routing,
     modal: sourcesEnabled ? modal : { ...modal, enabled: false },
-    // The sampler's tables are built from its settings after a short pause
-    // (see sampleTableIds); until then the last built ones keep playing.
-    sample: { ...sample, enabled: sample.enabled && sourcesEnabled, tables: sampleTableIds },
     modulation: modulationEnabled && shapingEnabled ? modulation : { modulators: modulation.modulators, routes: [] },
     noiseEnabled: noiseEnabled && sourcesEnabled,
     noiseLevel,
@@ -792,15 +760,11 @@ function App() {
     ringModMix,
     chorusEnabled: chorusEnabled && effectsEnabled,
     chorusMix,
-    chorusRate,
     chorusDepthMs,
-    chorusSync: true,
     chorusDivision,
     delayEnabled: delayEnabled && effectsEnabled,
-    delayTime,
     delayFeedback,
     delayMix,
-    delaySync: true,
     delayDivision,
     reverbEnabled: reverbEnabled && effectsEnabled,
     reverbDecay,
@@ -881,7 +845,7 @@ function App() {
   function triggerNote(baseFrequency, { glideFrom = null, velocity = 1, soundOverride = null } = {}) {
     const voiceSound = soundOverride ?? sound;
     const hasSource =
-      voiceSound.oscillators.some((osc) => osc.enabled) || (voiceSound.noiseEnabled && voiceSound.noiseLevel > 0) || voiceSound.modal?.enabled || (voiceSound.sample?.enabled && voiceSound.sample.tables?.length > 0);
+      voiceSound.oscillators.some((osc) => osc.enabled) || (voiceSound.noiseEnabled && voiceSound.noiseLevel > 0) || voiceSound.modal?.enabled;
     if (!hasSource) return null;
 
     const audioContext = getAudioContext();
@@ -917,15 +881,14 @@ function App() {
   // last note; legato also slides an already-sounding voice instead of
   // retriggering it. Held notes stack, so releasing one returns to the last.
   function noteOn(frequency, { velocity = 1, sound: soundOverride = null } = {}) {
-    // A fixed note length plays its own voice for that long, whatever the
-    // key does (letting go early doesn't cut it; holding on doesn't extend
-    // it), so a riser always rises for its bars.
-    const fixedLength = (soundOverride ?? sound).noteLength;
-    if (fixedLength && fixedLength !== "key") {
+    // A note Length is a minimum: the note plays at least that long however
+    // briefly the key is pressed (so a tap still plays a whole riser), and
+    // as long as the key is held after that. Each note gets its own voice.
+    const minLength = (soundOverride ?? sound).noteLength;
+    if (minLength && minLength !== "key") {
       const voice = triggerNote(frequency, { velocity, soundOverride });
       if (!voice) return null;
-      setTimeout(() => releaseVoice(voice), divisionSeconds(fixedLength, autoTempo) * 1000);
-      return { fixedLength: true };
+      return { voice, holdUntil: performance.now() + divisionSeconds(minLength, autoTempo) * 1000 };
     }
     if (voiceMode === "poly" || !voiceEnabled || !shapingEnabled) {
       const voice = triggerNote(frequency, { velocity, soundOverride });
@@ -952,7 +915,15 @@ function App() {
   }
 
   function noteOff(handle) {
-    if (!handle || handle.fixedLength) return;
+    if (!handle) return;
+    // Let go before a note Length is up: the note plays out its length.
+    if (handle.holdUntil) {
+      const left = handle.holdUntil - performance.now();
+      if (left > 0) {
+        setTimeout(() => releaseVoice(handle.voice), left);
+        return;
+      }
+    }
     if (handle.voice) {
       releaseVoice(handle.voice);
       return;
@@ -972,63 +943,6 @@ function App() {
       releaseVoice(mono.voice);
       mono.voice = null;
     }
-  }
-
-  // --- Sampler -----------------------------------------------------------------
-  function updateSample(changes) {
-    if (isLocked("group-sample")) return;
-    setSample((current) => ({ ...current, ...changes }));
-  }
-
-  // Uses a kept recording: switched on, with the region fitted to where it
-  // is audible (at most the longest region allowed).
-  function adoptSample(id) {
-    const recording = getSample(id);
-    if (!recording) return;
-    const region = findAudibleRegion(recording);
-    checkpoint();
-    setSample((current) => ({
-      ...current,
-      enabled: true,
-      sampleId: id,
-      sampleName: recording.name,
-      sampleSeconds: recording.seconds,
-      start: region.start,
-      end: Math.min(region.end, region.start + maxRegionSeconds),
-      channel: recording.channels.length > 1 ? current.channel : "mono",
-      position: 0,
-    }));
-  }
-
-  async function loadSampleFromFile(file) {
-    adoptSample(await loadSampleFile(file, getAudioContext()));
-  }
-
-  // Records the synth (without the sampler) playing the Key at its Oct,
-  // and uses that recording.
-  async function resampleSynth() {
-    setResampling(true);
-    try {
-      const note = `${keyboardRoot}${keyboardOctave}`;
-      const rendered = await renderSound(
-        { ...sound, sample: { ...sound.sample, enabled: false } },
-        { baseFrequency: midiToFrequency(noteNameToMidi(note)), durationSeconds: 2.5, master: { ottEnabled: ottEnabled && effectsEnabled, ottDepth } }
-      );
-      const channels = Array.from({ length: rendered.numberOfChannels }, (_, c) => rendered.getChannelData(c));
-      // Nothing else sounding (sources off) renders silence: keep the
-      // current recording rather than replacing it with nothing.
-      if (!channels.some((channel) => channel.some((value) => Math.abs(value) > 1e-4))) return;
-      adoptSample(addSample({ channels, sampleRate: rendered.sampleRate, name: `${patchName} ${note}` }));
-    } finally {
-      setResampling(false);
-    }
-  }
-
-  function autoTrimSample() {
-    const recording = getSample(sample.sampleId);
-    if (!recording) return;
-    const region = findAudibleRegion(recording);
-    updateSample({ start: region.start, end: Math.min(region.end, region.start + maxRegionSeconds) });
   }
 
   function updateModal(changes) {
@@ -1053,7 +967,6 @@ function App() {
       oscillators: sound.oscillators.map((osc) => ({ ...osc, enabled: false })),
       noiseEnabled: false,
       noiseSnap: "off",
-      sample: { ...sound.sample, enabled: false },
     };
     // Its own voice in every voice mode, so it never takes over a held
     // mono or legato note.
@@ -1283,95 +1196,70 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [soundKey]);
 
+  // The patch file's JSON for the sound as it is now (lib/patchFile.js).
   function getPatchJson() {
-    return {
-      version: soundVersion,
-      name: patchName,
-      sections: {
-        sources: sourcesEnabled,
-        shaping: shapingEnabled,
-        oscillators: oscillatorsEnabled,
-        voice: voiceEnabled,
-        filter: filterSectionEnabled,
-        modulation: modulationEnabled,
-        effects: effectsEnabled,
-      },
-      createdWith: "Foliage",
-      randomizer: { type: synthType, character: synthCharacter, motion: synthMotion, space: synthSpace },
-      oscillators,
-      envelope: { attack, decay, sustain, release },
-      filter: {
-        enabled: filterEnabled,
-        type: filterType,
-        cutoff: filterCutoff,
-        resonance: filterResonance,
-        drive: filterDrive,
-        vowel: filterVowel,
-        filter2: { enabled: filter2Enabled, type: filter2Type, cutoff: filter2Cutoff, resonance: filter2Resonance, routing: filter2Routing },
-      },
-      voice: { mode: voiceMode, glide: glideTime, length: noteLength },
-      modulation: { version: 2, ...modulation },
-      object: modal,
-      // The sampler's settings; its audio goes beside the patch as a wav.
-      sample,
-      modifiers: {
-        noiseLevel,
-        noise: { filterType: noiseFilterType, color: noiseColor, resonance: noiseResonance, snap: noiseSnap, decay: noiseDecay },
-        drive,
-        distortionType,
-        bitcrushBits,
-        bitcrushAmount,
-        ringModRatio,
-        ringModMix,
-        toneCutoff,
-        toneResonance,
-        chorusMix,
-        chorusRate,
-        chorusDepthMs,
-        chorusSync,
-        chorusDivision,
-        delayTime,
-        delayFeedback,
-        delayMix,
-        delaySync,
-        delayDivision,
-        reverbDecay,
-        reverbMix,
-        ott: { enabled: ottEnabled, depth: ottDepth },
-        enabled: {
-          drive: driveEnabled,
-          noise: noiseEnabled,
-          chorus: chorusEnabled,
-          delay: delayEnabled,
-          bitcrush: bitcrushEnabled,
-          ringMod: ringModEnabled,
-          reverb: reverbEnabled,
-        },
-      },
-    };
+    return writePatch(patch);
   }
 
   // Loads a saved patch of any version (lib/patchFile.js reads it), as one
   // undoable step, after the sound playing now has stopped.
-  function applyImportedPatch(json, { sampleId = null } = {}) {
-    if (!json || typeof json !== "object") return;
+  // readPatch throws (before anything changes) if it isn't a patch this
+  // version reads.
+  function applyImportedPatch(json) {
+    const loaded = readPatch(json);
     cutAllSound();
     checkpoint();
-    setPatch(readPatch(json, { sampleId }));
+    setPatch(loaded);
   }
 
-  // The sampler's recording as a wav, if one is loaded and used.
-  function getSampleWav() {
-    const audio = getSampleAudio(sample.sampleId);
-    if (!audio) return null;
-    const buffer = new AudioBuffer({ length: audio.channels[0].length, numberOfChannels: audio.channels.length, sampleRate: audio.sampleRate });
-    audio.channels.forEach((channel, c) => buffer.copyToChannel(channel, c));
-    return audioBufferToWav(buffer);
+  function refreshKeptSounds() {
+    listKeptSounds()
+      .then(setKeptSounds)
+      .catch(() => setKeptSounds([]));
+  }
+  useEffect(refreshKeptSounds, []);
+
+  function flashKeptNotice(text) {
+    setKeptNotice(text);
+    window.setTimeout(() => setKeptNotice(""), 1400);
   }
 
-  // Save patch: the patch file, or a zip with the sampler's recording.
+  // Keep: the sound as it is now (and the sampler's recording, if it uses
+  // one), under its name, numbered if that name is already kept.
+  async function keepCurrentSound() {
+    const base = patchName.trim() || "Untitled";
+    const taken = new Set(keptSounds.map((kept) => kept.name));
+    let name = base;
+    for (let n = 2; taken.has(name); n++) name = `${base} ${n}`;
+    try {
+      await keepSound({ name, json: { ...getPatchJson(), name } });
+      flashKeptNotice("Kept");
+      refreshKeptSounds();
+    } catch {
+      flashKeptNotice("Couldn't keep");
+    }
+  }
+
+  async function loadKeptSound(id) {
+    const kept = await getKeptSound(id).catch(() => null);
+    if (!kept) return;
+    try {
+      applyImportedPatch(kept.json);
+    } catch {
+      // Kept with an earlier format: it can't be read any more.
+      flashKeptNotice("Can't load");
+    }
+  }
+
+  async function removeKeptSound(id) {
+    setDeletingKeptId(null);
+    await deleteKeptSound(id).catch(() => {});
+    refreshKeptSounds();
+  }
+
+  // Save patch: the patch file (lib/patchFile.js).
   async function downloadPatchJson() {
-    const { blob, fileName } = await buildPatchDownload({ json: getPatchJson(), sampleWav: getSampleWav(), safeName: sanitizeFileName(patchName) });
+    const { blob, fileName } = buildPatchDownload({ json: getPatchJson(), safeName: sanitizeFileName(patchName) });
     downloadFile(blob, fileName);
   }
 
@@ -1382,8 +1270,7 @@ function App() {
     if (!file) return;
     setFileError("");
     try {
-      const { json, sampleId } = await readPatchFile(file, { loadSample: (wav) => loadSampleFile(wav, getAudioContext()) });
-      applyImportedPatch(json, { sampleId });
+      applyImportedPatch(await readPatchFile(file));
     } catch (error) {
       setFileError(error instanceof Error && error.message.startsWith("That ") ? error.message : "That file couldn't be imported.");
       setFileMenuOpen(true);
@@ -1452,7 +1339,7 @@ function App() {
     chorusDepthMs,
     delayEnabled,
     // The gap the delay really plays: its note length at the BPM.
-    delayTime: getDelaySeconds({ delaySync: true, delayDivision, tempo: autoTempo }),
+    delayTime: getDelaySeconds({ delayDivision, tempo: autoTempo }),
     delayFeedback,
     delayMix,
     reverbEnabled,
@@ -1564,16 +1451,16 @@ function App() {
                     </button>
                   ))}
                 </div>
-                <SliderControl info="tablePosition" label="Position" value={osc.tablePosition ?? 0} min={0} max={1} step={0.01} decimals={2} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "tablePosition", value)} />
+                <SliderControl info="tablePosition" {...control(ranges.osc.tablePosition)} label="Position" value={osc.tablePosition ?? 0} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "tablePosition", value)} />
               </>
             )}
 
             <div className="param-grid">
-              <NumberControl info="octave" label="Octave" value={osc.octave} min={-2} max={2} step={1} decimals={0} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "octave", value)} />
-              <NumberControl info="semi" label="Semi" value={osc.semi ?? 0} min={-24} max={24} step={1} unit="st" decimals={0} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "semi", value)} />
-              <NumberControl info="detune" label="Detune" value={osc.detune} min={-50} max={50} step={1} unit="c" decimals={0} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "detune", value)} />
-              <NumberControl info="gain" label="Gain" value={osc.gain} min={0} max={0.8} step={0.01} decimals={2} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "gain", value)} />
-              <NumberControl info="pan" label="Pan" value={osc.pan ?? 0} min={-1} max={1} step={0.01} decimals={2} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "pan", value)} />
+              <NumberControl info="octave" {...control(ranges.osc.octave)} label="Octave" value={osc.octave} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "octave", value)} />
+              <NumberControl info="semi" {...control(ranges.osc.semi)} label="Semi" value={osc.semi ?? 0} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "semi", value)} />
+              <NumberControl info="detune" {...control(ranges.osc.detune)} label="Detune" value={osc.detune} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "detune", value)} />
+              <NumberControl info="gain" {...control(ranges.osc.gain)} label="Gain" value={osc.gain} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "gain", value)} />
+              <NumberControl info="pan" {...control(ranges.osc.pan)} label="Pan" value={osc.pan ?? 0} locked={oscLocked} onChange={(value) => updateOscillator(osc.id, "pan", value)} />
             </div>
             <SliderControl
               info="skew"
@@ -1589,8 +1476,8 @@ function App() {
 
             <div className="osc-subhead">Unison</div>
             <div className="param-grid">
-              <SliderControl info="unison" label="Voices" value={osc.unison ?? 1} min={1} max={7} step={1} decimals={0} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "unison", value)} />
-              <SliderControl info="unisonSpread" label="Spread" value={osc.unisonSpread ?? 20} min={0} max={100} step={1} unit="c" decimals={0} disabled={oscLocked || (osc.unison ?? 1) < 2} onChange={(value) => updateOscillator(osc.id, "unisonSpread", value)} />
+              <SliderControl info="unison" {...control(ranges.osc.unison)} label="Voices" value={osc.unison ?? 1} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "unison", value)} />
+              <SliderControl info="unisonSpread" {...control(ranges.osc.unisonSpread)} label="Spread" value={osc.unisonSpread ?? 20} disabled={oscLocked || (osc.unison ?? 1) < 2} onChange={(value) => updateOscillator(osc.id, "unisonSpread", value)} />
             </div>
 
             <ChoiceLabel id="oscMod" choice={osc.mod ?? "none"}>Modulation</ChoiceLabel>
@@ -1603,7 +1490,7 @@ function App() {
             </div>
             {osc.mod === "fm" && (
               <div className="param-grid">
-                <SliderControl info="fmIndex" label="FM index" value={osc.modAmount ?? 2} min={0} max={10} step={0.05} decimals={2} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "modAmount", value)} />
+                <SliderControl info="fmIndex" {...control(ranges.osc.fmIndex)} label="FM index" value={osc.fmIndex ?? 2} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "fmIndex", value)} />
                 <label className="select-label stacked">
                   <span className="control-label"><InfoTip id="fmRatio" value={osc.modRatio ?? 1}>Ratio</InfoTip></span>
                   <select value={osc.modRatio ?? 1} disabled={oscLocked} onChange={(e) => updateOscillator(osc.id, "modRatio", Number(e.target.value))}>
@@ -1617,7 +1504,7 @@ function App() {
               </div>
             )}
             {osc.mod === "sync" && (
-              <SliderControl info="syncRatio" label="Sync ratio" value={Math.max(1, osc.modAmount ?? 2)} min={1} max={8} step={0.01} decimals={2} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "modAmount", value)} />
+              <SliderControl info="syncRatio" {...control(ranges.osc.syncRatio)} label="Sync ratio" value={osc.syncRatio ?? 2} disabled={oscLocked} onChange={(value) => updateOscillator(osc.id, "syncRatio", value)} />
             )}
           </Section>
         );
@@ -1653,7 +1540,7 @@ function App() {
         </>
       }
     >
-      <NumberControl info="noiseLevel" label="Level" value={noiseLevel} min={0} max={0.3} step={0.001} decimals={3} locked={isLocked("group-noise")} onChange={setNoiseLevel} />
+      <NumberControl info="noiseLevel" {...control(ranges.noiseLevel)} label="Level" value={noiseLevel} locked={isLocked("group-noise")} onChange={setNoiseLevel} />
       <ChoiceLabel id="noiseFilter" choice={noiseFilterType} />
       <div className="segmented">
         {noiseFilterTypes.map(([id, label]) => (
@@ -1663,9 +1550,9 @@ function App() {
         ))}
       </div>
       <div className="param-grid">
-        <SliderControl info="noiseColor" label="Color" value={noiseColor} min={100} max={12000} unit="Hz" decimals={0} log disabled={isLocked("group-noise")} onChange={setNoiseColor} />
-        <SliderControl info="noiseRes" label="Res" value={noiseResonance} min={0.1} max={10} step={0.1} decimals={1} disabled={isLocked("group-noise")} onChange={setNoiseResonance} />
-        <SliderControl info="noiseDecay" label="Decay" value={noiseDecay} min={0} max={4} step={0.005} unit="s" decimals={3} disabled={isLocked("group-noise")} onChange={setNoiseDecay} />
+        <SliderControl info="noiseColor" {...control(ranges.noiseColor)} label="Color" value={noiseColor} disabled={isLocked("group-noise")} onChange={setNoiseColor} />
+        <SliderControl info="noiseRes" {...control(ranges.noiseResonance)} label="Res" value={noiseResonance} disabled={isLocked("group-noise")} onChange={setNoiseResonance} />
+        <SliderControl info="noiseDecay" {...control(ranges.noiseDecay)} label="Decay" value={noiseDecay} disabled={isLocked("group-noise")} onChange={setNoiseDecay} />
       </div>
       <ChoiceLabel id="noiseSnap" choice={noiseSnap}>Snap</ChoiceLabel>
       <div className="segmented" title="A short burst at the start of each note, even with the noise off">
@@ -1675,50 +1562,6 @@ function App() {
           </button>
         ))}
       </div>
-    </Section>
-  );
-
-  const sampleLoaded = Boolean(getSample(sample.sampleId));
-  const sampleLocked = isLocked("group-sample");
-  const samplePreviewFrames = sampleTableIds[0] ? getTablePreview({ kind: "custom", id: sampleTableIds[0] }, 48) : [];
-  const samplePreview = samplePreviewFrames.length
-    ? Array.from(samplePreviewFrames[Math.min(samplePreviewFrames.length - 1, Math.round(sample.position * (samplePreviewFrames.length - 1)))], (value) => 0.5 + value * 0.45)
-    : new Array(48).fill(0.5);
-  const sampleSection = (
-    <Section
-      info="sample"
-      title="Sample"
-      enabled={sample.enabled || !sampleLoaded}
-      icon={<AudioLines size={15} />}
-      preview={<WavePreview values={samplePreview} />}
-      summary={
-        sampleLoaded
-          ? `${sample.sampleName} · ${sample.frames} frames · ${cutMethods.find(([id]) => id === sample.method)?.[1].toLowerCase()} cut`
-          : sample.sampleId
-            ? `"${sample.sampleName}" isn't loaded`
-            : "load a sound or resample the synth"
-      }
-      open={isSectionOpen("sample")}
-      onToggle={() => toggleSection("sample")}
-      className={`${sampleLocked ? "frozen" : ""} ${sample.enabled && sampleLoaded ? "" : "disabled"}`}
-      power={{ on: sample.enabled, onToggle: () => updateSample({ enabled: !sample.enabled }), disabled: sampleLocked || !sampleLoaded }}
-      actions={
-        <>
-          <GroupLockButton locked={sampleLocked} label="Sample" onToggle={() => toggleLock("group-sample")} />
-        </>
-      }
-    >
-      <SamplerPanel
-        settings={sample}
-        tableIds={sampleTableIds}
-        onChange={updateSample}
-        onLoadFile={loadSampleFromFile}
-        onResample={resampleSynth}
-        onAutoTrim={autoTrimSample}
-        resampling={resampling}
-        resampleNote={`${keyboardRoot}${keyboardOctave}`}
-        disabled={sampleLocked}
-      />
     </Section>
   );
 
@@ -1790,10 +1633,10 @@ function App() {
         ))}
       </div>
       <div className="param-grid">
-        <SliderControl info="hardness" label="Hardness" value={modal.hardness} min={0} max={1} step={0.01} decimals={2} disabled={isLocked("group-object")} onChange={(hardness) => updateModal({ hardness })} />
-        <SliderControl info="objDecay" label="Decay" value={modal.decay} min={0.1} max={4} unit="×" decimals={2} log disabled={isLocked("group-object")} onChange={(decay) => updateModal({ decay })} />
-        <SliderControl info="stretch" label="Stretch" value={modal.stretch} min={-0.5} max={0.5} step={0.01} decimals={2} disabled={isLocked("group-object")} onChange={(stretch) => updateModal({ stretch })} />
-        <SliderControl info="objLevel" label="Level" value={modal.level} min={0} max={1} step={0.01} decimals={2} disabled={isLocked("group-object")} onChange={(level) => updateModal({ level })} />
+        <SliderControl info="hardness" {...control(ranges.object.hardness)} label="Hardness" value={modal.hardness} disabled={isLocked("group-object")} onChange={(hardness) => updateModal({ hardness })} />
+        <SliderControl info="objDecay" {...control(ranges.object.decay)} label="Decay" value={modal.decay} disabled={isLocked("group-object")} onChange={(decay) => updateModal({ decay })} />
+        <SliderControl info="stretch" {...control(ranges.object.stretch)} label="Stretch" value={modal.stretch} disabled={isLocked("group-object")} onChange={(stretch) => updateModal({ stretch })} />
+        <SliderControl info="objLevel" {...control(ranges.object.level)} label="Level" value={modal.level} disabled={isLocked("group-object")} onChange={(level) => updateModal({ level })} />
         <SliderControl
           info="strikeX"
           label={{ membrane: "Strike radius", bell: "Strike angle" }[modal.shape] ?? "Strike X"}
@@ -1882,10 +1725,10 @@ function App() {
     >
       <WavePreview className="wave-preview large" width={320} height={70} values={envelopeDisplaySamples(Math.max(attack, 0.006), decay, sustain, release, 160)} />
       <div className="param-grid">
-        <NumberControl info="attack" label="Attack" value={attack} min={0.001} max={1} step={0.001} unit="s" decimals={3} locked={isLocked("group-envelope")} onChange={setAttack} />
-        <NumberControl info="decay" label="Decay" value={decay} min={0.001} max={4} step={0.001} unit="s" decimals={3} locked={isLocked("group-envelope")} onChange={setDecay} />
-        <NumberControl info="sustain" label="Sustain" value={sustain} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-envelope")} onChange={setSustain} />
-        <NumberControl info="release" label="Release" value={release} min={0.01} max={2} step={0.01} unit="s" decimals={2} locked={isLocked("group-envelope")} onChange={setRelease} />
+        <NumberControl info="attack" {...control(ranges.attack)} label="Attack" value={attack} locked={isLocked("group-envelope")} onChange={setAttack} />
+        <NumberControl info="decay" {...control(ranges.decay)} label="Decay" value={decay} locked={isLocked("group-envelope")} onChange={setDecay} />
+        <NumberControl info="sustain" {...control(ranges.sustain)} label="Sustain" value={sustain} locked={isLocked("group-envelope")} onChange={setSustain} />
+        <NumberControl info="release" {...control(ranges.release)} label="Release" value={release} locked={isLocked("group-envelope")} onChange={setRelease} />
       </div>
       <ChoiceLabel id="voiceMode" choice={voiceMode} />
       <div className="segmented">
@@ -1900,14 +1743,14 @@ function App() {
         {voiceMode === "mono" && "One note at a time; each new note restarts and glides from the last."}
         {voiceMode === "legato" && "One note at a time; overlapping notes slide without restarting (808 slides)."}
       </p>
-      <SliderControl info="glide" label="Glide" value={glideTime} min={0} max={1} step={0.005} unit="s" decimals={3} disabled={isLocked("group-voice") || voiceMode === "poly"} onChange={setGlideTime} />
+      <SliderControl info="glide" {...control(ranges.glideTime)} label="Glide" value={glideTime} disabled={isLocked("group-voice") || voiceMode === "poly"} onChange={setGlideTime} />
       <div className="param-grid">
         <label className="select-label stacked">
           <span className="control-label"><InfoTip id="noteLength" value={noteLength}>Length</InfoTip></span>
           <select value={noteLength} disabled={isLocked("group-voice")} onChange={(e) => setNoteLength(e.target.value)}>
             {noteLengths.map((length) => (
               <option key={length} value={length}>
-                {length === "key" ? "Key (while held)" : shaperDivisions[length].label}
+                {length === "key" ? "Key (while held)" : `At least ${shaperDivisions[length].label}`}
               </option>
             ))}
           </select>
@@ -1922,7 +1765,7 @@ function App() {
       title="Filter"
       icon={<Filter size={15} />}
       preview={<WavePreview values={filterResponseSamples(filterVisualSettings)} />}
-      summary={`${filterEnabled ? `${filterType}${filterType === "formant" ? ` ${vowelLabels[Math.round(filterVowel)]}` : ` · ${Math.round(filterCutoff)} Hz`} · Q ${filterResonance.toFixed(1)}` : ""}${filter2Enabled ? ` · + ${filter2Type}` : ""}`}
+      summary={`${filterEnabled ? `${filterType}${filterType === "formant" ? ` ${vowelLabels[Math.round(filterVowel)]}` : ` · ${Math.round(filterCutoff)} Hz`} · res ${Math.round(filterResonance)}%` : ""}${filter2Enabled ? ` · + ${filter2Type}` : ""}`}
       open={isSectionOpen("filter")}
       onToggle={() => toggleSection("filter")}
       enabled={filterSectionEnabled}
@@ -1963,9 +1806,14 @@ function App() {
             onChange={setFilterVowel}
           />
         ) : (
-          <NumberControl info="cutoff" label={filterType === "comb" ? "Tune" : "Cutoff"} value={filterCutoff} min={80} max={12000} step={1} unit="Hz" decimals={0} locked={isLocked("group-filter")} onChange={setFilterCutoff} />
+          <NumberControl info="cutoff" {...control(ranges.filterCutoff)} label={filterType === "comb" ? "Tune" : "Cutoff"} value={filterCutoff} locked={isLocked("group-filter")} onChange={setFilterCutoff} />
         )}
-        <NumberControl info="resonance" label={filterType === "comb" ? "Feedback" : "Res"} value={filterResonance} min={0.1} max={18} step={0.1} decimals={1} locked={isLocked("group-filter")} onChange={setFilterResonance} />
+        <NumberControl info="resonance" {...control(ranges.filterResonance)} label={filterType === "comb" ? "Feedback" : "Res"} value={filterResonance} locked={isLocked("group-filter")} onChange={setFilterResonance} />
+        {/* Formants follow the note a fixed 15 % (the vowel stays readable);
+            a comb follows fully (it stays in tune). */}
+        {filterType !== "formant" && filterType !== "comb" && (
+          <NumberControl info="keytrack" {...control(ranges.filterKeytrack)} label="Key track" value={filterKeytrack} locked={isLocked("group-filter")} onChange={setFilterKeytrack} />
+        )}
       </div>
 
       {filterEnvelopeRoute ? (
@@ -2014,8 +1862,9 @@ function App() {
           ))}
         </div>
         <div className="param-grid">
-          <SliderControl info="cutoff2" label="Cutoff" value={filter2Cutoff} min={20} max={16000} unit="Hz" decimals={0} log disabled={isLocked("group-filter")} onChange={setFilter2Cutoff} />
-          <SliderControl info="resonance2" label="Res" value={filter2Resonance} min={0.1} max={18} step={0.1} decimals={1} disabled={isLocked("group-filter")} onChange={setFilter2Resonance} />
+          <SliderControl info="cutoff2" {...control(ranges.filter2Cutoff)} label="Cutoff" value={filter2Cutoff} disabled={isLocked("group-filter")} onChange={setFilter2Cutoff} />
+          <SliderControl info="resonance2" {...control(ranges.filter2Resonance)} label="Res" value={filter2Resonance} disabled={isLocked("group-filter")} onChange={setFilter2Resonance} />
+          <SliderControl info="keytrack2" {...control(ranges.filter2Keytrack)} label="Key track" value={filter2Keytrack} disabled={isLocked("group-filter")} onChange={setFilter2Keytrack} />
         </div>
       </Section>
     </Section>
@@ -2041,7 +1890,7 @@ function App() {
         }
       >
         <p className="section-note">Multiband squash on the whole mix: lifts quiet detail and flattens peaks for that loud, bright sound.</p>
-        <SliderControl info="ottDepth" label="Depth" value={ottDepth} min={0} max={1} step={0.01} decimals={2} disabled={isLocked("group-ott")} onChange={setOttDepth} />
+        <SliderControl info="ottDepth" {...control(ranges.ottDepth)} label="Depth" value={ottDepth} disabled={isLocked("group-ott")} onChange={setOttDepth} />
       </Section>
 
       <Section
@@ -2070,10 +1919,10 @@ function App() {
           ))}
         </div>
         <div className="param-grid">
-          <NumberControl info="driveAmount" label="Drive" value={drive} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-texture")} onChange={setDrive} />
-          <NumberControl info="preFilter" label="Pre-filter" value={filterDrive} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-texture")} onChange={setFilterDrive} />
-          <NumberControl info="tone" label="Tone" value={toneCutoff} min={400} max={16000} step={1} unit="Hz" decimals={0} locked={isLocked("group-texture")} onChange={setToneCutoff} />
-          <NumberControl info="toneRes" label="Tone res" value={toneResonance} min={0.1} max={8} step={0.1} decimals={1} locked={isLocked("group-texture")} onChange={setToneResonance} />
+          <NumberControl info="driveAmount" {...control(ranges.drive)} label="Drive" value={drive} locked={isLocked("group-texture")} onChange={setDrive} />
+          <NumberControl info="preFilter" {...control(ranges.filterDrive)} label="Pre-filter" value={filterDrive} locked={isLocked("group-texture")} onChange={setFilterDrive} />
+          <NumberControl info="tone" {...control(ranges.toneCutoff)} label="Tone" value={toneCutoff} locked={isLocked("group-texture")} onChange={setToneCutoff} />
+          <NumberControl info="toneRes" {...control(ranges.toneResonance)} label="Tone res" value={toneResonance} locked={isLocked("group-texture")} onChange={setToneResonance} />
         </div>
         <p className="section-note">Pre-filter saturates before the filter; Drive distorts after it. Tone is a lowpass after the distortion that tames fizz.</p>
       </Section>
@@ -2096,8 +1945,8 @@ function App() {
         }
       >
         <div className="param-grid">
-          <NumberControl info="bits" label="Bit depth" value={bitcrushBits} min={2} max={16} step={1} decimals={0} locked={isLocked("group-crush")} onChange={setBitcrushBits} />
-          <NumberControl info="rateDrop" label="Rate drop" value={bitcrushAmount} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-crush")} onChange={setBitcrushAmount} />
+          <NumberControl info="bits" {...control(ranges.bitcrushBits)} label="Bit depth" value={bitcrushBits} locked={isLocked("group-crush")} onChange={setBitcrushBits} />
+          <NumberControl info="rateDrop" {...control(ranges.bitcrushAmount)} label="Rate drop" value={bitcrushAmount} locked={isLocked("group-crush")} onChange={setBitcrushAmount} />
         </div>
       </Section>
 
@@ -2129,7 +1978,7 @@ function App() {
               ))}
             </select>
           </label>
-          <NumberControl info="ringMix" label="Mix" value={ringModMix} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-ring")} onChange={setRingModMix} />
+          <NumberControl info="ringMix" {...control(ranges.ringModMix)} label="Mix" value={ringModMix} locked={isLocked("group-ring")} onChange={setRingModMix} />
         </div>
         <p className="section-note">Multiplies the sound by a sine at a multiple of the note, adding metallic sidebands. For tremolo, route an LFO to Volume.</p>
       </Section>
@@ -2152,7 +2001,7 @@ function App() {
         }
       >
         <div className="param-grid">
-          <NumberControl info="chorusMix" label="Mix" value={chorusMix} min={0} max={1} step={0.01} decimals={2} locked={isLocked("group-chorus")} onChange={setChorusMix} />
+          <NumberControl info="chorusMix" {...control(ranges.chorusMix)} label="Mix" value={chorusMix} locked={isLocked("group-chorus")} onChange={setChorusMix} />
           <RateControl
             info="chorusRate"
             label="Rate"
@@ -2160,7 +2009,7 @@ function App() {
             disabled={isLocked("group-chorus")}
             onChange={({ division }) => setChorusDivision(division)}
           />
-          <NumberControl info="chorusDepth" label="Depth" value={chorusDepthMs} min={0} max={18} step={0.1} unit="ms" decimals={1} locked={isLocked("group-chorus")} onChange={setChorusDepthMs} />
+          <NumberControl info="chorusDepth" {...control(ranges.chorusDepthMs)} label="Depth" value={chorusDepthMs} locked={isLocked("group-chorus")} onChange={setChorusDepthMs} />
         </div>
       </Section>
 
@@ -2191,8 +2040,8 @@ function App() {
             choices={delayDivisions}
             onChange={({ division }) => setDelayDivision(division)}
           />
-          <NumberControl info="delayFeedback" label="Feedback" value={delayFeedback} min={0} max={0.85} step={0.01} decimals={2} locked={isLocked("group-delay")} onChange={setDelayFeedback} />
-          <NumberControl info="delayMix" label="Mix" value={delayMix} min={0} max={0.75} step={0.01} decimals={2} locked={isLocked("group-delay")} onChange={setDelayMix} />
+          <NumberControl info="delayFeedback" {...control(ranges.delayFeedback)} label="Feedback" value={delayFeedback} locked={isLocked("group-delay")} onChange={setDelayFeedback} />
+          <NumberControl info="delayMix" {...control(ranges.delayMix)} label="Mix" value={delayMix} locked={isLocked("group-delay")} onChange={setDelayMix} />
         </div>
       </Section>
 
@@ -2214,8 +2063,8 @@ function App() {
         }
       >
         <div className="param-grid">
-          <NumberControl info="reverbDecay" label="Decay" value={reverbDecay} min={0.2} max={6} step={0.01} unit="s" decimals={2} locked={isLocked("group-reverb")} onChange={setReverbDecay} />
-          <NumberControl info="reverbMix" label="Mix" value={reverbMix} min={0} max={0.75} step={0.01} decimals={2} locked={isLocked("group-reverb")} onChange={setReverbMix} />
+          <NumberControl info="reverbDecay" {...control(ranges.reverbDecay)} label="Decay" value={reverbDecay} locked={isLocked("group-reverb")} onChange={setReverbDecay} />
+          <NumberControl info="reverbMix" {...control(ranges.reverbMix)} label="Mix" value={reverbMix} locked={isLocked("group-reverb")} onChange={setReverbMix} />
         </div>
       </Section>
     </>
@@ -2293,6 +2142,26 @@ function App() {
               Chaos
             </button>
 
+            {/* The sound's name, beside Keep: what a kept sound, a saved patch
+                and an export are called. Randomize and Chaos fill it in. */}
+            <input
+              className="patch-name-input topbar-name topbar-secondary"
+              value={patchName}
+              onChange={(e) => setPatchName(e.target.value)}
+              placeholder="Name this sound"
+              aria-label="Sound name"
+              title="The sound's name: Keep, Save patch and Export use it"
+            />
+            <button
+              type="button"
+              className={`patch-button keep-button topbar-secondary ${keptNotice === "Kept" ? "is-kept" : ""}`}
+              onClick={keepCurrentSound}
+              title="Keep this sound: saves it in this browser, listed under File, Kept sounds"
+            >
+              <Heart size={14} />
+              {keptNotice || "Keep"}
+            </button>
+
             <button
               type="button"
               className="patch-button icon-only topbar-menu-toggle"
@@ -2307,11 +2176,10 @@ function App() {
             <button
               className="patch-button reset-button topbar-secondary"
               onClick={() => {
-                // Keeps the sampler's recording loaded (switched off), so
-                // Reset never throws away your audio.
-                const kept = sample;
-                applyImportedPatch(initPatch);
-                if (getSample(kept.sampleId)) setSample({ ...kept, enabled: false });
+                // Back to the starting sound, as one undo step.
+                cutAllSound();
+                checkpoint();
+                setPatch(initialPatchState);
               }}
               title="Back to a single sine oscillator with everything else off"
             >
@@ -2366,16 +2234,19 @@ function App() {
 
             <span className="topbar-spacer" />
 
-            {/* Name, Save, Import and Export live in one menu. */}
+            {/* Save, Import, kept sounds and Export live in one menu. */}
             <FaqPanel />
             <div className="file-menu topbar-secondary" ref={fileMenuRef}>
               <button
                 type="button"
                 className={`patch-button file-menu-toggle ${fileMenuOpen ? "active" : ""}`}
-                onClick={() => setFileMenuOpen((open) => !open)}
+                onClick={() => {
+                  setFileMenuOpen((open) => !open);
+                  setDeletingKeptId(null);
+                }}
                 aria-expanded={fileMenuOpen}
                 aria-haspopup="true"
-                title="Name, save, import and export this sound"
+                title="Save, import, kept sounds and export"
               >
                 <FolderOpen size={14} />
                 File
@@ -2383,16 +2254,6 @@ function App() {
               </button>
               {fileMenuOpen && (
                 <div className="file-menu-panel">
-                  <label className="file-menu-name">
-                    <span>Name</span>
-                    <input
-                      className="patch-name-input"
-                      value={patchName}
-                      onChange={(e) => setPatchName(e.target.value)}
-                      placeholder="Synth name"
-                      aria-label="Patch name"
-                    />
-                  </label>
                   <label className="file-menu-name">
                     <span>Look</span>
                     <select className="look-select" value={lookId} onChange={(e) => setLookId(e.target.value)} aria-label="Look">
@@ -2411,6 +2272,36 @@ function App() {
                     <Upload size={14} />
                     Import patch
                   </button>
+                  <div className="kept-list">
+                    <span className="kept-title">Kept sounds{keptSounds.length ? ` (${keptSounds.length})` : ""}</span>
+                    {keptSounds.length === 0 ? (
+                      <p className="kept-empty">Press Keep to save the sound playing now here.</p>
+                    ) : (
+                      <div className="kept-rows">
+                        {keptSounds.map((kept) => (
+                          <div key={kept.id} className="kept-row">
+                            <button
+                              type="button"
+                              className="kept-load"
+                              onClick={() => loadKeptSound(kept.id)}
+                              title={`Load ${kept.name} (kept ${new Date(kept.savedAt).toLocaleString()})`}
+                            >
+                              {kept.name}
+                            </button>
+                            <button
+                              type="button"
+                              className={`kept-delete ${deletingKeptId === kept.id ? "confirm" : ""}`}
+                              onClick={() => (deletingKeptId === kept.id ? removeKeptSound(kept.id) : setDeletingKeptId(kept.id))}
+                              aria-label={deletingKeptId === kept.id ? `Delete ${kept.name} for good` : `Delete ${kept.name}`}
+                              title={deletingKeptId === kept.id ? "Click again to delete it for good" : "Delete"}
+                            >
+                              {deletingKeptId === kept.id ? "Delete?" : <X size={12} />}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                   {fileError && (
                     <p className="sample-error" role="alert">
                       {fileError}
@@ -2491,7 +2382,6 @@ function App() {
               {oscillatorsSection}
               {noiseSection}
               {objectSection}
-              {sampleSection}
             </SectionGroup>
             <SectionGroup
               id="shaping"

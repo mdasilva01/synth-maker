@@ -16,56 +16,56 @@ export function createDriveCurve(drive, type = "softClip", samples = 44100) {
   return driveCurveCache.get(key);
 }
 
-function buildDriveCurve(drive, type, samples) {
-  const curve = new Float32Array(samples);
+// One drive type's transfer shape at an amount (0–1).
+function driveShape(drive, type) {
   const amount = 1 + drive * 64;
-
-  const shape = (x) => {
-    let y = x;
-
-    if (type === "softClip") {
-      y = Math.tanh(amount * x) / Math.tanh(amount);
-    }
-
-    if (type === "hardClip") {
-      y = clamp(x * amount * 0.25, -1, 1);
-    }
-
+  return (x) => {
+    if (type === "hardClip") return clamp(x * amount * 0.25, -1, 1);
     if (type === "foldback") {
       const threshold = 0.35 + (1 - drive) * 0.55;
-      y = x * amount * 0.16;
-
-      if (Math.abs(y) > threshold) {
-        y = Math.abs(Math.abs((y - threshold) % (threshold * 4)) - threshold * 2) - threshold;
-      }
-
-      y = clamp(y / threshold, -1, 1);
+      let y = x * amount * 0.16;
+      if (Math.abs(y) > threshold) y = Math.abs(Math.abs((y - threshold) % (threshold * 4)) - threshold * 2) - threshold;
+      return clamp(y / threshold, -1, 1);
     }
-
     if (type === "asymmetric") {
       // The bias is scaled by 1/amount so the operating point stays on the
       // steep part of tanh at any drive; a fixed bias saturated it at high
       // drive and flattened quiet input to exactly zero.
       const bias = (0.6 * drive) / amount;
-      y = Math.tanh(amount * (x + bias)) / Math.tanh(amount);
+      return Math.tanh(amount * (x + bias)) / Math.tanh(amount);
     }
-
     if (type === "fuzz") {
       const boosted = x * (1 + drive * 80);
-      y = boosted < 0 ? -1 + Math.exp(boosted) : 1 - Math.exp(-boosted);
-      y = clamp(y, -1, 1);
+      return clamp(boosted < 0 ? -1 + Math.exp(boosted) : 1 - Math.exp(-boosted), -1, 1);
     }
-
-    return y;
+    return Math.tanh(amount * x) / Math.tanh(amount);
   };
+}
+
+// RMS of a sine at `level` through a shape (re-centred so silence maps to 0).
+function rmsThrough(shape, level = 0.5, points = 256) {
+  const center = shape(0);
+  let sum = 0;
+  for (let i = 0; i < points; i++) {
+    const y = shape(level * Math.sin((2 * Math.PI * i) / points)) - center;
+    sum += y * y;
+  }
+  return Math.sqrt(sum / points);
+}
+
+// The types are level-matched: each is scaled so a sine at a typical level
+// (0.5) comes out as loud as through Soft clip at the same amount. Drive
+// sets how much; the type sets the flavour, not the volume.
+function buildDriveCurve(drive, type, samples) {
+  const curve = new Float32Array(samples);
+  const shape = driveShape(drive, type);
+  const match = type === "softClip" ? 1 : rmsThrough(driveShape(drive, "softClip")) / Math.max(1e-6, rmsThrough(shape));
   // Re-center so a silent input maps to 0; otherwise asymmetric shapes emit a
   // constant DC offset that pops when the voice starts and is disconnected.
   const center = shape(0);
-
   for (let i = 0; i < samples; i++) {
-    curve[i] = clamp(shape((i * 2) / samples - 1) - center, -1, 1);
+    curve[i] = (shape((i * 2) / samples - 1) - center) * match;
   }
-
   return curve;
 }
 

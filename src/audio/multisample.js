@@ -63,7 +63,7 @@ function fixedSeconds(sound) {
 // or delay tail.
 function oneShotSeconds(sound) {
   let tail = 0.3;
-  // A fixed-length note plays its length, then its release.
+  // A note with a Length is recorded as a tap: its length, then its release.
   const fixed = fixedSeconds(sound);
   if (fixed) tail += clamp(sound.release, 0.045, 2.5);
   if (sound.effectsEnabled !== false) {

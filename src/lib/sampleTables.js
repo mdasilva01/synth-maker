@@ -14,6 +14,7 @@
 // The audio itself lives here, in memory, by id: it is never put in the
 // patch. Saving writes it beside the patch in a zip (see App).
 import { hasTable, registerTable } from "./wavetables.js";
+import { inRange, ranges } from "./ranges.js";
 import { clamp } from "./helpers.js";
 
 export const maxFileSeconds = 60;
@@ -75,9 +76,9 @@ export function sanitizeSample(raw) {
     channel: channelModes.some(([id]) => id === raw.channel) ? raw.channel : base.channel,
     reverse: Boolean(raw.reverse),
     normalize: raw.normalize !== false,
-    level: clamp(finite(raw.level, base.level), 0, 1),
-    position: clamp(finite(raw.position, 0), 0, 1),
-    octave: Math.round(clamp(finite(raw.octave, 0), -3, 3)),
+    level: inRange(ranges.sample.level, raw.level, base.level),
+    position: inRange(ranges.sample.position, raw.position, 0),
+    octave: inRange(ranges.sample.octave, raw.octave, 0),
   };
 }
 

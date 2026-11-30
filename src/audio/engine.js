@@ -1,11 +1,11 @@
 // Voice engine: builds each note's audio graph from a plain `sound` settings
 // object, plus the shared output stage, worklets, and loudness helpers.
+import { nativePerPercent, resonanceToNative } from "../lib/resonance.js";
 import { createDriveCurve } from "../lib/dsp.js";
 import { createDefaultWave, getHarmonicAmplitude, sampleShape, samplesToHarmonics, shapeToHarmonics, skewPhase, waveValueAt } from "../lib/shapes.js";
 import { isWorkletReady, loadWorklets } from "./worklets.js";
 import { divisionSeconds, getActiveRoutes, getCurveLength, getLfoRate, getModTarget, getSourceInfo, sampleLfo } from "../lib/modulation.js";
 import { getMalletSeconds, getModalSpectrum } from "../lib/modal.js";
-import { upgradeSound } from "../lib/upgrade.js";
 import { getOscillatorTableSpec, getTable, hasTable } from "../lib/wavetables.js";
 import { clamp } from "../lib/helpers.js";
 
@@ -122,6 +122,11 @@ export { isWorkletReady, loadWorklets, loadWorklets as loadBitcrusherModule };
 export { getHarmonicAmplitude };
 
 export const keytrackReferenceHz = 261.63;
+
+// The key track source: -1 to 1 over four octaves either side of middle C.
+function getKeytrackValue(frequency) {
+  return clamp(Math.log2(frequency / keytrackReferenceHz) / 4, -1, 1);
+}
 
 // The sample-and-hold rate is snapped to a whole multiple of the voice's
 // lowest pitch, so the aliasing it creates folds onto that note's harmonics
@@ -345,13 +350,15 @@ export function createVoiceOutput(audioContext, now, destination, outputGain = v
 }
 
 // Magnitude of the voice filter at a frequency. Web Audio's lowpass/highpass
-// Q is in dB; bandpass Q is linear.
+// Q is in dB; bandpass and notch Q are linear.
 export function getFilterMagnitude(filterType, cutoff, q, frequency) {
-  const linearQ = filterType === "bandpass" ? Math.max(0.1, q) : Math.max(0.1, 10 ** (q / 20));
+  const linearQ = filterType === "bandpass" || filterType === "notch" ? Math.max(0.1, q) : Math.max(0.1, 10 ** (q / 20));
   const x = frequency / cutoff;
   const denominator = Math.sqrt((1 - x * x) ** 2 + (x / linearQ) ** 2);
   if (filterType === "highpass") return (x * x) / denominator;
   if (filterType === "bandpass") return x / linearQ / denominator;
+  // A notch passes everything but a band around the cutoff.
+  if (filterType === "notch") return Math.abs(1 - x * x) / denominator;
   return 1 / denominator;
 }
 
@@ -409,10 +416,11 @@ export function getPatchInputGain({
   return clamp((targetLevel / Math.max(estimatedLevel, 0.004)) * envelopeCompensation * driveCompensation, 0.3, 60);
 }
 
-export function configureNoiseToneFilter(filter, { noiseFilterType = "bandpass", noiseColor = 2500, noiseResonance = 0.8 }, now) {
+// Resonance is 0–100 % (see lib/resonance.js), as everywhere.
+export function configureNoiseToneFilter(filter, { noiseFilterType = "bandpass", noiseColor = 2500, noiseResonance = 13 }, now) {
   filter.type = noiseFilterType;
-  filter.frequency.setValueAtTime(clamp(noiseColor, 40, 18000), now);
-  filter.Q.setValueAtTime(noiseResonance, now);
+  filter.frequency.setValueAtTime(clamp(noiseColor, 40, 20000), now);
+  filter.Q.setValueAtTime(resonanceToNative(noiseFilterType, noiseResonance), now);
 }
 
 // A short filtered noise burst on top of the note: one crack ("snare") or
@@ -502,16 +510,18 @@ function getCombFeedback(resonance) {
 }
 
 // Magnitude of any filter stage at a frequency (for the input-gain estimate).
+// `resonance` is 0–100 % (see lib/resonance.js).
 export function getStageMagnitude({ type, cutoff, resonance, vowel }, frequency) {
+  const native = resonanceToNative(type, resonance);
   if (type === "formant") {
-    const q = getFormantQ(resonance);
+    const q = getFormantQ(native);
     return getVowelFormants(vowel).reduce((sum, formant, i) => sum + formantLevels[i] * getFilterMagnitude("bandpass", formant, q, frequency), 0);
   }
   if (type === "comb") {
     // Comb peaks average out to roughly unity across a spectrum of harmonics.
     return 1;
   }
-  return getFilterMagnitude(type, cutoff, resonance, frequency);
+  return getFilterMagnitude(type, cutoff, native, frequency);
 }
 
 // A switched-off filter: passes the signal through, with nothing to modulate.
@@ -522,8 +532,16 @@ function createBypassStage(audioContext) {
 
 // One filter stage. `frequencyParams` take the envelope and LFO in Hz;
 // `detuneParams` take key tracking and shaper modulation in cents.
-function createFilterStage(audioContext, { type, cutoff, resonance, vowel, baseFrequency, keytrackCents, now }) {
+// `resonance` and `keytrack` are 0–100 %. Key tracking moves the cutoff that
+// share of the way with the note (50 %: half an octave per octave); formants
+// always follow 15 % so the vowel stays readable, and a comb follows fully to
+// stay in tune. `keytrackParams` list each param and its cents per octave.
+function createFilterStage(audioContext, { type, cutoff, resonance, vowel, baseFrequency, keytrack = 50, now }) {
+  const native = resonanceToNative(type, resonance);
+  const octavesFromReference = Math.log2(baseFrequency / keytrackReferenceHz);
+  const qPerPercent = nativePerPercent(type, resonance);
   if (type === "formant") {
+    const formantCentsPerOctave = 1200 * 0.15;
     const input = audioContext.createGain();
     const output = audioContext.createGain();
     output.gain.setValueAtTime(2.2, now);
@@ -532,9 +550,8 @@ function createFilterStage(audioContext, { type, cutoff, resonance, vowel, baseF
       const level = audioContext.createGain();
       band.type = "bandpass";
       band.frequency.setValueAtTime(formant, now);
-      band.Q.setValueAtTime(getFormantQ(resonance), now);
-      // Formants only follow the note a little, so the vowel stays readable.
-      band.detune.setValueAtTime(keytrackCents * 0.3, now);
+      band.Q.setValueAtTime(getFormantQ(native), now);
+      band.detune.setValueAtTime(formantCentsPerOctave * octavesFromReference, now);
       level.gain.setValueAtTime(formantLevels[i], now);
       input.connect(band);
       band.connect(level);
@@ -546,8 +563,8 @@ function createFilterStage(audioContext, { type, cutoff, resonance, vowel, baseF
       output,
       frequencyParams: [],
       detuneParams: bands.map(({ band }) => band.detune),
-      qParams: bands.map(({ band }) => band.Q),
-      keytrackParams: bands.map(({ band }) => ({ param: band.detune, scale: 0.3 })),
+      qParams: bands.map(({ band }) => ({ param: band.Q, perUnit: qPerPercent })),
+      keytrackParams: bands.map(({ band }) => ({ param: band.detune, centsPerOctave: formantCentsPerOctave })),
       nodes: [input, output, ...bands.flatMap(({ band, level }) => [band, level])],
     };
   }
@@ -558,7 +575,7 @@ function createFilterStage(audioContext, { type, cutoff, resonance, vowel, baseF
     const delay = audioContext.createDelay(0.1);
     const feedback = audioContext.createGain();
     delay.delayTime.setValueAtTime(1 / getCombFrequency(cutoff, baseFrequency), now);
-    feedback.gain.setValueAtTime(getCombFeedback(resonance), now);
+    feedback.gain.setValueAtTime(getCombFeedback(native), now);
     output.gain.setValueAtTime(0.6, now);
     input.connect(output);
     input.connect(delay);
@@ -570,17 +587,17 @@ function createFilterStage(audioContext, { type, cutoff, resonance, vowel, baseF
 
   const filter = audioContext.createBiquadFilter();
   filter.type = type;
-  filter.frequency.setValueAtTime(clamp(cutoff, 20, 18000), now);
-  filter.Q.setValueAtTime(resonance, now);
-  // 50% key tracking: the cutoff (and its resonant peak) moves half as far as the note.
-  filter.detune.setValueAtTime(keytrackCents, now);
+  const centsPerOctave = 12 * keytrack;
+  filter.frequency.setValueAtTime(clamp(cutoff, 20, 20000), now);
+  filter.Q.setValueAtTime(native, now);
+  filter.detune.setValueAtTime(centsPerOctave * octavesFromReference, now);
   return {
     input: filter,
     output: filter,
     frequencyParams: [filter.frequency],
     detuneParams: [filter.detune],
-    qParams: [filter.Q],
-    keytrackParams: [{ param: filter.detune, scale: 1 }],
+    qParams: [{ param: filter.Q, perUnit: qPerPercent }],
+    keytrackParams: [{ param: filter.detune, centsPerOctave }],
     nodes: [filter],
   };
 }
@@ -716,7 +733,7 @@ function buildModulation(audioContext, { modulators, routes }, { now, tempo, tem
     if (isModulator(id)) return finishModulator(id);
     let node;
     if (id === "velocity") node = constant(clamp(velocity, 0, 1));
-    else if (id === "keytrack") node = constant(clamp(Math.log2(baseFrequency / keytrackReferenceHz) / 4, -1, 1));
+    else if (id === "keytrack") node = constant(getKeytrackValue(baseFrequency));
     else if (id === "random") node = constant(Math.random() * 2 - 1);
     // An unknown source (from an older patch) rests at zero.
     else node = constant(0);
@@ -885,7 +902,8 @@ function buildModulation(audioContext, { modulators, routes }, { now, tempo, tem
     });
   }
 
-  return { sources, nodes, ampNodes, driveNodes, levelStages, release };
+  // `keytrack`: the key track source, if a route uses it (setPitch moves it).
+  return { sources, nodes, ampNodes, driveNodes, levelStages, release, keytrack: sourceNodes.keytrack ?? null };
 }
 
 // The chorus, delay and reverb settings a sound uses, with tempo sync and
@@ -894,7 +912,8 @@ export function getEffectsSettings(sound) {
   const tempo = sound.tempo || 120;
   return {
     chorusMix: sound.chorusEnabled ? sound.chorusMix : 0,
-    chorusRate: sound.chorusSync ? 1 / divisionSeconds(sound.chorusDivision, tempo) : sound.chorusRate,
+    // The chorus sweeps once per its division at the BPM.
+    chorusRate: 1 / divisionSeconds(sound.chorusDivision, tempo),
     chorusDepthMs: sound.chorusDepthMs,
     delayMix: sound.delayEnabled ? sound.delayMix : 0,
     delayTime: getDelaySeconds({ ...sound, tempo }),
@@ -1041,9 +1060,9 @@ export function createEffectsBus(audioContext, destination, settings, { leveler 
   return { input, update, retire };
 }
 
-// Delay time in seconds, from the Time setting or the tempo when synced.
-export function getDelaySeconds({ delaySync, delayDivision, delayTime, tempo }) {
-  return delaySync ? Math.min(4, divisionSeconds(delayDivision, tempo)) : delayTime;
+// Delay time in seconds: its division at the BPM (at most 4 s).
+export function getDelaySeconds({ delayDivision, tempo }) {
+  return Math.min(4, divisionSeconds(delayDivision, tempo));
 }
 
 const maxOscillatorSources = 40;
@@ -1054,9 +1073,7 @@ const maxOscillatorSources = 40;
 // `velocity` (0..1) only matters to the routing. The voice ends at its
 // own processing (drive, crush, ring, tone, pan); chorus, delay and reverb
 // are on the shared effects bus (createEffectsBus) it is sent into.
-export function buildVoice(audioContext, rawSound, { baseFrequency, now, destination, outputGain, glideFrom = null, glideTime = 0, velocity = 1 }) {
-  // Older sounds (old patches) are converted first.
-  const sound = upgradeSound(rawSound);
+export function buildVoice(audioContext, sound, { baseFrequency, now, destination, outputGain, glideFrom = null, glideTime = 0, velocity = 1 }) {
   const {
     attack,
     bitcrushAmount,
@@ -1103,11 +1120,12 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
   const effectiveBitcrushAmount = bitcrushEnabled ? bitcrushAmount : 0;
   const effectiveRingModMix = ringModEnabled ? ringModMix : 0;
   const envelopeAttack = Math.max(attack, 0.006);
-  const keytrackCents = 600 * Math.log2(baseFrequency / keytrackReferenceHz);
 
   // --- Filter stages (and the input-gain estimate that depends on them).
-  const stage1Settings = { type: filterType, cutoff: filterCutoff, resonance: filterResonance, vowel: filterVowel ?? 0, baseFrequency };
-  const stage2Settings = { type: filter2Type, cutoff: filter2Cutoff, resonance: filter2Resonance, vowel: 0, baseFrequency };
+  const keytrack1 = sound.filterKeytrack ?? 50;
+  const keytrack2 = sound.filter2Keytrack ?? 50;
+  const stage1Settings = { type: filterType, cutoff: filterCutoff, resonance: filterResonance, vowel: filterVowel ?? 0, baseFrequency, keytrack: keytrack1 };
+  const stage2Settings = { type: filter2Type, cutoff: filter2Cutoff, resonance: filter2Resonance, vowel: 0, baseFrequency, keytrack: keytrack2 };
   // Filter 1 and the Drive section (drive, pre-filter, tone) can be switched
   // off; switched-off modulators and routes don't sound either.
   const filterOn = sound.filterEnabled !== false;
@@ -1122,8 +1140,8 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
     if (!modulator || modulator.kind !== "env" || modulator.style !== "adsr") return sum;
     return sum + route.amount * (modulator.polarity === "bipolar" ? modulator.sustain * 2 - 1 : modulator.sustain);
   }, 0);
-  const settledCutoff = clamp(filterCutoff + sustainShift, 20, 18000) * 2 ** (0.5 * Math.log2(baseFrequency / keytrackReferenceHz));
-  const keytracked2 = filter2Cutoff * 2 ** (0.5 * Math.log2(baseFrequency / keytrackReferenceHz));
+  const settledCutoff = clamp(filterCutoff + sustainShift, 20, 20000) * 2 ** ((keytrack1 / 100) * Math.log2(baseFrequency / keytrackReferenceHz));
+  const keytracked2 = filter2Cutoff * 2 ** ((keytrack2 / 100) * Math.log2(baseFrequency / keytrackReferenceHz));
   const magnitudeAt = (frequency) => {
     const first = filterOn ? getStageMagnitude({ ...stage1Settings, cutoff: settledCutoff }, frequency) : 1;
     if (!filter2Enabled) return first;
@@ -1149,8 +1167,8 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
   // envelope; a unity gain, so the math panel can listen to the raw mix.
   const sourceBus = audioContext.createGain();
   sourceBus.connect(ampGain);
-  const filterStage1 = filterOn ? createFilterStage(audioContext, { ...stage1Settings, keytrackCents, now }) : createBypassStage(audioContext);
-  const filterStage2 = filter2Enabled ? createFilterStage(audioContext, { ...stage2Settings, keytrackCents, now }) : null;
+  const filterStage1 = filterOn ? createFilterStage(audioContext, { ...stage1Settings, now }) : createBypassStage(audioContext);
+  const filterStage2 = filter2Enabled ? createFilterStage(audioContext, { ...stage2Settings, now }) : null;
   const filterOut = audioContext.createGain();
   const lowestOctave = enabledOscillators.length > 0 ? Math.min(...enabledOscillators.map(oscillatorOctaves)) : 0;
   const keytrackHz = baseFrequency * 2 ** lowestOctave;
@@ -1210,7 +1228,7 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
         })
       );
       node.parameters.get("position").setValueAtTime(clamp(oscSpec.tablePosition ?? 0, 0, 1), now);
-      node.parameters.get("sync").setValueAtTime(oscSpec.mod === "sync" ? clamp(oscSpec.modAmount ?? 2, 1, 16) : 1, now);
+      node.parameters.get("sync").setValueAtTime(oscSpec.mod === "sync" ? clamp(oscSpec.syncRatio ?? 2, 1, 16) : 1, now);
       node.parameters.get("skew")?.setValueAtTime(clamp(oscSpec.skew ?? 0, -0.9, 0.9), now);
       schedulePitch(node.parameters.get("frequency"), frequency);
       positionTargets.push(node.parameters.get("position"));
@@ -1226,7 +1244,7 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
           processorOptions: { wave: oscSpec.type === "draw" ? "saw" : oscSpec.type, startTime: now },
         })
       );
-      node.parameters.get("ratio").setValueAtTime(clamp(oscSpec.modAmount ?? 2, 1, 16), now);
+      node.parameters.get("ratio").setValueAtTime(clamp(oscSpec.syncRatio ?? 2, 1, 16), now);
       node.parameters.get("skew")?.setValueAtTime(clamp(oscSpec.skew ?? 0, -0.9, 0.9), now);
       schedulePitch(node.parameters.get("frequency"), frequency);
       return { node, frequency: node.parameters.get("frequency"), detune: node.parameters.get("detune") };
@@ -1284,7 +1302,7 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
       parts.detune.push(source.detune);
       if (source.position) parts.position.push(source.position);
 
-      if (oscSpec.mod === "fm" && (oscSpec.modAmount ?? 0) > 0) {
+      if (oscSpec.mod === "fm" && (oscSpec.fmIndex ?? 0) > 0) {
         // 2-operator FM: a sine at frequency x ratio pushes this oscillator's
         // frequency by index x modulator frequency.
         const ratio = oscSpec.modRatio || 1;
@@ -1292,14 +1310,14 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
         const modGain = audioContext.createGain();
         modulator.type = "sine";
         schedulePitch(modulator.frequency, frequency * ratio);
-        schedulePitch(modGain.gain, frequency * ratio * oscSpec.modAmount);
+        schedulePitch(modGain.gain, frequency * ratio * oscSpec.fmIndex);
         modulator.connect(modGain);
         modGain.connect(source.frequency);
         modulator.start(now);
         sources.push(modulator);
         nodes.push(modGain);
         pitchTargets.push({ param: modulator.frequency, ratio: (frequency * ratio) / baseFrequency });
-        pitchTargets.push({ param: modGain.gain, ratio: (frequency * ratio * oscSpec.modAmount) / baseFrequency });
+        pitchTargets.push({ param: modGain.gain, ratio: (frequency * ratio * oscSpec.fmIndex) / baseFrequency });
         detuneTargets.push(modulator.detune);
         parts.detune.push(modulator.detune);
         // FM amount routes add index x modulator frequency.
@@ -1369,14 +1387,19 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
     nodes.push(noiseGain, noiseTone);
   }
 
-  addCrispPercussionTransient({
-    audioContext,
-    now,
-    type: noiseSnap,
-    destination: patchGain,
-    sources,
-    nodes,
-  });
+  // The snap is part of the noise: it plays only while noise is on, and
+  // goes in with the sources, so the amp envelope, velocity and the input
+  // level shape it like everything else.
+  if (effectiveNoiseLevel > 0) {
+    addCrispPercussionTransient({
+      audioContext,
+      now,
+      type: noiseSnap,
+      destination: sourceBus,
+      sources,
+      nodes,
+    });
+  }
 
   Object.entries(oscParts).forEach(([id, parts]) => {
     if (!String(id).startsWith("sample")) levelPoints[`osc${id}.level`] = { from: parts.gain, to: sourceBus };
@@ -1387,11 +1410,13 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
   // The post-filter stages that routes can move are made now, and wired in
   // after drive below: the tone filter (also made just to be moved),
   // ring mod and bitcrush, each with wet and dry gains when its mix is routed.
-  const toneFilter = driveOn && (toneCutoff < 15500 || toneResonance > 1 || routedTargets.has("tone")) ? audioContext.createBiquadFilter() : null;
+  // Tone is a lowpass that opens fully at its top (20 kHz), where it's left
+  // out; below that it's always there, so it opens smoothly.
+  const toneFilter = driveOn && (toneCutoff < 20000 || toneResonance > 0 || routedTargets.has("tone")) ? audioContext.createBiquadFilter() : null;
   if (toneFilter) {
     toneFilter.type = "lowpass";
-    toneFilter.frequency.setValueAtTime(clamp(toneCutoff, 200, 18000), now);
-    toneFilter.Q.setValueAtTime(toneResonance, now);
+    toneFilter.frequency.setValueAtTime(clamp(toneCutoff, 200, 20000), now);
+    toneFilter.Q.setValueAtTime(resonanceToNative("lowpass", toneResonance), now);
   }
   const crusher = effectiveBitcrushAmount > 0.001 ? createBitcrusher(audioContext, bitcrushBits, effectiveBitcrushAmount, keytrackHz) : null;
   const crushMix = crusher && routedTargets.has("crush") ? { wet: audioContext.createGain(), dry: audioContext.createGain() } : null;
@@ -1467,8 +1492,9 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
   connectChain([ampGain, ...ampMods, patchGain]);
 
   // Drive stage after the filter (plus a DC blocker for asymmetric curves).
-  // Skipped when there is no drive and nothing modulates it.
-  const driveActive = driveOn && (drive > 0.02 || driveMods.length > 0 || distortionType !== "softClip");
+  // Skipped when there is no drive and nothing modulates it: at 0 every
+  // type is clean (the curves aren't neutral there, so they aren't run).
+  const driveActive = driveOn && (drive > 0.02 || driveMods.length > 0);
   function addDrive(input) {
     connectChain([input, ...driveMods]);
     let output = driveMods.length > 0 ? driveMods[driveMods.length - 1] : input;
@@ -1563,7 +1589,35 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
   stage(voicePanner);
   voicePanner.connect(outputLeveler.input);
 
-  // Slide this voice to a new note (mono/legato glide).
+  // Everything that follows the note besides the oscillators: filter key
+  // tracking, the comb's tuning, the key track source, the ring mod's
+  // carrier and the bitcrusher's hold rate (both on the lowest oscillator's
+  // pitch). Slides to `nextBaseFrequency` over `glide`, from wherever each
+  // is, or from `fromFrequency` when given (a mono glide's last note).
+  function moveNoteFollowers(nextBaseFrequency, time, glide, fromFrequency = null) {
+    const end = time + Math.max(glide, 0.003);
+    const lag = Math.max(glide, 0.003) / 3;
+    const keytrackParams = [...filterStage1.keytrackParams, ...(filterStage2?.keytrackParams ?? [])];
+    const octavesAt = (frequency) => Math.log2(frequency / keytrackReferenceHz);
+    const ringAt = (frequency) => Math.max(1, clamp(ringModRatio ?? 0.5, 0.5, 8) * frequency * 2 ** lowestOctave);
+    if (fromFrequency) {
+      keytrackParams.forEach(({ param, centsPerOctave }) => param.setValueAtTime(centsPerOctave * octavesAt(fromFrequency), time));
+      [filterStage1, filterStage2].forEach((stage) => stage?.combDelay?.delayTime.setValueAtTime(1 / getCombFrequency(filterCutoff, fromFrequency), time));
+      modulationNodes.keytrack?.offset.setValueAtTime(getKeytrackValue(fromFrequency), time);
+    }
+    keytrackParams.forEach(({ param, centsPerOctave }) => param.setTargetAtTime(centsPerOctave * octavesAt(nextBaseFrequency), time, lag));
+    [filterStage1, filterStage2].forEach((stage) => stage?.combDelay?.delayTime.setTargetAtTime(1 / getCombFrequency(filterCutoff, nextBaseFrequency), time, lag));
+    modulationNodes.keytrack?.offset.setTargetAtTime(getKeytrackValue(nextBaseFrequency), time, lag);
+    if (ringMix) {
+      const carrier = ringMix.osc.frequency;
+      carrier.cancelScheduledValues(time);
+      carrier.setValueAtTime(fromFrequency ? ringAt(fromFrequency) : Math.max(1, carrier.value), time);
+      carrier.exponentialRampToValueAtTime(ringAt(nextBaseFrequency), end);
+    }
+    crusher?.port?.postMessage({ holdRate: getKeytrackedHoldRate(audioContext.sampleRate, clamp(effectiveBitcrushAmount, 0, 1), nextBaseFrequency * 2 ** lowestOctave) });
+  }
+
+  // Slide this voice to a new note (legato, and mono notes coming back).
   function setPitch(nextBaseFrequency, time, glide) {
     const end = time + Math.max(glide, 0.003);
     pitchTargets.forEach(({ param, ratio }) => {
@@ -1572,16 +1626,12 @@ export function buildVoice(audioContext, rawSound, { baseFrequency, now, destina
       param.setValueAtTime(Math.max(1, param.value), time);
       param.exponentialRampToValueAtTime(Math.max(1, nextBaseFrequency * ratio), end);
     });
-    const nextKeytrack = 600 * Math.log2(nextBaseFrequency / keytrackReferenceHz);
-    [...filterStage1.keytrackParams, ...(filterStage2?.keytrackParams ?? [])].forEach(({ param, scale }) => {
-      param.setTargetAtTime(nextKeytrack * scale, time, Math.max(glide, 0.003) / 3);
-    });
-    [filterStage1, filterStage2].forEach((stage) => {
-      if (stage?.combDelay) {
-        stage.combDelay.delayTime.setTargetAtTime(1 / getCombFrequency(filterCutoff, nextBaseFrequency), time, Math.max(glide, 0.003) / 3);
-      }
-    });
+    moveNoteFollowers(nextBaseFrequency, time, glide);
   }
+
+  // A mono glide: the oscillators already slide from the last note (see
+  // `gliding` above); everything else that follows the note slides with them.
+  if (gliding) moveNoteFollowers(baseFrequency, now, glideTime, glideFrom);
 
   // A tape stop: every pitch slides down `octaves` over `seconds` from
   // wherever it is (for cutting a sound off when another replaces it).

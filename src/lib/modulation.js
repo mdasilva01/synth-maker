@@ -25,6 +25,7 @@
 // A modulator can't, through any chain of routes, move itself (the audio
 // would fall silent), so sanitizeModulation drops routes that would.
 import { buildPreset, nearestDivision, sampleShape, sanitizeShape, shaperDivisions } from "./shapes.js";
+import { inRange, ranges } from "./ranges.js";
 import { clamp } from "./helpers.js";
 
 export const maxLfos = 8;
@@ -52,14 +53,13 @@ export const modTargets = [
   { id: "filter", label: "Filter 1", group: "Filters", kind: "param", ...octaves },
   // Linear in Hz: swings past zero close the filter completely, for choppy gates.
   { id: "filterHz", label: "Filter 1 (Hz)", group: "Filters", kind: "param", unit: "Hz", range: 8000, step: 1, decimals: 0 },
-  { id: "res1", label: "Filter 1 resonance", group: "Filters", kind: "param", unit: "Q", range: 12, step: 0.1, decimals: 1 },
+  { id: "res1", label: "Filter 1 resonance", group: "Filters", kind: "param", unit: "%", range: 100, step: 1, decimals: 0 },
   { id: "filter2", label: "Filter 2", group: "Filters", kind: "param", ...octaves },
   { id: "filter2Hz", label: "Filter 2 (Hz)", group: "Filters", kind: "param", unit: "Hz", range: 8000, step: 1, decimals: 0 },
-  { id: "res2", label: "Filter 2 resonance", group: "Filters", kind: "param", unit: "Q", range: 12, step: 0.1, decimals: 1 },
+  { id: "res2", label: "Filter 2 resonance", group: "Filters", kind: "param", unit: "%", range: 100, step: 1, decimals: 0 },
   { id: "noise", label: "Noise level", group: "Sources", kind: "level", ...percent },
   { id: "noiseColor", label: "Noise colour", group: "Sources", kind: "param", ...octaves },
   { id: "object", label: "Object level", group: "Sources", kind: "level", ...percent },
-  { id: "sample", label: "Sample level", group: "Sources", kind: "level", ...percent },
   { id: "drive", label: "Drive", group: "Effects", kind: "drive", unit: "dB", range: 18, step: 0.5, decimals: 1 },
   { id: "tone", label: "Tone", group: "Effects", kind: "param", ...octaves },
   { id: "crush", label: "Bitcrush mix", group: "Effects", kind: "mix", ...percent },
@@ -268,9 +268,9 @@ function sanitizeModulator(raw) {
       shape: sanitizeShape(raw.shape, buildPreset("sine")),
       // Older patches have no `free` and stay on the BPM.
       free: raw.free === true,
-      rate: number(raw.rate, 2, raw.free === true ? freeLfoRange[0] : 0.02, raw.free === true ? freeLfoRange[1] : 80),
+      rate: raw.free === true ? number(raw.rate, 2, freeLfoRange[0], freeLfoRange[1]) : inRange(ranges.lfo.rate, raw.rate, 2),
       retrigger: raw.retrigger === true,
-      fade: number(raw.fade, 0, 0, 4),
+      fade: inRange(ranges.lfo.fade, raw.fade, 0),
     });
   }
 
@@ -279,12 +279,12 @@ function sanitizeModulator(raw) {
       polarity: raw.polarity === "bipolar" ? "bipolar" : "unipolar",
       ...timing,
       style: raw.style === "curve" ? "curve" : "adsr",
-      attack: number(raw.attack, 0.01, 0.001, 4),
-      decay: number(raw.decay, 0.3, 0.001, 4),
-      sustain: number(raw.sustain, 0.4, 0, 1),
-      release: number(raw.release, 0.3, 0.01, 6),
+      attack: inRange(ranges.envelope.attack, raw.attack, 0.01),
+      decay: inRange(ranges.envelope.decay, raw.decay, 0.3),
+      sustain: inRange(ranges.envelope.sustain, raw.sustain, 0.4),
+      release: inRange(ranges.envelope.release, raw.release, 0.3),
       shape: sanitizeShape(raw.shape, buildPreset("zap")),
-      length: number(raw.length, 0.3, 0.02, 8),
+      length: inRange(ranges.envelope.length, raw.length, 0.3),
     });
   }
 
@@ -345,11 +345,13 @@ export function sanitizeModulation(value) {
 
 // The routes that sound: switched on, from a modulator that is switched on.
 export function getActiveRoutes({ modulators, routes }) {
-  return routes.filter((route) => {
-    if (route.enabled === false) return false;
-    const modulator = modulators.find((item) => item.id === route.source);
-    return !modulator || modulator.enabled !== false;
-  });
+  const isOn = (id) => modulators.find((item) => item.id === id)?.enabled !== false;
+  const isBuiltin = (id) => builtinSources.some((source) => source.id === id);
+  return routes
+    .filter((route) => route.enabled !== false && isOn(route.source))
+    // A via that's switched off (or gone) scales nothing: the route acts
+    // as if it had none.
+    .map((route) => (route.via && !isBuiltin(route.via) && !(modulators.some((item) => item.id === route.via) && isOn(route.via)) ? { ...route, via: undefined } : route));
 }
 
 // --- Older patches ----------------------------------------------------------

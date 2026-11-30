@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { resonanceToNative } from "../lib/resonance.js";
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import { ChevronRight, Play, Square, X } from "lucide-react";
@@ -126,7 +127,7 @@ function tracePath(ctx, values, width, height, scale, upTo = 1) {
 }
 
 const minHz = 30;
-const maxHz = 16000;
+const maxHz = 20000;
 const hzToX = (hz, width) => (Math.log(hz / minHz) / Math.log(maxHz / minHz)) * width;
 
 // The math behind the current sound, stage by stage: a formula tree built
@@ -276,9 +277,9 @@ export default function MathPanel({ sound, name, noteName, frequency: f0, ottDep
       // The filter's response, where it has a simple cutoff.
       const curve =
         shownStage === "filter" && sound.filterEnabled !== false && ["lowpass", "highpass", "bandpass"].includes(sound.filterType)
-          ? [sound.filterType, c, sound.filterResonance]
-          : shownStage === "tone" && sound.driveEnabled !== false && sound.toneCutoff < 15500
-            ? ["lowpass", sound.toneCutoff, sound.toneResonance]
+          ? [sound.filterType, c, resonanceToNative(sound.filterType, sound.filterResonance)]
+          : shownStage === "tone" && sound.driveEnabled !== false && sound.toneCutoff < 20000
+            ? ["lowpass", sound.toneCutoff, resonanceToNative("lowpass", sound.toneResonance)]
             : null;
       if (curve) {
         ctx.strokeStyle = "rgba(201,146,82,0.8)";

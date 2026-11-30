@@ -1,8 +1,8 @@
 // FX recipes for Randomize: the transitions and hits of an arrangement
 // (risers, downlifters, impacts, zaps, drones), built like the drum recipes
 // (lib/drumPatches) out of the synth's own parts, and shaded the same way
-// by Character, Motion and Space. Each plays a fixed note length, so one tap
-// gives the whole sweep; `sweep` is one envelope, synced to that length,
+// by Character, Motion and Space. Each sets a note Length (a minimum), so
+// one tap gives the whole sweep; `sweep` is one envelope, synced to that length,
 // routed to several targets at once.
 
 import { layer, pitchDrop } from "./drumPatches.js";
@@ -58,7 +58,7 @@ function build(kind, grit) {
       filter: { enabled: true, type: "lowpass", cutoff: logRoll(220, 480), resonance: roll(2, 5, 1) },
       noise: { enabled: true, level: roll(0.18, 0.3), filterType: "bandpass", color: logRoll(400, 800), resonance: roll(1.5, 3, 1), snap: "off", decay: 0 },
       drive: { enabled: true, amount: roll(0.08, 0.2 + grit * 0.2, 2), type: "softClip" },
-      tone: 16000,
+      tone: 20000,
       reverb: roll(0.2, 0.35, 2),
       reverbDecayFloor: 1.2,
     };
@@ -85,7 +85,7 @@ function build(kind, grit) {
       filter: { enabled: true, type: "lowpass", cutoff: logRoll(6000, 10000), resonance: roll(1, 3, 1) },
       noise: { enabled: true, level: roll(0.2, 0.3), filterType: "bandpass", color: logRoll(4000, 7000), resonance: roll(1.2, 2, 1), snap: "off", decay: 0 },
       drive: { enabled: true, amount: roll(0.05, 0.15 + grit * 0.2, 2), type: "softClip" },
-      tone: 16000,
+      tone: 20000,
       reverb: roll(0.25, 0.4, 2),
       reverbDecayFloor: 1.5,
     };
@@ -124,7 +124,7 @@ function build(kind, grit) {
       filter: { enabled: true, type: "lowpass", cutoff: logRoll(2000, 6000), resonance: roll(4, 8, 1) },
       noise: { enabled: false, level: 0, filterType: "bandpass", color: 2500, resonance: 0.8, snap: "off", decay: 0 },
       drive: { enabled: true, amount: roll(0.1, 0.25 + grit * 0.2, 2), type: "softClip" },
-      tone: 16000,
+      tone: 20000,
       reverb: roll(0.08, 0.2, 2),
     };
   }

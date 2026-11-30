@@ -1,7 +1,8 @@
 // Chaos as a pure function: the current patch in, the rolled changes out,
 // like rollPatch. The app applies them as one undo step.
 
-import { maxResonanceAt, pick, randInt } from "../helpers.js";
+import { pick, randInt } from "../helpers.js";
+import { maxResonanceAt } from "../resonance.js";
 import {
   distortionTypes,
   filter2Types,
@@ -30,8 +31,8 @@ import {
   nextModulatorId,
   sanitizeModulation,
 } from "../modulation.js";
-import { cutMethods, getSample, maxRegionSeconds } from "../sampleTables.js";
 import { collectChanges, withRandom } from "./rollKit.js";
+import { clampChanges, ranges } from "../ranges.js";
 
 // Chaos: anything goes. Every unlocked setting is rolled evenly across its
 // whole range: switches 50/50, choices equally likely, and frequencies,
@@ -52,22 +53,23 @@ import { collectChanges, withRandom } from "./rollKit.js";
  * @returns The changed fields, { fieldName: newValue }, ready for setPatch.
  */
 export function rollChaos(patch, { isLocked = () => false, center = false, random } = {}) {
-  return withRandom(random, () => roll(patch, { isLocked, center }));
+  // Every number pulled into its range (lib/ranges.js): savable as rolled.
+  return clampChanges(withRandom(random, () => roll(patch, { isLocked, center })));
 }
 
 function roll(patch, { isLocked, center }) {
-  const { oscillators, noiseEnabled, noiseLevel, modal, sample, oscillatorsEnabled, sourcesEnabled } = patch;
+  const { oscillators, noiseEnabled, noiseLevel, modal, oscillatorsEnabled, sourcesEnabled } = patch;
   const { changes, setters } = collectChanges(patch);
   const {
     setAttack, setBitcrushAmount, setBitcrushBits, setBitcrushEnabled, setChorusDepthMs, setChorusDivision,
-    setChorusEnabled, setChorusMix, setChorusSync, setDecay, setDelayDivision, setDelayEnabled, setDelayFeedback,
-    setDelayMix, setDelaySync, setDistortionType, setDrive, setDriveEnabled, setFilter2Cutoff, setFilter2Enabled,
+    setChorusEnabled, setChorusMix, setDecay, setDelayDivision, setDelayEnabled, setDelayFeedback, setDelayMix,
+    setDistortionType, setDrive, setDriveEnabled, setFilter2Cutoff, setFilter2Enabled, setFilter2Keytrack,
     setFilter2Resonance, setFilter2Routing, setFilter2Type, setFilterCutoff, setFilterDrive, setFilterEnabled,
-    setFilterResonance, setFilterType, setFilterVowel, setGlideTime, setModal, setModulation, setNoiseColor,
-    setNoiseDecay, setNoiseEnabled, setNoiseFilterType, setNoiseLevel, setNoiseResonance, setNoiseSnap,
-    setNoteLength, setOscillators, setOscillatorsEnabled, setOttDepth, setOttEnabled, setRelease, setReverbDecay,
-    setReverbEnabled, setReverbMix, setRingModEnabled, setRingModMix, setRingModRatio, setSample, setSourcesEnabled,
-    setSustain, setToneCutoff, setToneResonance, setVoiceMode,
+    setFilterKeytrack, setFilterResonance, setFilterType, setFilterVowel, setGlideTime, setModal, setModulation,
+    setNoiseColor, setNoiseDecay, setNoiseEnabled, setNoiseFilterType, setNoiseLevel, setNoiseResonance,
+    setNoiseSnap, setNoteLength, setOscillators, setOscillatorsEnabled, setOttDepth, setOttEnabled, setRelease,
+    setReverbDecay, setReverbEnabled, setReverbMix, setRingModEnabled, setRingModMix, setRingModRatio,
+    setSourcesEnabled, setSustain, setToneCutoff, setToneResonance, setVoiceMode,
   } = setters;
 
   const coin = () => Math.random() < 0.5;
@@ -78,6 +80,9 @@ function roll(patch, { isLocked, center }) {
   const unlocked = (key) => !isLocked(key);
 
   // The categories only steer Randomize, so Chaos leaves them as they are.
+
+  // Named so a kept Chaos sound says where it came from ("Chaos", "Chaos 2").
+  setters.setPatchName("Chaos");
 
   const oscillatorsFree = unlocked("group-oscillators");
   let nextOscillators = oscillators;
@@ -93,17 +98,17 @@ function roll(patch, { isLocked, center }) {
         enabled: on,
         type,
         wave: type === "draw" ? randomWaveShape({ jagged: coin() }) : osc.wave,
-        octave: randInt(-2, 2),
-        semi: randInt(-24, 24),
-        detune: randInt(-50, 50),
-        gain: round(uniform(0, 0.8), 2),
-        pan: round(uniform(-1, 1), 2),
-        phase: 0,
-        unison: randInt(1, 7),
-        unisonSpread: randInt(0, 100),
-        skew: round(uniform(-0.9, 0.9), 2),
+        octave: randInt(ranges.osc.octave.min, ranges.osc.octave.max),
+        semi: randInt(ranges.osc.semi.min, ranges.osc.semi.max),
+        detune: randInt(ranges.osc.detune.min, ranges.osc.detune.max),
+        gain: round(uniform(ranges.osc.gain.min, ranges.osc.gain.max), 2),
+        pan: round(uniform(ranges.osc.pan.min, ranges.osc.pan.max), 2),
+        unison: randInt(ranges.osc.unison.min, ranges.osc.unison.max),
+        unisonSpread: randInt(ranges.osc.unisonSpread.min, ranges.osc.unisonSpread.max),
+        skew: round(uniform(ranges.osc.skew.min, ranges.osc.skew.max), 2),
         mod,
-        modAmount: mod === "sync" ? round(uniform(1, 8), 2) : round(uniform(0, 10), 2),
+        fmIndex: round(uniform(ranges.osc.fmIndex.min, ranges.osc.fmIndex.max), 2),
+        syncRatio: round(uniform(ranges.osc.syncRatio.min, ranges.osc.syncRatio.max), 2),
         modRatio: pick(fmRatios),
         table: pick(builtInTables).id,
         tablePosition: round(uniform(0, 1), 2),
@@ -113,13 +118,13 @@ function roll(patch, { isLocked, center }) {
 
   const noiseFree = unlocked("group-noise");
   const nextNoise = noiseFree ? coin() : noiseEnabled;
-  const nextNoiseLevel = noiseFree ? round(uniform(0, 0.3), 3) : noiseLevel;
+  const nextNoiseLevel = noiseFree ? round(uniform(ranges.noiseLevel.min, ranges.noiseLevel.max), 3) : noiseLevel;
   if (noiseFree) {
     setNoiseEnabled(nextNoise);
     setNoiseLevel(nextNoiseLevel);
     setNoiseFilterType(pick(noiseFilterTypes)[0]);
-    setNoiseColor(Math.round(logUniform(100, 12000)));
-    setNoiseResonance(round(uniform(0.1, 10), 1));
+    setNoiseColor(Math.round(logUniform(ranges.noiseColor.min, ranges.noiseColor.max)));
+    setNoiseResonance(randInt(ranges.noiseResonance.min, ranges.noiseResonance.max));
     setNoiseSnap(pick(noiseSnaps)[0]);
     // Half last the note; half fade on their own, from a click to 4 s.
     setNoiseDecay(coin() ? 0 : round(logUniform(0.005, 4), 3));
@@ -135,49 +140,26 @@ function roll(patch, { isLocked, center }) {
       strikeU: round(uniform(0, 1), 2),
       strikeV: round(uniform(0, 1), 2),
       hardness: round(uniform(0, 1), 2),
-      decay: round(logUniform(0.1, 4), 2),
+      decay: round(logUniform(ranges.object.decay.min, ranges.object.decay.max), 2),
       stretch: round(uniform(-0.5, 0.5), 2),
       level: round(uniform(0, 1), 2),
     };
     setModal(nextModal);
   }
 
-  // The sampler: anything but its audio, including switching it off.
-  let nextSample = sample;
-  const recording = getSample(sample.sampleId);
-  if (recording && unlocked("group-sample")) {
-    const length = Math.min(recording.seconds, maxRegionSeconds, logUniform(0.05, Math.max(0.06, Math.min(recording.seconds, maxRegionSeconds))));
-    const start = Math.random() * Math.max(0, recording.seconds - length);
-    nextSample = {
-      ...sample,
-      enabled: coin(),
-      start,
-      end: start + length,
-      frames: Math.round(uniform(2, 128)),
-      method: pick(cutMethods)[0],
-      channel: recording.channels.length > 1 ? pick(["mono", "left", "right", "stereo"]) : "mono",
-      reverse: coin(),
-      normalize: coin(),
-      position: round(uniform(0, 1), 2),
-      level: round(uniform(0.2, 1), 2),
-      octave: Math.round(uniform(-2, 2)),
-    };
-    setSample(nextSample);
-  }
-  const sampleSounds = Boolean(recording) && nextSample.enabled;
 
-  // At least one source loud enough to hear: an oscillator, noise, the
-  // object or the sample at a level that carries (a source turned almost
+  // At least one source loud enough to hear: an oscillator, noise or the
+  // object at a level that carries (a source turned almost
   // all the way down doesn't count). If none, turn on an unlocked
   // oscillator at a clear level (and the Oscillators switch), or else
   // noise. The Sources group is switched on too, if it was off.
   const oscillatorsSound = oscillatorsEnabled && nextOscillators.some((osc) => osc.enabled && osc.gain >= 0.1);
   const noiseSounds = nextNoise && nextNoiseLevel >= 0.03;
   const objectSounds = nextModal.enabled && nextModal.level >= 0.2;
-  if (!sourcesEnabled || (!oscillatorsSound && !noiseSounds && !objectSounds && !sampleSounds)) {
+  if (!sourcesEnabled || (!oscillatorsSound && !noiseSounds && !objectSounds)) {
     const free = nextOscillators.filter((osc) => oscillatorsFree && !isLocked(`osc-${osc.id}`));
     let fixed = false;
-    if (!oscillatorsSound && !noiseSounds && !objectSounds && !sampleSounds) {
+    if (!oscillatorsSound && !noiseSounds && !objectSounds) {
       if (free.length) {
         const chosen = pick(free).id;
         nextOscillators = nextOscillators.map((osc) => (osc.id === chosen ? { ...osc, added: true, enabled: true, gain: Math.max(osc.gain, 0.3) } : osc));
@@ -189,7 +171,7 @@ function roll(patch, { isLocked, center }) {
         fixed = true;
       }
     }
-    if (!sourcesEnabled && (fixed || oscillatorsSound || noiseSounds || objectSounds || sampleSounds)) setSourcesEnabled(true);
+    if (!sourcesEnabled && (fixed || oscillatorsSound || noiseSounds || objectSounds)) setSourcesEnabled(true);
   }
   // Centering (only with `center`), so each key plays its own note: the
   // loudest unlocked oscillator that sounds moves onto the played note (no
@@ -226,24 +208,29 @@ function roll(patch, { isLocked, center }) {
     setGlideTime(round(Math.round(logUniform(0.001, 1) / 0.005) * 0.005, 3));
   }
   if (unlocked("group-envelope")) {
-    setAttack(round(logUniform(0.001, 1), 3));
+    setAttack(round(logUniform(ranges.attack.min, ranges.attack.max), 3));
     setDecay(round(logUniform(0.001, 4), 3));
     setSustain(round(uniform(0, 1), 2));
-    setRelease(round(logUniform(0.01, 2), 2));
+    setRelease(round(logUniform(ranges.release.min, ranges.release.max), 2));
   }
 
   if (unlocked("group-filter")) {
-    const cutoff = Math.round(logUniform(80, 12000));
-    const cutoff2 = Math.round(logUniform(20, 16000));
+    const cutoff = Math.round(logUniform(ranges.filterCutoff.min, ranges.filterCutoff.max));
+    const cutoff2 = Math.round(logUniform(ranges.filter2Cutoff.min, ranges.filter2Cutoff.max));
+    const type = pick(filterTypes);
+    const type2 = pick(filter2Types);
     setFilterEnabled(coin());
-    setFilterType(pick(filterTypes));
+    setFilterType(type);
     setFilterCutoff(cutoff);
-    setFilterResonance(round(uniform(0.1, maxResonanceAt(cutoff)), 1));
+    // Resonance in %, up to the ear guard for that type and cutoff.
+    setFilterResonance(randInt(0, maxResonanceAt(type, cutoff)));
+    setFilterKeytrack(randInt(ranges.filterKeytrack.min, ranges.filterKeytrack.max));
     setFilterVowel(round(uniform(0, 4), 2));
     setFilter2Enabled(coin());
-    setFilter2Type(pick(filter2Types));
+    setFilter2Type(type2);
     setFilter2Cutoff(cutoff2);
-    setFilter2Resonance(round(uniform(0.1, maxResonanceAt(cutoff2)), 1));
+    setFilter2Resonance(randInt(0, maxResonanceAt(type2, cutoff2)));
+    setFilter2Keytrack(randInt(ranges.filter2Keytrack.min, ranges.filter2Keytrack.max));
     setFilter2Routing(coin() ? "serial" : "parallel");
   }
 
@@ -324,13 +311,13 @@ function roll(patch, { isLocked, center }) {
   }
 
   if (unlocked("group-texture")) {
-    const tone = Math.round(logUniform(400, 16000));
+    const tone = Math.round(logUniform(ranges.toneCutoff.min, ranges.toneCutoff.max));
     setDriveEnabled(coin());
     setDistortionType(pick(distortionTypes));
     setDrive(round(uniform(0, 1), 2));
     setFilterDrive(round(uniform(0, 1), 2));
     setToneCutoff(tone);
-    setToneResonance(round(uniform(0.1, Math.min(8, maxResonanceAt(tone))), 1));
+    setToneResonance(randInt(0, maxResonanceAt("lowpass", tone)));
   }
   if (unlocked("group-ott")) {
     setOttEnabled(coin());
@@ -349,15 +336,11 @@ function roll(patch, { isLocked, center }) {
   if (unlocked("group-chorus")) {
     setChorusEnabled(coin());
     setChorusMix(round(uniform(0, 1), 2));
-    // Its rate follows the BPM (the division); a free rate would be ignored.
-    setChorusSync(true);
     setChorusDivision(pick(divisions));
     setChorusDepthMs(round(uniform(0, 18), 1));
   }
   if (unlocked("group-delay")) {
     setDelayEnabled(coin());
-    // Its time follows the BPM (the division); a free time would be ignored.
-    setDelaySync(true);
     setDelayDivision(pick(delayDivisions));
     setDelayFeedback(round(uniform(0, 0.85), 2));
     setDelayMix(round(uniform(0, 0.75), 2));

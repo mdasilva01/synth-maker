@@ -1,5 +1,6 @@
 // Mini visuals for section headers. Every function returns display samples in
 // [0, 1] (0.5 = silence) so they can all be drawn by <WavePreview>.
+import { resonanceToNative } from "./resonance.js";
 import { getStageMagnitude } from "../audio/engine.js";
 import { createDriveCurve } from "./dsp.js";
 import { envelopeDisplaySamples, sampleShape, skewPhase, waveValueAt } from "./shapes.js";
@@ -141,7 +142,7 @@ function combMagnitude(frequency, combFrequency, feedback) {
 }
 
 function stageMagnitude(stage, frequency) {
-  if (stage.type === "comb") return combMagnitude(frequency, stage.cutoff, Math.min(0.95, stage.resonance / 19));
+  if (stage.type === "comb") return combMagnitude(frequency, stage.cutoff, Math.min(0.95, resonanceToNative("comb", stage.resonance) / 19));
   return getStageMagnitude(stage, frequency);
 }
 

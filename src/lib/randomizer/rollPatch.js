@@ -6,7 +6,8 @@
 // rolls within them. Pass `random` (for example seededRandom(42)) to roll
 // the same sound every time.
 
-import { clamp, maxResonanceAt, pick, rand, randInt } from "../helpers.js";
+import { clamp, pick, rand, randInt } from "../helpers.js";
+import { maxNativeResonanceAt, resonanceFromNative } from "../resonance.js";
 import {
   characterOptions,
   densityOptions,
@@ -22,13 +23,13 @@ import {
 import { drumRecipe } from "../drumPatches.js";
 import { fxRecipe } from "../fxPatches.js";
 import { applyDrumRecipe } from "../drumRecipe.js";
-import { addFilterEnvelope, addPitchDrop, getSpacePan, getTypeNoiseColor } from "../upgrade.js";
+import { addFilterEnvelope, getSpacePan, getTypeNoiseColor } from "../soundHelpers.js";
 import { builtInTables } from "../wavetables.js";
 import { createDefaultShapers, delayDivisions, nearestDivision, randomWaveShape, rollShaper } from "../shapes.js";
 import { modalMaterials, modalShapes } from "../modal.js";
 import { builtinSources, freeLfoRange, migrateLegacyModulation, sanitizeModulation } from "../modulation.js";
-import { cutMethods, findAudibleRegion, getSample } from "../sampleTables.js";
 import { collectChanges, seededRandom, withRandom } from "./rollKit.js";
+import { clampChanges } from "../ranges.js";
 import {
   characterProfiles,
   densityProfiles,
@@ -70,7 +71,7 @@ function shapeDrum(drum, { character = {}, motion = {}, space, lfo, delay, choru
   const length = character.decay ?? 1;
   // A recipe's `max` keeps Character from pushing its filter past where it
   // still sounds right (a hat above 10 kHz turns to fizz).
-  const cutoff = clamp(Math.round(drum.filter.cutoff * (character.filter ?? 1)), 40, drum.filter.max ?? 12000);
+  const cutoff = clamp(Math.round(drum.filter.cutoff * (character.filter ?? 1)), 80, drum.filter.max ?? 20000);
   const drive = clamp(drum.drive.amount + (character.drive ?? 0), 0, 1);
   const driveOn = drive > 0 && (drum.drive.enabled || (character.drive ?? 0) > 0);
   // Ring mod on pure noise only moves the hiss around, so it goes on drums
@@ -90,15 +91,16 @@ function shapeDrum(drum, { character = {}, motion = {}, space, lfo, delay, choru
       release: clamp(Number((drum.envelope.release * length).toFixed(3)), 0.005, 2),
     },
     pitch: drum.pitch && { ...drum.pitch, semitones: Number((drum.pitch.semitones * (motion.pitch ?? 1)).toFixed(1)) },
-    filter2: drum.filter2 && { ...drum.filter2, cutoff: clamp(Math.round(drum.filter2.cutoff * (character.filter ?? 1)), 40, 12000) },
+    filter2: drum.filter2 && { ...drum.filter2, cutoff: clamp(Math.round(drum.filter2.cutoff * (character.filter ?? 1)), 20, 20000) },
     filter: {
       ...drum.filter,
       cutoff,
-      resonance: Number(Math.min(drum.filter.resonance + (character.resonance ?? 0), maxResonanceAt(cutoff)).toFixed(1)),
+      resonance: Number(Math.min(drum.filter.resonance + (character.resonance ?? 0), maxNativeResonanceAt(cutoff)).toFixed(1)),
     },
     noise: {
       ...drum.noise,
-      level: Number((drum.noise.level * (character.noise ?? 1)).toFixed(3)),
+      // No louder than the Level control goes (0.3).
+      level: Number(Math.min(0.3, drum.noise.level * (character.noise ?? 1)).toFixed(3)),
       decay: Number((drum.noise.decay * length).toFixed(3)),
     },
     drive: {
@@ -106,7 +108,7 @@ function shapeDrum(drum, { character = {}, motion = {}, space, lfo, delay, choru
       amount: driveOn ? Number(drive.toFixed(2)) : 0,
       type: character.distortion ? pick(character.distortion) : drum.drive.type,
     },
-    tone: clamp(Math.round(drum.tone * (character.tone ?? 1)), 400, 16000),
+    tone: clamp(Math.round(drum.tone * (character.tone ?? 1)), 400, 20000),
     ring: addRing ? { mix: rand(0.12, 0.35, 2), ratio: pick(ringRatios) } : drum.ring,
     // Dry stays dry: Character's extra reverb scales with the room too.
     reverb: clamp(Number(((drum.reverb + (character.reverb ?? 0)) * roomFactor).toFixed(2)), 0, 0.6),
@@ -132,12 +134,13 @@ function shapeDrum(drum, { character = {}, motion = {}, space, lfo, delay, choru
  * @returns The changed fields, { fieldName: newValue }, ready for setPatch.
  */
 export function rollPatch(patch, { categories = null, isLocked = () => false, tempo = 120, random } = {}) {
-  return withRandom(random, () => roll(patch, { categories, isLocked, tempo }));
+  // Every number pulled into its range (lib/ranges.js): savable as rolled.
+  return clampChanges(withRandom(random, () => roll(patch, { categories, isLocked, tempo })));
 }
 
 function roll(patch, { categories, isLocked, tempo }) {
   const {
-    synthType, synthCharacter, synthMotion, synthSpace, oscillators, filterType, filterCutoff, modal, sample,
+    synthType, synthCharacter, synthMotion, synthSpace, oscillators, filterType, filterCutoff, modal,
     noiseEnabled, sourcesEnabled, oscillatorsEnabled,
   } = patch;
 
@@ -145,14 +148,14 @@ function roll(patch, { categories, isLocked, tempo }) {
   const { changes, setters } = collectChanges(patch);
   const {
     setOscillators, setAttack, setDecay, setSustain, setRelease, setFilterEnabled, setDriveEnabled, setFilterType,
-    setSourcesEnabled, setOscillatorsEnabled, setFilterCutoff, setFilterResonance, setFilterDrive, setFilterVowel,
+    setSourcesEnabled, setOscillatorsEnabled, setFilterCutoff, setFilterResonance, setFilterKeytrack, setFilter2Keytrack, setFilterDrive, setFilterVowel,
     setFilter2Enabled, setFilter2Type, setFilter2Cutoff, setFilter2Resonance, setFilter2Routing, setVoiceMode,
     setGlideTime, setOttEnabled, setOttDepth, setNoiseLevel, setNoiseFilterType, setNoiseColor, setNoiseResonance,
-    setNoiseSnap, setNoiseDecay, setDrive, setChorusMix, setChorusDepthMs, setDelayTime, setDelayFeedback, setDelayMix,
+    setNoiseSnap, setNoiseDecay, setDrive, setChorusMix, setChorusDepthMs, setDelayFeedback, setDelayMix,
     setDistortionType, setBitcrushBits, setBitcrushAmount, setRingModRatio, setRingModMix, setToneCutoff,
     setToneResonance, setReverbDecay, setReverbMix, setNoiseEnabled, setChorusEnabled, setDelayEnabled,
     setBitcrushEnabled, setRingModEnabled, setReverbEnabled, setSynthType, setSynthCharacter, setSynthMotion,
-    setSynthSpace, setNoteLength, setModal, setModulation, setDelaySync, setDelayDivision, setChorusSync, setChorusDivision, setSample,
+    setSynthSpace, setNoteLength, setModal, setModulation, setDelayDivision, setChorusDivision,
   } = setters;
   const setIfUnlocked = (setter, value, groupKey) => {
     if (!groupKey || !isLocked(groupKey)) setter(value);
@@ -177,13 +180,17 @@ function roll(patch, { categories, isLocked, tempo }) {
   // oscillators, envelope, voice, filter, noise, drive and tone, ring,
   // reverb, OTT, object and modulation, so the general roll below skips
   // those for drums and only rolls what the recipe leaves alone
-  // (bitcrush, delay and chorus amounts, the sampler's region).
+  // (bitcrush, delay and chorus amounts).
   // FX (lib/fxPatches) are recipes too, rolled and shaded the same way.
   const drum = drumRecipe(type, mode) ?? fxRecipe(type, mode);
   const density = pick(densityOptions).id;
   const register = pick(registerOptions).id;
   const chance = (p) => Math.random() < p;
 
+  // Named for what it is ("Dark Bass", "Metallic Kick"), so a kept or
+  // exported sound says what it was.
+  const labelOf = (options, id) => options.find((option) => option.id === id)?.label ?? id;
+  setters.setPatchName(`${labelOf(characterOptions, character)} ${labelOf(synthTypeOptions, type)}`);
   if (shouldRollAxis("type")) setSynthType(type);
   if (shouldRollAxis("character")) setSynthCharacter(character);
   if (shouldRollAxis("motion")) setSynthMotion(motion);
@@ -328,7 +335,8 @@ function roll(patch, { categories, isLocked, tempo }) {
       // Now and then a narrower pulse or a leaning wave.
       skew: chance(0.2) ? rand(-0.6, 0.6, 2) : 0,
       mod,
-      modAmount: mod === "fm" ? rand(0.5, 2 + 2 * wildness, 2) : mod === "sync" ? rand(1.5, 2.5 + wildness * 1.5, 2) : 2,
+      fmIndex: mod === "fm" ? rand(0.5, 2 + 2 * wildness, 2) : 2,
+      syncRatio: mod === "sync" ? rand(1.5, 2.5 + wildness * 1.5, 2) : 2,
       modRatio: mod === "fm" ? pick([1, 1, 2, 3, 0.5, 1.5]) : 1,
       ...(tableOn ? { type: "table", table: pick(builtInTables).id, tablePosition: rand(0, 1, 2) } : {}),
     };
@@ -380,7 +388,6 @@ function roll(patch, { categories, isLocked, tempo }) {
           semi: 0,
           detune: randInt(-detuneRange, detuneRange),
           gain: Number(nextGain.toFixed(2)),
-          phase: 0,
           pan: layerOn[index] ? getSpacePan(space, layerOn.slice(0, index).filter(Boolean).length, enabledCount) : 0,
           ...rollOscillatorExtras(index),
         };
@@ -400,15 +407,19 @@ function roll(patch, { categories, isLocked, tempo }) {
     setFilterEnabled(chance(0.95));
     setFilterType(nextFilterType);
     setFilterVowel(rand(0, 4, 2));
+    setFilterKeytrack(50);
+    setFilter2Keytrack(50);
 
     const secondFilter = chance(quality.secondFilterChance);
     setFilter2Enabled(secondFilter);
     if (secondFilter) {
       const cleanup = chance(0.6);
-      setFilter2Type(cleanup ? "highpass" : pick(["bandpass", "notch", "lowpass"]));
+      const filter2Type = cleanup ? "highpass" : pick(["bandpass", "notch", "lowpass"]);
+      setFilter2Type(filter2Type);
       const filter2Cutoff = cleanup ? randInt(60, type === "bass" ? 120 : 400) : randInt(400, 6000);
       setFilter2Cutoff(filter2Cutoff);
-      setFilter2Resonance(Math.min(rand(0.5, cleanup ? 2 : 8, 1), maxResonanceAt(filter2Cutoff)));
+      // Rolled in the type's own units, set in % (lib/resonance.js).
+      setFilter2Resonance(resonanceFromNative(filter2Type, Math.min(rand(0.5, cleanup ? 2 : 8, 1), maxNativeResonanceAt(filter2Cutoff))));
       setFilter2Routing(chance(0.75) ? "serial" : "parallel");
     }
   }
@@ -442,7 +453,10 @@ function roll(patch, { categories, isLocked, tempo }) {
   const rolledCutoff = drum ? filterCutoff : randInt(Math.min(...scaledCutoff), Math.max(...scaledCutoff));
   const nextCutoff = isLocked("group-filter") ? filterCutoff : thinBandpass ? Math.min(rolledCutoff, 2800) : rolledCutoff;
   if (!drum) setIfUnlocked(setFilterCutoff, nextCutoff, "group-filter");
-  if (!drum) setIfUnlocked(setFilterResonance, clamp(rand(typeProfile.resonance[0], Math.min(typeProfile.resonance[1], quality.filterResonanceCap), 1) + characterProfile.resonanceAdd, 0.1, maxResonanceAt(nextCutoff)), "group-filter");
+  // Resonance is rolled in the filter type's own units (the profiles' numbers
+  // are), then set in % (lib/resonance.js).
+  const nativeResonance = drum ? 0 : clamp(rand(typeProfile.resonance[0], Math.min(typeProfile.resonance[1], quality.filterResonanceCap), 1) + characterProfile.resonanceAdd, 0.1, maxNativeResonanceAt(nextCutoff));
+  if (!drum) setIfUnlocked(setFilterResonance, resonanceFromNative(nextFilterType, nativeResonance), "group-filter");
 
   const allowedMotionTargets = motionProfile.targets.filter((target) => typeProfile.lfoTargets.includes(target) || target === "off");
   const nextTarget = pick(allowedMotionTargets.length > 0 ? allowedMotionTargets : ["off"]);
@@ -465,7 +479,7 @@ function roll(patch, { categories, isLocked, tempo }) {
     const color = getTypeNoiseColor(type, nextCutoff);
     setNoiseFilterType(color.noiseFilterType);
     setNoiseColor(color.noiseColor);
-    setNoiseResonance(color.noiseResonance);
+    setNoiseResonance(resonanceFromNative(color.noiseFilterType, color.noiseResonance));
     setNoiseSnap("off");
     // Plucks and short sounds sometimes get noise that fades before the
     // note does; everything else lasts as long as the note. (Drum
@@ -484,8 +498,6 @@ function roll(patch, { categories, isLocked, tempo }) {
   // Rolled as a time that suits the sound (a short slap, a longer echo),
   // then played as the nearest note length at the current BPM.
   const rolledDelay = spaceProfile.delayTime ? rand(...spaceProfile.delayTime, 2) : rand(0.05, type === "pluck" ? 0.42 : 0.65, 2);
-  setIfUnlocked(setDelayTime, rolledDelay, "group-delay");
-  setIfUnlocked(setDelaySync, true, "group-delay");
   setIfUnlocked(setDelayDivision, nearestDivision(rolledDelay, tempo, delayDivisions), "group-delay");
   setIfUnlocked(setDelayFeedback, effectOn.delay ? rand(...spaceProfile.delayFeedback, 2) : 0, "group-delay");
   setIfUnlocked(setDelayMix, effectOn.delay ? rand(...spaceProfile.delayMix, 2) : 0, "group-delay");
@@ -495,10 +507,10 @@ function roll(patch, { categories, isLocked, tempo }) {
   // Any of the control's ratios (0.5 to 8 times the note).
   setIfUnlocked(setRingModRatio, pick(ringRatios), "group-ring");
   setIfUnlocked(setRingModMix, effectOn.ring ? rand(0.04, profile.ringMax, 2) : 0, "group-ring");
-  const nextToneCutoff = clamp(Math.round(randInt(type === "bass" ? 800 : quality.toneCutoffMin, 12000) * characterProfile.toneScale), 400, 16000);
+  const nextToneCutoff = clamp(Math.round(randInt(type === "bass" ? 800 : quality.toneCutoffMin, 12000) * characterProfile.toneScale), 400, 20000);
   if (!drum) setIfUnlocked(setToneCutoff, nextToneCutoff, "group-texture");
 
-  if (!drum) setIfUnlocked(setToneResonance, Math.min(rand(0.2, quality.toneResonanceMax, 1), maxResonanceAt(nextToneCutoff)), "group-texture");
+  if (!drum) setIfUnlocked(setToneResonance, resonanceFromNative("lowpass", Math.min(rand(0.2, quality.toneResonanceMax, 1), maxNativeResonanceAt(nextToneCutoff))), "group-texture");
 
   setIfUnlocked(setReverbDecay, rand(...spaceProfile.reverbDecay, 2), "group-reverb");
   setIfUnlocked(setReverbMix, effectOn.reverb ? rand(...spaceProfile.reverbMix, 2) : 0, "group-reverb");
@@ -531,25 +543,6 @@ function roll(patch, { categories, isLocked, tempo }) {
     });
   }
 
-  // The sampler: never its audio or its on/off; a new region of the
-  // audible part, frame count, cut and Position.
-  const recording = getSample(sample.sampleId);
-  if (recording && !isLocked("group-sample")) {
-    const audible = findAudibleRegion(recording);
-    const span = audible.end - audible.start;
-    const length = Math.min(span, rand(Math.min(0.1, span), Math.min(3, span), 3));
-    const start = audible.start + Math.random() * Math.max(0, span - length);
-    setSample({
-      ...sample,
-      start,
-      end: start + length,
-      frames: pick([16, 32, 64, 64, 128]),
-      method: pick(cutMethods)[0],
-      position: rand(0, 1, 2),
-    });
-  }
-
-  setIfUnlocked(setChorusSync, true, "group-chorus");
   setIfUnlocked(setChorusDivision, pick(["4/1", "2/1", "1/1", "1/2", "1/4"]), "group-chorus");
 
   if (!drum && !isLocked("group-ott")) {
@@ -597,7 +590,6 @@ function roll(patch, { categories, isLocked, tempo }) {
     }
     // Formant and comb filters have no cutoff for an envelope to sweep.
     if (nextFilterType !== "formant" && nextFilterType !== "comb") generated = addFilterEnvelope(generated, filterEnvelope).modulation;
-    generated = addPitchDrop(generated, type);
     setModulation((current) =>
       sanitizeModulation({
         modulators: generated.modulators,

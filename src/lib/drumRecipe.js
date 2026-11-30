@@ -1,5 +1,6 @@
 // Applying a drum recipe (lib/drumPatches) to the patch.
 
+import { resonanceFromNative } from "./resonance.js";
 import { builtinSources, sanitizeModulation } from "./modulation.js";
 import { drumModulation } from "./drumPatches.js";
 
@@ -8,7 +9,7 @@ import { drumModulation } from "./drumPatches.js";
 export function applyDrumRecipe(drum, setters, isLocked) {
   const {
     setOscillators, setAttack, setDecay, setSustain, setRelease, setVoiceMode, setFilterEnabled, setFilterType, setFilterCutoff,
-    setNoteLength, setFilterResonance, setFilterDrive, setFilter2Enabled, setFilter2Type, setFilter2Cutoff, setFilter2Resonance, setFilter2Routing, setNoiseEnabled, setNoiseLevel, setNoiseFilterType, setNoiseColor,
+    setNoteLength, setFilterResonance, setFilterKeytrack, setFilter2Keytrack, setFilterDrive, setFilter2Enabled, setFilter2Type, setFilter2Cutoff, setFilter2Resonance, setFilter2Routing, setNoiseEnabled, setNoiseLevel, setNoiseFilterType, setNoiseColor,
     setNoiseResonance, setNoiseSnap, setNoiseDecay, setDriveEnabled, setDrive, setDistortionType, setToneCutoff, setToneResonance,
     setRingModEnabled, setRingModMix, setRingModRatio, setChorusEnabled, setDelayEnabled, setReverbEnabled, setReverbMix,
     setReverbDecay, setOttEnabled, setModal, setModulation,
@@ -37,14 +38,17 @@ export function applyDrumRecipe(drum, setters, isLocked) {
     setFilterEnabled(drum.filter.enabled);
     setFilterType(drum.filter.type);
     setFilterCutoff(drum.filter.cutoff);
-    setFilterResonance(drum.filter.resonance);
+    // Recipes write resonance in each type's own units; the patch holds %.
+    setFilterResonance(resonanceFromNative(drum.filter.type, drum.filter.resonance));
+    setFilterKeytrack(50);
+    setFilter2Keytrack(50);
     setFilterDrive(0);
     // A second filter only where the recipe has one (hats and cymbals).
     setFilter2Enabled(Boolean(drum.filter2));
     if (drum.filter2) {
       setFilter2Type(drum.filter2.type);
       setFilter2Cutoff(drum.filter2.cutoff);
-      setFilter2Resonance(drum.filter2.resonance);
+      setFilter2Resonance(resonanceFromNative(drum.filter2.type, drum.filter2.resonance));
       setFilter2Routing("serial");
     }
   }
@@ -53,7 +57,7 @@ export function applyDrumRecipe(drum, setters, isLocked) {
     setNoiseLevel(drum.noise.level);
     setNoiseFilterType(drum.noise.filterType);
     setNoiseColor(drum.noise.color);
-    setNoiseResonance(drum.noise.resonance);
+    setNoiseResonance(resonanceFromNative(drum.noise.filterType, drum.noise.resonance));
     setNoiseSnap(drum.noise.snap);
     setNoiseDecay(drum.noise.decay);
   }
@@ -62,7 +66,7 @@ export function applyDrumRecipe(drum, setters, isLocked) {
     setDrive(drum.drive.amount);
     setDistortionType(drum.drive.type);
     setToneCutoff(drum.tone);
-    setToneResonance(0.7);
+    setToneResonance(resonanceFromNative("lowpass", 0.7));
   }
   if (!isLocked("group-ring")) {
     setRingModEnabled(Boolean(drum.ring));

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { control, ranges } from "../lib/ranges.js";
 import { Plus, X } from "lucide-react";
 import { Section } from "./Section.jsx";
 import { SliderControl } from "./Controls.jsx";
@@ -220,10 +221,10 @@ export function ModulatorsPanel({ modulation, oscillators = [], onChange, getPla
                   <>
                     <WavePreview className="wave-preview large" width={320} height={70} values={previewValues(modulator)} />
                     <div className="param-grid">
-                      <SliderControl info="envAttack" label="Attack" value={modulator.attack} min={0.001} max={4} unit="s" decimals={3} log disabled={disabled} onChange={(attack) => set({ attack })} />
-                      <SliderControl info="envDecay" label="Decay" value={modulator.decay} min={0.001} max={4} unit="s" decimals={3} log disabled={disabled} onChange={(decay) => set({ decay })} />
-                      <SliderControl info="envSustain" label="Sustain" value={modulator.sustain} min={0} max={1} step={0.01} decimals={2} disabled={disabled} onChange={(sustain) => set({ sustain })} />
-                      <SliderControl info="envRelease" label="Release" value={modulator.release} min={0.01} max={6} unit="s" decimals={2} log disabled={disabled} onChange={(release) => set({ release })} />
+                      <SliderControl info="envAttack" {...control(ranges.envelope.attack)} label="Attack" value={modulator.attack} disabled={disabled} onChange={(attack) => set({ attack })} />
+                      <SliderControl info="envDecay" {...control(ranges.envelope.decay)} label="Decay" value={modulator.decay} disabled={disabled} onChange={(decay) => set({ decay })} />
+                      <SliderControl info="envSustain" {...control(ranges.envelope.sustain)} label="Sustain" value={modulator.sustain} disabled={disabled} onChange={(sustain) => set({ sustain })} />
+                      <SliderControl info="envRelease" {...control(ranges.envelope.release)} label="Release" value={modulator.release} disabled={disabled} onChange={(release) => set({ release })} />
                     </div>
                   </>
                 ) : (

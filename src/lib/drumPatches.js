@@ -6,9 +6,10 @@
 // Pitches assume you play around C4: the kick sits two octaves down
 // (about 50-65 Hz), snare and tom bodies one octave down.
 
+import { resonanceFromNative } from "./resonance.js";
 import { createDefaultModal, modalMaterials, modalShapes } from "./modal.js";
 import { createEnvelope, createLfo, freeLfoRange } from "./modulation.js";
-import { soundVersion } from "./upgrade.js";
+import { soundVersion } from "./soundHelpers.js";
 
 const rand = (min, max) => min + Math.random() * (max - min);
 const round = (value, digits = 3) => Number(value.toFixed(digits));
@@ -57,7 +58,7 @@ export function drumModulation(recipe) {
   return { modulators, routes };
 }
 
-export const layer = (changes) => ({ type: "sine", octave: 0, semi: 0, detune: 0, gain: 0.5, pan: 0, unison: 1, mod: "none", modAmount: 2, modRatio: 1, ...changes });
+export const layer = (changes) => ({ type: "sine", octave: 0, semi: 0, detune: 0, gain: 0.5, pan: 0, unison: 1, mod: "none", fmIndex: 2, syncRatio: 2, modRatio: 1, ...changes });
 const noNoise = { enabled: false, level: 0, filterType: "bandpass", color: 2500, resonance: 0.8, snap: "off", decay: 0 };
 
 // The patch for one percussive type, or null for other types. `mode` is
@@ -129,7 +130,7 @@ function buildRecipe(type, mode) {
       // struck metal plate gives the dense, gong-like cluster; the ring-
       // modulated squares add some clang on top, softer than on a hat; the
       // noise is the wash. Filtered wide, so it keeps its body.
-      oscillators: [layer({ type: "square", octave: 1, gain: 0.18, mod: "fm", modAmount: roll(1.5, 4, 1), modRatio: pick([1.5, 3]) }), layer({ type: "square", octave: 2, detune: roll(20, 45, 0), gain: 0.12 })],
+      oscillators: [layer({ type: "square", octave: 1, gain: 0.18, mod: "fm", fmIndex: roll(1.5, 4, 1), modRatio: pick([1.5, 3]) }), layer({ type: "square", octave: 2, detune: roll(20, 45, 0), gain: 0.12 })],
       // Always metal, whatever the Character (a wood cymbal isn't one).
       objectMaterialFixed: true,
       object: { shape: plate.shape, material: "metal", strikeU: plate.strike[0], strikeV: plate.strike[1], hardness: roll(0.6, 0.85, 2), decay: round(decay / 2.4, 2), level: roll(0.3, 0.5, 2), stretch: 0 },
@@ -150,7 +151,7 @@ function buildRecipe(type, mode) {
     return {
       // Square waves ring-modulated at an inharmonic ratio: the clangorous,
       // metallic partials of an 808 hat, not plain hiss.
-      oscillators: [layer({ type: "square", octave: 2, gain: 0.3, mod: "fm", modAmount: roll(2, 6, 1), modRatio: pick([1.5, 3]) }), layer({ type: "square", octave: 2, detune: roll(20, 45, 0), gain: 0.22 })],
+      oscillators: [layer({ type: "square", octave: 2, gain: 0.3, mod: "fm", fmIndex: roll(2, 6, 1), modRatio: pick([1.5, 3]) }), layer({ type: "square", octave: 2, detune: roll(20, 45, 0), gain: 0.22 })],
       envelope: { attack: 0.001, decay, sustain: 0, release: round(decay * 0.6) },
       pitch: null,
       // The 808's path: a wide bandpass keeps the band where the clang lives
@@ -189,7 +190,7 @@ function buildRecipe(type, mode) {
       filter: { enabled: true, type: "bandpass", cutoff: logRoll(900, 2200), resonance: roll(1, 3, 1) },
       noise: { enabled: true, level: roll(0.06, 0.14), filterType: "bandpass", color: logRoll(2500, 5000), resonance: 1.2, snap: "off", decay: roll(0.003, 0.008) },
       drive: { enabled: true, amount: roll(0.05, 0.2 + grit * 0.2, 2), type: "softClip" },
-      tone: 16000,
+      tone: 20000,
       reverb: roll(0, 0.12, 2),
     };
   }
@@ -202,7 +203,7 @@ function buildRecipe(type, mode) {
       oscillators: [layer({ type: "sine", octave: 0, gain: roll(0.12, 0.25, 2) })],
       envelope: { attack: 0.001, decay, sustain: 0, release: round(decay * 0.6) },
       pitch: pitchDrop(roll(2, 7, 0), roll(0.02, 0.06)),
-      filter: { enabled: false, type: "lowpass", cutoff: 12000, resonance: 0.7 },
+      filter: { enabled: false, type: "lowpass", cutoff: 20000, resonance: 0.7 },
       noise: noNoise,
       object: {
         shape: shape.id,
@@ -214,7 +215,7 @@ function buildRecipe(type, mode) {
         level: roll(0.5, 0.8, 2),
       },
       drive: { enabled: grit > 0, amount: roll(0, 0.15 + grit * 0.2, 2), type: "softClip" },
-      tone: logRoll(6000, 16000),
+      tone: logRoll(6000, 20000),
       reverb: roll(0.05, 0.2, 2),
     };
   }
@@ -227,7 +228,7 @@ function buildRecipe(type, mode) {
 // take neutral values.
 export function recipeToSound(recipe, { tempo = 120 } = {}) {
   const oscillators = Array.from({ length: 8 }, (_, index) => {
-    const base = { id: index + 1, enabled: false, added: false, type: "sine", octave: 0, semi: 0, detune: 0, gain: 0.3, pan: 0, phase: 0, unison: 1, unisonSpread: 20, skew: 0, mod: "none", modAmount: 2, modRatio: 1, table: "harmonics", tablePosition: 0 };
+    const base = { id: index + 1, enabled: false, added: false, type: "sine", octave: 0, semi: 0, detune: 0, gain: 0.3, pan: 0, unison: 1, unisonSpread: 20, skew: 0, mod: "none", fmIndex: 2, syncRatio: 2, modRatio: 1, table: "harmonics", tablePosition: 0 };
     return recipe.oscillators[index] ? { ...base, ...recipe.oscillators[index], enabled: true, added: true } : base;
   });
   const modulation = drumModulation(recipe);
@@ -238,13 +239,16 @@ export function recipeToSound(recipe, { tempo = 120 } = {}) {
     filterEnabled: recipe.filter.enabled,
     filterType: recipe.filter.type,
     filterCutoff: recipe.filter.cutoff,
-    filterResonance: recipe.filter.resonance,
+    // Recipes write resonance in each type's own units; a sound holds %.
+    filterResonance: resonanceFromNative(recipe.filter.type, recipe.filter.resonance),
+    filterKeytrack: 50,
     filterDrive: 0,
     filterVowel: 0,
     filter2Enabled: Boolean(recipe.filter2),
     filter2Type: recipe.filter2?.type ?? "highpass",
     filter2Cutoff: recipe.filter2?.cutoff ?? 100,
-    filter2Resonance: recipe.filter2?.resonance ?? 0.7,
+    filter2Resonance: resonanceFromNative(recipe.filter2?.type ?? "highpass", recipe.filter2?.resonance ?? 0.7),
+    filter2Keytrack: 50,
     filter2Routing: "serial",
     voiceMode: "poly",
     glideTime: 0,
@@ -255,14 +259,14 @@ export function recipeToSound(recipe, { tempo = 120 } = {}) {
     noiseLevel: recipe.noise.level,
     noiseFilterType: recipe.noise.filterType,
     noiseColor: recipe.noise.color,
-    noiseResonance: recipe.noise.resonance,
+    noiseResonance: resonanceFromNative(recipe.noise.filterType, recipe.noise.resonance),
     noiseSnap: recipe.noise.snap,
     noiseDecay: recipe.noise.decay,
     driveEnabled: recipe.drive.enabled,
     drive: recipe.drive.amount,
     distortionType: recipe.drive.type,
     toneCutoff: recipe.tone,
-    toneResonance: 0.7,
+    toneResonance: resonanceFromNative("lowpass", 0.7),
     bitcrushEnabled: false,
     bitcrushBits: 16,
     bitcrushAmount: 0,
@@ -271,15 +275,11 @@ export function recipeToSound(recipe, { tempo = 120 } = {}) {
     ringModMix: recipe.ring?.mix ?? 0,
     chorusEnabled: false,
     chorusMix: 0,
-    chorusRate: 1,
     chorusDepthMs: 4,
-    chorusSync: true,
     chorusDivision: "1/4",
     delayEnabled: false,
     delayMix: 0,
-    delayTime: 0.25,
     delayFeedback: 0,
-    delaySync: true,
     delayDivision: "1/8",
     reverbEnabled: recipe.reverb > 0,
     reverbMix: recipe.reverb,

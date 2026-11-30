@@ -11,6 +11,7 @@
 // The strike point is stored in the same coordinates.
 
 import { clamp } from "./helpers.js";
+import { inRange, ranges } from "./ranges.js";
 
 export const modalShapes = [
   // strike: where a player would usually hit it (applied when switching shape).
@@ -49,17 +50,17 @@ export function createDefaultModal() {
 export function sanitizeModal(value) {
   const fallback = createDefaultModal();
   if (!value || typeof value !== "object") return fallback;
-  const number = (key, min, max) => clamp(Number.isFinite(Number(value[key])) ? Number(value[key]) : fallback[key], min, max);
+  const number = (key) => inRange(ranges.object[key], value[key], fallback[key]);
   return {
     enabled: Boolean(value.enabled),
     shape: modalShapes.some((shape) => shape.id === value.shape) ? value.shape : fallback.shape,
     material: modalMaterials.some((material) => material.id === value.material) ? value.material : fallback.material,
-    strikeU: number("strikeU", 0, 1),
-    strikeV: number("strikeV", 0, 1),
-    hardness: number("hardness", 0, 1),
-    decay: number("decay", 0.1, 4),
-    stretch: number("stretch", -0.5, 0.5),
-    level: number("level", 0, 1),
+    strikeU: number("strikeU"),
+    strikeV: number("strikeV"),
+    hardness: number("hardness"),
+    decay: number("decay"),
+    stretch: number("stretch"),
+    level: number("level"),
   };
 }
 

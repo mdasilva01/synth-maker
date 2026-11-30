@@ -2,6 +2,7 @@
 // plays: formulas (as TeX) with this patch's numbers, and the modulation
 // values at a moment of the note. The graphs come from the engine itself
 // (renderStageTaps); this file only explains them.
+import { resonanceToNative } from "./resonance.js";
 import { getActiveRoutes, getCurveLength, getLfoRate, getModTarget, getModulatorLabel, getSourceInfo, sampleLfo } from "../lib/modulation.js";
 import { getModalSpectrum, modalMaterials, modalShapes } from "../lib/modal.js";
 import { sampleShape } from "./shapes.js";
@@ -114,10 +115,12 @@ const distortionCurves = {
   fuzz: (a, drive) => String.raw`y = \operatorname{sign}(x)\big(1 - e^{-${n(1 + drive * 80, 1)}|x|}\big)`,
 };
 
+// `resonance` is 0–100 % (lib/resonance.js); the formulas show its units.
 function filterFormula(type, cutoff, resonance) {
-  if (type === "formant") return String.raw`H = \sum_{i=1}^{3} \ell_i\,\text{BP}(F_i, Q = ${n(4 + resonance * 1.4, 1)})`;
-  if (type === "comb") return String.raw`y(t) = 0.6\big(x(t) + y_d\big),\ y_d = x(t - D) + ${n(clamp(resonance / 19, 0, 0.95))}\,y_d(t - D)`;
-  const q = type === "bandpass" ? n(resonance, 2) : n(10 ** (resonance / 20), 2);
+  const native = resonanceToNative(type, resonance);
+  if (type === "formant") return String.raw`H = \sum_{i=1}^{3} \ell_i\,\text{BP}(F_i, Q = ${n(4 + native * 1.4, 1)})`;
+  if (type === "comb") return String.raw`y(t) = 0.6\big(x(t) + y_d\big),\ y_d = x(t - D) + ${n(clamp(native / 19, 0, 0.95))}\,y_d(t - D)`;
+  const q = type === "bandpass" || type === "notch" ? n(native, 2) : n(10 ** (native / 20), 2);
   const core = String.raw`\sqrt{(1-x^2)^2 + (x/Q)^2}`;
   const top = type === "highpass" ? "x^2" : type === "bandpass" ? "x/Q" : type === "notch" ? "|1-x^2|" : "1";
   return String.raw`|H(f)| = \frac{${top}}{${core}},\ \ x = \frac{f}{c},\ Q = ${q}`;
@@ -227,7 +230,7 @@ export function buildFormulaTree(sound, context, t, { ottDepth = 0 } = {}) {
     const isTable = osc.type === "table";
     const skewed = Math.abs(osc.skew ?? 0) > 0.001;
     const wave = String.raw`${isTable ? String.raw`T_\text{${tableName(osc)}}` : String.raw`w_\text{${osc.type}}`}${skewed ? String.raw`\circ\phi` : ""}`;
-    const phase = osc.mod === "fm" && osc.modAmount > 0 ? String.raw`2\pi \!\int\! \big(f + ${n(osc.modAmount)} f_m \sin 2\pi f_m t\big)dt` : String.raw`2\pi\,${n(frequency, 2)}\,t`;
+    const phase = osc.mod === "fm" && osc.fmIndex > 0 ? String.raw`2\pi \!\int\! \big(f + ${n(osc.fmIndex)} f_m \sin 2\pi f_m t\big)dt` : String.raw`2\pi\,${n(frequency, 2)}\,t`;
     const children = [
       { id: `osc${osc.id}-f`, title: "f", tex: String.raw`${n(f0, 2)} \cdot 2^{${osc.octave}}${semi ? String.raw` \cdot 2^{${semi}/12}` : ""} \cdot 2^{${osc.detune}/1200} = ${n(frequency, 2)}\ \text{Hz}` },
       isTable
@@ -243,8 +246,8 @@ export function buildFormulaTree(sound, context, t, { ottDepth = 0 } = {}) {
       children.push({ id: `osc${osc.id}-skew`, title: "shape", tex: String.raw`\theta \to \phi(\theta) = \begin{cases} \pi\theta / (2\pi \cdot ${middle}) & \theta < 2\pi \cdot ${middle} \\ \pi + \pi(\theta - 2\pi \cdot ${middle}) / (2\pi(1 - ${middle})) & \text{otherwise} \end{cases}` });
     }
     if (unison > 1) children.push({ id: `osc${osc.id}-u`, title: "unison", tex: String.raw`${unison}\ \text{copies},\ f_i = f \cdot 2^{${n(osc.unisonSpread ?? 20, 0)}(i/${unison - 1} - 1/2)/1200}` });
-    if (osc.mod === "fm") children.push({ id: `osc${osc.id}-fm`, title: "FM", tex: String.raw`f_m = ${n(osc.modRatio || 1)} f,\ \ \text{index } I = ${n(osc.modAmount)}` });
-    if (osc.mod === "sync") children.push({ id: `osc${osc.id}-sync`, title: "sync", tex: String.raw`\text{runs at } ${n(Math.max(1, osc.modAmount))} f,\ \text{restarts every } 1/f` });
+    if (osc.mod === "fm") children.push({ id: `osc${osc.id}-fm`, title: "FM", tex: String.raw`f_m = ${n(osc.modRatio || 1)} f,\ \ \text{index } I = ${n(osc.fmIndex)}` });
+    if (osc.mod === "sync") children.push({ id: `osc${osc.id}-sync`, title: "sync", tex: String.raw`\text{runs at } ${n(osc.syncRatio)} f,\ \text{restarts every } 1/f` });
     if (Math.abs(osc.pan || 0) > 0.01) children.push({ id: `osc${osc.id}-pan`, title: "pan", tex: String.raw`p = ${n(osc.pan)}` });
     return { id: `osc${osc.id}`, title: `osc${index + 1}(t)`, note: `Osc ${osc.id}`, tex: String.raw`${n(osc.gain)} \cdot ${wave}\big(${phase}\big)`, children };
   });
@@ -379,7 +382,7 @@ export function buildFormulaTree(sound, context, t, { ottDepth = 0 } = {}) {
   if (sound.ringModEnabled && sound.ringModMix > 0.001) {
     toneChildren.push({ id: "ring", title: "ring", tex: String.raw`y = ${n(1 - sound.ringModMix)}\,x + ${n(sound.ringModMix)}\,x \sin(2\pi \cdot ${n(sound.ringModRatio)} f_\text{low} t)` });
   }
-  const toneOn = driveOn && (sound.toneCutoff < 15500 || sound.toneResonance > 1);
+  const toneOn = driveOn && (sound.toneCutoff < 20000 || sound.toneResonance > 0);
   if (toneOn) toneChildren.push({ id: "tonef", title: "tone", tex: filterFormula("lowpass", sound.toneCutoff, sound.toneResonance), value: `${n(sound.toneCutoff, 0)} Hz` });
   const toneNode = {
     id: "tone",

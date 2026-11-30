@@ -1,10 +1,9 @@
 // The synth's fixed lists (wave types, filter types, randomizer options,
 // lock groups, note names) and the starting patch: what Reset goes back to
-// and what the patch store starts from. Moved out of App.jsx unchanged.
+// and what the patch store starts from.
 
 import { createDefaultModal } from "./modal.js";
 import { createDefaultRoutes } from "./modulation.js";
-import { createDefaultSample } from "./sampleTables.js";
 
 export const waveTypes = ["sine", "saw", "square", "triangle", "draw", "table"];
 export const filterTypes = ["lowpass", "highpass", "bandpass", "formant", "comb"];
@@ -95,7 +94,7 @@ export const effectLockKeys = ["group-ott", "group-texture", "group-crush", "gro
 export const voiceLockKeys = ["group-voice", "group-envelope"];
 export const modulationLockKeys = ["group-modulators", "group-routing"];
 // The locks each group's padlock sets at once.
-export const sourceLockKeys = ["group-oscillators", "group-noise", "group-object", "group-sample"];
+export const sourceLockKeys = ["group-oscillators", "group-noise", "group-object"];
 export const shapingLockKeys = [...voiceLockKeys, "group-filter", ...modulationLockKeys];
 export const noiseFilterTypes = [["lowpass", "Low"], ["bandpass", "Band"], ["highpass", "High"]];
 export const noiseSnaps = [["off", "Off"], ["snare", "Snare"], ["clap", "Clap"]];
@@ -120,63 +119,6 @@ export const rootOptions = [
   ["B", "B"],
 ];
 export const maxLiveVoices = 10;
-// The Reset button's starting point: a single plain sine and nothing else.
-export const initPatch = {
-  version: 3,
-  name: "Init",
-  oscillators: Array.from({ length: 8 }, (_, index) => ({
-    enabled: index === 0,
-    added: index === 0,
-    type: "sine",
-    octave: 0,
-    semi: 0,
-    detune: 0,
-    gain: index === 0 ? 0.5 : 0.2,
-    pan: 0,
-    unison: 1,
-    unisonSpread: 20,
-    skew: 0,
-    mod: "none",
-    modAmount: 2,
-    modRatio: 1,
-    table: "harmonics",
-    tablePosition: 0,
-  })),
-  envelope: { attack: 0.01, decay: 0.2, sustain: 0.8, release: 0.3 },
-  filter: {
-    type: "lowpass",
-    cutoff: 12000,
-    resonance: 0.7,
-    drive: 0,
-    vowel: 0,
-    filter2: { enabled: false, type: "highpass", cutoff: 180, resonance: 0.7, routing: "serial" },
-  },
-  voice: { mode: "poly", glide: 0.08 },
-  modulation: { version: 2, modulators: [], routes: createDefaultRoutes() },
-  modifiers: {
-    noiseLevel: 0,
-    noise: { filterType: "bandpass", color: 2500, resonance: 0.8, snap: "off" },
-    drive: 0,
-    distortionType: "softClip",
-    bitcrushBits: 16,
-    bitcrushAmount: 0,
-    ringModRatio: 1,
-    ringModMix: 0,
-    toneCutoff: 16000,
-    toneResonance: 0.7,
-    chorusMix: 0,
-    chorusRate: 0.8,
-    chorusDepthMs: 4,
-    delayTime: 0.25,
-    delayFeedback: 0,
-    delayMix: 0,
-    reverbDecay: 1.2,
-    reverbMix: 0,
-    ott: { enabled: false, depth: 0.5 },
-    enabled: { noise: false, chorus: false, delay: false, bitcrush: false, ringMod: false, reverb: false },
-  },
-};
-
 // `added` puts an oscillator slot in the list; `enabled` is its On/Off switch,
 // so a slot can be switched off without disappearing.
 export function withAddedFlags(oscillators) {
@@ -184,11 +126,12 @@ export function withAddedFlags(oscillators) {
 }
 
 // Unison copies, FM/sync modulation, and the wavetable (for Table waves).
-// How long a note plays: "key" while the key is held (the usual), or a
-// fixed length at the BPM, whatever the key does (risers, one-shots).
+// How long a note plays: "key" while the key is held (the usual), or at
+// least a length at the BPM, longer while the key is held (so a tap plays a
+// whole riser).
 export const noteLengths = ["key", "1/16", "1/8", "1/4", "1/2", "1/1", "2/1", "4/1", "8/1"];
 
-export const oscillatorDefaults = { semi: 0, pan: 0, unison: 1, unisonSpread: 20, skew: 0, mod: "none", modAmount: 2, modRatio: 1, table: "harmonics", tablePosition: 0 };
+export const oscillatorDefaults = { semi: 0, pan: 0, unison: 1, unisonSpread: 20, skew: 0, mod: "none", fmIndex: 2, syncRatio: 2, modRatio: 1, table: "harmonics", tablePosition: 0 };
 
 // The starting sound: one plain sine; the other slots wait in reserve.
 export const initialOscillators = withAddedFlags(
@@ -204,7 +147,7 @@ export const initialPatchState = {
   sustain: 0.8,
   release: 0.3,
   // Master switches for the three groups, then for the categories in them
-  // (the Object's is modal.enabled, the Sample's sample.enabled).
+  // (the Object's is modal.enabled).
   sourcesEnabled: true,
   shapingEnabled: true,
   oscillatorsEnabled: true,
@@ -214,14 +157,17 @@ export const initialPatchState = {
   effectsEnabled: true,
   filterEnabled: true,
   filterType: "lowpass",
-  filterCutoff: 12000,
-  filterResonance: 0.7,
+  // Resonance and key tracking in % (lib/resonance.js); the filter wide open.
+  filterCutoff: 20000,
+  filterResonance: 3,
+  filterKeytrack: 50,
   filterDrive: 0,
   filterVowel: 0,
   filter2Enabled: false,
   filter2Type: "highpass",
   filter2Cutoff: 180,
-  filter2Resonance: 0.7,
+  filter2Resonance: 3,
+  filter2Keytrack: 50,
   filter2Routing: "serial",
   voiceMode: "poly",
   glideTime: 0.08,
@@ -231,31 +177,26 @@ export const initialPatchState = {
   noiseLevel: 0,
   noiseFilterType: "bandpass",
   noiseColor: 2550,
-  noiseResonance: 0.8,
+  noiseResonance: 13,
   noiseSnap: "off",
   // Seconds for the noise to fade on its own (0: it lasts as long as the note).
   noiseDecay: 0,
   driveEnabled: true,
   drive: 0,
   chorusMix: 0,
-  chorusRate: 0.65,
   chorusDepthMs: 4,
-  // Chorus rate and delay time always follow the BPM (the Hz/seconds
-  // values are only read to convert older patches).
-  chorusSync: true,
+  // The chorus's sweep and the delay's time follow the BPM.
   chorusDivision: "1/1",
-  delayTime: 0.22,
   delayFeedback: 0,
   delayMix: 0,
-  delaySync: true,
   delayDivision: "1/8D",
   distortionType: "softClip",
   bitcrushBits: 12,
   bitcrushAmount: 0,
   ringModRatio: 1,
   ringModMix: 0,
-  toneCutoff: 16000,
-  toneResonance: 0.7,
+  toneCutoff: 20000,
+  toneResonance: 3,
   reverbDecay: 1.6,
   reverbMix: 0,
   noiseEnabled: false,
@@ -270,8 +211,6 @@ export const initialPatchState = {
   synthSpace: "room",
   patchName: "Sine",
   modal: createDefaultModal(),
-  // The sampler: settings only; its audio is held in lib/sampleTables.js.
-  sample: createDefaultSample(),
   // Only velocity on volume, so playing harder plays louder.
   modulation: { modulators: [], routes: createDefaultRoutes() },
 };

@@ -19,6 +19,10 @@ export default defineConfig([
     },
   },
   {
+    files: ['**/*.test.js'],
+    languageOptions: { globals: globals.node },
+  },
+  {
     files: ['src/audio/worklets/**/*.js'],
     languageOptions: { globals: globals.audioWorklet },
   },

@@ -1,6 +1,7 @@
 // The Sample section's body: load a file or resample the synth, pick the
 // region of the recording that becomes the wavetable on its waveform, and
 // set how it is cut. The table itself is built in lib/sampleTables.js.
+import { control, ranges } from "../lib/ranges.js";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { AudioLines, FileAudio, Scissors, Wand2 } from "lucide-react";
 import { SliderControl } from "./Controls.jsx";
@@ -227,9 +228,9 @@ export function SamplerPanel({ settings, tableIds, onChange, onLoadFile, onResam
 
       <div className="param-grid">
         <SliderControl info="sampleFrames" label="Frames" value={settings.frames} min={minFrames} max={maxFrames} step={1} decimals={0} disabled={disabled} onChange={(value) => onChange({ frames: Math.round(value) })} />
-        <SliderControl info="samplePosition" label="Position" value={settings.position} min={0} max={1} step={0.001} decimals={2} disabled={disabled} onChange={(position) => onChange({ position })} />
-        <SliderControl info="sampleLevel" label="Level" value={settings.level} min={0} max={1} step={0.01} decimals={2} disabled={disabled} onChange={(level) => onChange({ level })} />
-        <SliderControl info="octave" label="Octave" value={settings.octave} min={-3} max={3} step={1} decimals={0} disabled={disabled} onChange={(octave) => onChange({ octave: Math.round(octave) })} />
+        <SliderControl info="samplePosition" {...control(ranges.sample.position)} label="Position" value={settings.position} disabled={disabled} onChange={(position) => onChange({ position })} />
+        <SliderControl info="sampleLevel" {...control(ranges.sample.level)} label="Level" value={settings.level} disabled={disabled} onChange={(level) => onChange({ level })} />
+        <SliderControl info="octave" {...control(ranges.sample.octave)} label="Octave" value={settings.octave} disabled={disabled} onChange={(octave) => onChange({ octave: Math.round(octave) })} />
       </div>
 
       <ChoiceLabel id="sampleCut" choice={settings.method} />

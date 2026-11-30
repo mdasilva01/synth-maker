@@ -30,8 +30,3 @@ export function formatSeconds(seconds) {
   return seconds < 0.1 ? `${Math.round(seconds * 1000)}ms` : `${seconds.toFixed(2)}s`;
 }
 
-// The most resonance the randomizer gives a filter at this cutoff: full
-// range up to 2.5 kHz, tapering (on a log scale) to 3 by 9 kHz.
-export function maxResonanceAt(cutoff) {
-  return clamp(18 - (15 * Math.log2(Math.max(cutoff, 1) / 2500)) / Math.log2(9000 / 2500), 3, 18);
-}

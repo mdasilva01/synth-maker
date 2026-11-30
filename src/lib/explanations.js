@@ -194,9 +194,9 @@ export const explanations = {
   },
   noteLength: {
     title: "Length",
-    short: "How long each note plays. Key: as long as you hold the key, the usual. A note length (1/16 to 8 bars, at the BPM): exactly that long, whatever the key does, so a quick tap still plays a whole 4-bar riser, then the Release.",
-    now: (v) => (v === "key" ? "Now: while the key is held." : `Now: a fixed ${v} at the BPM, then the Release.`),
-    interacts: "Envelopes and LFOs set to the same length sweep over the whole note. In mono and legato, a fixed length plays like poly: each note its own voice.",
+    short: "The shortest a note plays. Key: exactly as long as you hold the key, the usual. A note length (1/16 to 8 bars, at the BPM): at least that long, so a quick tap still plays a whole 4-bar riser; hold the key longer and the note keeps going until you let go. Then the Release.",
+    now: (v) => (v === "key" ? "Now: as long as the key is held." : `Now: at least ${v} at the BPM, longer while the key is held.`),
+    interacts: "Envelopes and LFOs set to the same length sweep over the whole tap. In mono and legato, a note with a Length plays like poly: each note its own voice.",
   },
   semi: {
     title: "Semi",
@@ -285,7 +285,7 @@ export const explanations = {
   },
   noiseRes: {
     title: "Res",
-    short: "How narrow and peaky the noise filter is. High values turn the noise into a whistling, pitched whoosh.",
+    short: "How narrow and peaky the noise filter is, 0–100 %. High values turn the noise into a whistling, pitched whoosh.",
     interacts: "Most noticeable with the Band color.",
   },
   noiseDecay: {
@@ -477,7 +477,19 @@ export const explanations = {
   },
   resonance: {
     title: "Res",
-    short: "Resonance: a boost right at the cutoff. Low is smooth; high adds a whistling, squelchy peak. With Comb it is called Feedback and sets how long the ring lasts.",
+    short: "Resonance, 0–100 %: a boost right at the cutoff. Low is smooth; high adds a whistling, squelchy peak. The same % rings about as much on every filter type. With Comb it is called Feedback and sets how long the ring lasts.",
+    now: (v) => `Now: ${Math.round(v)} %.`,
+  },
+  keytrack: {
+    title: "Key track",
+    short: "How far the cutoff follows the note you play. 0 %: the same cutoff on every key, so high notes sound darker. 100 %: it moves as far as the note, so every key sounds equally bright. 50 % is in between.",
+    now: (v) => `Now: ${Math.round(v)} %, ${Math.round(v) === 0 ? "a fixed cutoff" : `the cutoff moves ${(Number(v) / 100).toFixed(2)} octaves per octave played`}.`,
+    interacts: "Formant follows a fixed 15 % (the vowel stays put) and Comb fully (it stays in tune), so this shows for the other types.",
+  },
+  keytrack2: {
+    title: "Key track",
+    short: "How far Filter 2's cutoff follows the note you play, like Filter 1's.",
+    now: (v) => `Now: ${Math.round(v)} %.`,
   },
   vowel: {
     title: "Vowel",
@@ -511,7 +523,7 @@ export const explanations = {
   },
   resonance2: {
     title: "Res",
-    short: "Resonance: Filter 2's boost at its cutoff, like Filter 1's Res.",
+    short: "Resonance, 0–100 %: Filter 2's boost at its cutoff, like Filter 1's Res.",
   },
 
   // --- Modulation controls --------------------------------------------------------
@@ -658,11 +670,11 @@ export const explanations = {
   tone: {
     title: "Tone",
     short: "Softens the harsh, fizzy top of the distorted sound. Lower is darker.",
-    now: (v) => (v >= 15500 ? "Now: off (fully open)." : `Now: removes most of the sound above ${hz(v)}.`),
+    now: (v) => (v >= 20000 ? "Now: off (fully open)." : `Now: removes most of the sound above ${hz(v)}.`),
   },
   toneRes: {
     title: "Tone res",
-    short: "A boost at the Tone setting.",
+    short: "A boost at the Tone setting, 0–100 % (as on the filters).",
     interacts: "High values with a high Tone setting can get piercing.",
   },
   bits: {
