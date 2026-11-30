@@ -160,9 +160,14 @@ The idea: type "a buzzy bass that's frying eggs" and get a real, editable Foliag
   - **No timbre benchmark.** Nobody ranks audio–text models on synth timbre. [MAEB](https://arxiv.org/html/2602.16008v1) finds CLAP still best on everyday-sound retrieval. Newer models (e.g. [WavLink](https://arxiv.org/abs/2601.15118)) beat it by a few points, but not on music.
   - **Bag of words.** ["Don't CLAP"](https://arxiv.org/pdf/2609.30540) (2026) confirms music–text models ignore word order and which word describes what, so rules must carry structure.
   - **Brightness is weak in CLAP.** [A DAFx 2026 probe](https://arxiv.org/abs/2607.03806) finds reverb and loudness clearly encoded, but spectral centroid only non-linearly, which is why measurement judges bright/dark.
-- **First steps:**
-  1. **Benchmark:** time one offline render plus one CLAP score in the browser. That decides browser or server.
-  2. **The judge test:** render a few hundred rolls whose Character is known, and see how often each judge recovers it (LAION CLAP, its music version, MS-CLAP and the acoustic measurements). This shows which to trust for which words.
+- **Road to it, in order:**
+  1. **Sound check-up (next session starts here).** Before any ML: listen through Randomize for every Type and each Character, Motion and Space, and Chaos, and check the sounds come out the way they should. Note what's off (a Type that doesn't sound like itself, a Character that doesn't change much, levels or ranges that miss) and fix it in the randomizer. Everything after this learns from and searches these sounds, so they have to be right first.
+  2. **`patchToSound` out of App:** the step that turns a patch into what the engine plays (applying the section switches) is inside `App.jsx`; it becomes a plain function in `src/lib`, so patches can render with no UI.
+  3. **Batch renderer and benchmark:** render a list of patches offline and time it per patch. That sets how many candidates a round can afford, and browser or server.
+  4. **Acoustic measurements:** brightness (spectral centroid), roughness, low-end energy from rendered audio. The first judge; also checks Character does what it says.
+  5. **"Nudge this patch":** small seeded changes that respect locks, for the rounds' variations (and a Mutate button).
+  6. **Labelled dataset:** a few thousand seeded Randomize rolls (they know their Type and Character) as v5 JSON plus short renders.
+  7. **CLAP in the browser, then the judge test:** load the quantized music CLAP (Transformers.js), time it, then see how often each judge recovers a known Character (LAION CLAP, its music version, MS-CLAP and the acoustic measurements). This shows which to trust for which words.
 
 ## Smaller ideas and to-dos
 
