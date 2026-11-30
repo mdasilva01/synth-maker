@@ -1,24 +1,32 @@
 // "Export for Logic": the sound as a playable sampled instrument. A
-// recording every third key (audio/multisample.js), held notes looped,
-// written as one SoundFont (.sf2). To use it, copy the file into
-// ~/Library/Application Support/Logic/Sampler Instruments and pick it from
-// Sampler's instrument menu; Logic converts it the first time.
+// recording every third key across the piano (audio/multisample.js), held
+// notes looped, saved as 30 WAVs in a zip. Each WAV's smpl chunk carries its
+// root key (and loop), so in Logic: select them all, drag them onto
+// Sampler's Mapping tab, and choose "Zone per File". The patch goes in too,
+// beside the samples, so Import patch can open the pack again to edit it.
 
-import { exportRootNotes, recordZone, zoneKeyRange } from "./multisample.js";
-import { writeSoundFont } from "./soundfont.js";
-import { clamp, sanitizeFileName } from "../lib/helpers.js";
+import JSZip from "jszip";
+import { exportRootNotes, recordZone } from "./multisample.js";
+import { audioBufferToWav } from "./wav.js";
+import { sanitizeFileName } from "../lib/helpers.js";
+import { midiToNoteName } from "../lib/notes.js";
 
-// Builds the SoundFont. `render(frequency, seconds, noteOff)` plays the
-// sound offline (an AudioBuffer); `onProgress(0..1)` follows the
-// recordings. Returns { blob, fileName }.
-export async function buildLogicPack({ sound, patchName, release, render, onProgress = () => {} }) {
-  const zones = [];
+// Builds the zip. `patch` is the patch file's JSON (lib/patchFile.js);
+// `render(frequency, seconds, noteOff)` plays the sound offline (an
+// AudioBuffer); `onProgress(0..1)` follows the recordings.
+// Returns { blob, fileName }.
+export async function buildLogicPack({ sound, patch, patchName, render, onProgress = () => {} }) {
+  const safeName = sanitizeFileName(patchName);
+  const zip = new JSZip();
+  zip.file(`${safeName}.json`, JSON.stringify(patch, null, 2));
+  const folder = zip.folder(`${safeName}_samples`);
+  let done = 0;
   for (const root of exportRootNotes) {
     const zone = await recordZone(sound, root, render);
-    zones.push({ ...zone, ...zoneKeyRange(root) });
-    onProgress(zones.length / exportRootNotes.length);
+    const buffer = new AudioBuffer({ length: zone.channels[0].length, numberOfChannels: zone.channels.length, sampleRate: zone.sampleRate });
+    zone.channels.forEach((channel, c) => buffer.copyToChannel(channel, c));
+    folder.file(`${safeName}_${midiToNoteName(root)}.wav`, audioBufferToWav(buffer, root, zone.loop));
+    onProgress(++done / exportRootNotes.length);
   }
-
-  const blob = writeSoundFont({ name: patchName, zones, release: clamp(release, 0.01, 2) });
-  return { blob, fileName: `${sanitizeFileName(patchName)}.sf2` };
+  return { blob: await zip.generateAsync({ type: "blob" }), fileName: `${safeName}_Logic_Samples.zip` };
 }

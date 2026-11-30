@@ -62,7 +62,7 @@ export const faq = [
       },
       {
         q: "What does Export to Logic do?",
-        a: "It records your sound across the keyboard and saves it as one SoundFont (.sf2) file. Put it in ~/Library/Application Support/Logic/Sampler Instruments, then pick it from Sampler's instrument menu in Logic Pro and play it like any other instrument. It's a recording, so to keep editing the sound itself, save the patch too.",
+        a: "It records your sound across the keyboard and saves it as 30 WAV files in a zip. Unzip it, select all the WAVs, drag them onto the Mapping tab of Logic's Sampler and choose Zone per File: each one lands on its own key, and you can play it like any other instrument. The zip also holds the patch, so to keep editing the sound itself, open the zip with Import patch.",
       },
       {
         q: "Does anything I make get uploaded?",
