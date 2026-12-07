@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readPatch, writePatch } from "./patchFile.js";
-import { initialPatchState, synthTypeOptions, characterOptions, motionOptions, spaceOptions } from "./patchDefaults.js";
+import { initialPatchState, synthTypeOptions, characterOptions, motionOptions, qualityOptions } from "./patchDefaults.js";
 import { rollChaos } from "./randomizer/rollChaos.js";
 import { rollPatch } from "./randomizer/rollPatch.js";
 import { seededRandom } from "./randomizer/rollKit.js";
@@ -34,7 +34,7 @@ function rolledSounds(seeds) {
     const pickFrom = seededRandom(seed * 7919);
     const pick = (options) => options[Math.floor(pickFrom() * options.length)].id;
     for (const { id: type } of synthTypeOptions) {
-      const categories = { type, character: pick(characterOptions), motion: pick(motionOptions), space: pick(spaceOptions) };
+      const categories = { type, character: pick(characterOptions), motion: pick(motionOptions), quality: pick(qualityOptions) };
       sounds.push({ label: `Randomize ${type} seed ${seed}`, patch: { ...initialPatchState, ...rollPatch(initialPatchState, { categories, random: seededRandom(seed) }) } });
     }
   }

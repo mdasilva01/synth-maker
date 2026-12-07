@@ -770,7 +770,7 @@ export const explanations = {
   },
   randomize: {
     title: "Randomize",
-    short: "Rolls a new sound steered by four categories (Type, Character, Motion, Space), so it usually makes sense musically. Locked sections and locked categories are kept.",
+    short: "Rolls a new sound steered by four categories (Type, Character, Motion, Quality), so it usually makes sense musically. Locked sections and locked categories are kept.",
     interacts: "Pick a category to roll a sound for it right away; lock it to keep it on the next Randomize.",
   },
   chaos: {

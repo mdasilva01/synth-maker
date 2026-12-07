@@ -12,7 +12,7 @@ export function applyDrumRecipe(drum, setters, isLocked) {
     setNoteLength, setFilterResonance, setFilterKeytrack, setFilter2Keytrack, setFilterDrive, setFilter2Enabled, setFilter2Type, setFilter2Cutoff, setFilter2Resonance, setFilter2Routing, setNoiseEnabled, setNoiseLevel, setNoiseFilterType, setNoiseColor,
     setNoiseResonance, setNoiseSnap, setNoiseDecay, setDriveEnabled, setDrive, setDistortionType, setToneCutoff, setToneResonance,
     setRingModEnabled, setRingModMix, setRingModRatio, setChorusEnabled, setDelayEnabled, setReverbEnabled, setReverbMix,
-    setReverbDecay, setOttEnabled, setModal, setModulation,
+    setReverbDecay, setOttEnabled, setOttDepth, setModal, setModulation,
   } = setters;
   const setIfUnlocked = (setter, value, group) => {
     if (!isLocked(group)) setter(value);
@@ -75,7 +75,7 @@ export function applyDrumRecipe(drum, setters, isLocked) {
       setRingModRatio(drum.ring.ratio);
     }
   }
-  // Off unless the Space brought them in (see shapeDrum in the randomizer).
+  // Off unless the roll brought them in (see shapeDrum in the randomizer).
   setIfUnlocked(setChorusEnabled, Boolean(drum.chorus), "group-chorus");
   setIfUnlocked(setDelayEnabled, Boolean(drum.delay), "group-delay");
   if (!isLocked("group-reverb")) {
@@ -83,7 +83,11 @@ export function applyDrumRecipe(drum, setters, isLocked) {
     setReverbMix(drum.reverb);
     setReverbDecay(drum.reverbDecay);
   }
-  setIfUnlocked(setOttEnabled, false, "group-ott");
+  // OTT only where Quality brought it in (Industrial, now and then Balanced).
+  if (!isLocked("group-ott")) {
+    setOttEnabled(Boolean(drum.ott));
+    if (drum.ott) setOttDepth(drum.ott.depth);
+  }
   if (!isLocked("group-object")) setModal((current) => ({ ...current, enabled: Boolean(drum.object), ...(drum.object ?? {}) }));
   if (!isLocked("group-modulators") && !isLocked("group-routing")) {
     // The pitch drop, body fade, FX sweep and Motion LFO (see drumModulation).

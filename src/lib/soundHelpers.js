@@ -10,12 +10,14 @@ import { clamp } from "./helpers.js";
 export const soundVersion = 5;
 
 // A filter envelope: an ADSR envelope routed to Filter 1 in Hz.
-export function addFilterEnvelope(modulation, { attack, decay, sustain, release, amount }) {
+// With `velocity`, the sweep is scaled via velocity: harder notes open it
+// further.
+export function addFilterEnvelope(modulation, { attack, decay, sustain, release, amount }, { velocity = false } = {}) {
   const id = nextModulatorId(modulation.modulators, "env");
   const envelope = createEnvelope(id, { polarity: "unipolar", style: "adsr", attack, decay, sustain, release, shape: buildPreset("zap") });
   return {
     modulators: [...modulation.modulators, envelope],
-    routes: [...modulation.routes, { source: id, target: "filterHz", amount }],
+    routes: [...modulation.routes, { source: id, target: "filterHz", amount, ...(velocity ? { via: "velocity" } : {}) }],
   };
 }
 
@@ -26,13 +28,8 @@ export function getTypeNoiseColor(type, cutoff) {
   return { noiseFilterType: "bandpass", noiseColor: Math.round(clamp(cutoff * 0.75, 650, 5200)), noiseResonance: 0.8 };
 }
 
-// How the Wide and Scattered spaces spread oscillators, by position among
-// the enabled ones.
-const spacePans = {
-  scattered: [-0.76, 0.72, -0.42, 0.38, -0.9, 0.88, -0.18, 0.16],
-  wide: [-0.32, 0.32, -0.18, 0.18, -0.46, 0.46, -0.08, 0.08],
-};
-export function getSpacePan(space, index, total) {
-  const pattern = spacePans[space];
-  return pattern && total > 1 ? pattern[index % pattern.length] : 0;
+// Layers spread left and right, by position among the enabled ones.
+const widePans = [-0.32, 0.32, -0.18, 0.18, -0.46, 0.46, -0.08, 0.08];
+export function getWidePan(index, total) {
+  return total > 1 ? widePans[index % widePans.length] : 0;
 }

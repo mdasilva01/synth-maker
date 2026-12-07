@@ -588,6 +588,27 @@ function createFilterStage(audioContext, { type, cutoff, resonance, vowel, baseF
   };
 }
 
+// A wave with sudden jumps (a square, a gate, a ramp's wrap) clicks when
+// it moves a filter, the drive or the pitch, and the amp too on held
+// notes. Each jump becomes a short ramp: a moving average over 1/64 of the
+// cycle (about 2 ms on a 1/16 gate at 120 BPM). Smooth waves, whose
+// neighbouring samples never jump, are left exactly as they are.
+function softenJumps(values) {
+  const n = values.length;
+  let biggest = 0;
+  for (let i = 0; i < n; i++) biggest = Math.max(biggest, Math.abs(values[i] - values[(i + n - 1) % n]));
+  if (biggest < 0.05) return values;
+  const width = Math.max(2, Math.round(n / 64));
+  const out = new Float32Array(n);
+  let sum = 0;
+  for (let k = 0; k < width; k++) sum += values[(k - (width >> 1) + n) % n];
+  for (let i = 0; i < n; i++) {
+    out[i] = sum / width;
+    sum += values[(i + width - (width >> 1)) % n] - values[(i - (width >> 1) + n) % n];
+  }
+  return out;
+}
+
 // One cycle of an LFO's shape, as a looping buffer. Made once per shape
 // and polarity and kept (per audio context), instead of for every note.
 const lfoBuffers = new WeakMap();
@@ -601,7 +622,7 @@ function getLfoBuffer(audioContext, modulator, map) {
   const key = `${modulator.wave}|${modulator.polarity}|${modulator.wave === "custom" ? JSON.stringify(modulator.shape) : ""}`;
   let buffer = cache.get(key);
   if (!buffer) {
-    const values = sampleLfo(modulator, 1024).map(map);
+    const values = softenJumps(sampleLfo(modulator, 1024).map(map));
     buffer = audioContext.createBuffer(1, values.length, audioContext.sampleRate);
     buffer.copyToChannel(values, 0);
     // Oldest out first once it holds plenty (drawing a shape makes many).
@@ -920,8 +941,15 @@ export function getEffectsSettings(sound) {
 // came out within about 0.5 dB of the old per-note leveling.
 const effectsLevelerTrim = 0.73;
 export function createEffectsBus(audioContext, destination, settings, { leveler = true } = {}) {
+  // Every node the bus makes, so retiring it can take all of them apart
+  // (a node still wired to another can outlive the bus, with its buffers).
+  const nodes = [];
+  const track = (node) => {
+    nodes.push(node);
+    return node;
+  };
   const gain = (value) => {
-    const node = audioContext.createGain();
+    const node = track(audioContext.createGain());
     node.gain.value = value;
     return node;
   };
@@ -938,8 +966,8 @@ export function createEffectsBus(audioContext, destination, settings, { leveler 
   }
 
   const chorus = wetDry(input);
-  const chorusDelay = audioContext.createDelay(0.05);
-  const chorusLfo = audioContext.createOscillator();
+  const chorusDelay = track(audioContext.createDelay(0.05));
+  const chorusLfo = track(audioContext.createOscillator());
   const chorusDepth = gain(0);
   chorusDelay.delayTime.value = 0.018;
   chorusLfo.connect(chorusDepth);
@@ -949,7 +977,7 @@ export function createEffectsBus(audioContext, destination, settings, { leveler 
   chorusDelay.connect(chorus.wet);
 
   const delay = wetDry(chorus.out);
-  const delayNode = audioContext.createDelay(4);
+  const delayNode = track(audioContext.createDelay(4));
   const feedback = gain(0);
   chorus.out.connect(delayNode);
   delayNode.connect(feedback);
@@ -965,7 +993,7 @@ export function createEffectsBus(audioContext, destination, settings, { leveler 
   // included) can be faded out when it is retired.
   const output = gain(1);
   if (leveler) {
-    const compressor = audioContext.createDynamicsCompressor();
+    const compressor = track(audioContext.createDynamicsCompressor());
     compressor.threshold.value = -30;
     compressor.knee.value = 10;
     compressor.ratio.value = 4;
@@ -1030,13 +1058,17 @@ export function createEffectsBus(audioContext, destination, settings, { leveler 
     setTimeout(() => {
       try {
         chorusLfo.stop();
-        input.disconnect();
-        output.disconnect();
-        convolver?.disconnect();
-        feedback.disconnect();
       } catch {
-        // Best-effort cleanup.
+        // Already stopped.
       }
+      [...nodes, convolver].forEach((node) => {
+        try {
+          node?.disconnect();
+        } catch {
+          // Already disconnected.
+        }
+      });
+      convolver = null;
     }, (seconds + 0.1) * 1000);
   }
 

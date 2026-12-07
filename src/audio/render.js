@@ -53,19 +53,70 @@ export async function renderSound(sound, { baseFrequency, durationSeconds = 2.5,
 
 // Per-pitch loudness corrections for a sound (see getCalibratedGain).
 // `weighting: "k"` measures loudness as heard (see measureLoudnessDb);
-// "rms" is the plain signal level.
+// "rms" is the plain signal level. All four pitches render together in one
+// offline context, each through its own effects bus into its own pair of
+// channels: every offline context starts a worklet thread whose memory the
+// browser is slow to give back, so one per sound instead of four. Recent
+// results are kept by sound, so going back to a sound measures nothing.
+const calibrationCache = new Map();
+const maxCachedCalibrations = 48;
+
 export async function measureSoundCalibration(sound, { leveler = true, weighting = "rms" } = {}) {
+  const key = `${leveler}|${weighting}|${JSON.stringify(sound)}`;
+  const cached = calibrationCache.get(key);
+  if (cached) return cached;
+
   // Long enough to reach the sustain stage, short enough to stay cheap.
   const durationSeconds = clamp(Math.max(sound.attack, 0.006) + sound.decay + 0.35, 0.5, 1.6);
-  const calibration = [];
+  const sampleRate = 44100;
+  const length = Math.ceil(sampleRate * durationSeconds);
+  const channels = calibrationMidiNotes.length * 2;
+  const audioContext = new OfflineAudioContext(channels, length, sampleRate);
+  await loadWorklets(audioContext).catch(() => {});
+  audioContext.destination.channelCount = channels;
+  audioContext.destination.channelCountMode = "explicit";
+  audioContext.destination.channelInterpretation = "discrete";
+  const merger = audioContext.createChannelMerger(channels);
+  merger.connect(audioContext.destination);
 
-  for (const midi of calibrationMidiNotes) {
-    const rendered = await renderSound(sound, { baseFrequency: midiToFrequency(midi), durationSeconds, measure: true, leveler });
-    const measured = weighting === "k" ? measureLoudnessDb(rendered) : measureGatedRmsDb(rendered);
+  // Same path as renderSound's measurement: voice -> effects, no master,
+  // the note held to the end.
+  calibrationMidiNotes.forEach((midi, index) => {
+    const out = audioContext.createGain();
+    const splitter = audioContext.createChannelSplitter(2);
+    out.channelCount = 2;
+    out.channelCountMode = "explicit";
+    out.connect(splitter);
+    splitter.connect(merger, 0, index * 2);
+    splitter.connect(merger, 1, index * 2 + 1);
+    const effects = createEffectsBus(audioContext, out, getEffectsSettings(sound), { leveler });
+    const voice = buildVoice(audioContext, sound, {
+      baseFrequency: midiToFrequency(midi),
+      now: 0,
+      destination: effects.input,
+      outputGain: voiceOutputGain,
+    });
+    voice.sources.forEach((source) => {
+      try {
+        source.stop(durationSeconds);
+      } catch {
+        // The percussion transient has already scheduled its own stop.
+      }
+    });
+  });
+
+  const rendered = await audioContext.startRendering();
+  const calibration = calibrationMidiNotes.map((midi, index) => {
+    const pitch = new AudioBuffer({ length, numberOfChannels: 2, sampleRate });
+    pitch.copyToChannel(rendered.getChannelData(index * 2), 0);
+    pitch.copyToChannel(rendered.getChannelData(index * 2 + 1), 1);
+    const measured = weighting === "k" ? measureLoudnessDb(pitch) : measureGatedRmsDb(pitch);
     // Rendered at the live output gain; read as if at unity, as before.
-    calibration.push({ midi, db: getCalibrationCorrectionDb(measured === null ? null : measured - 20 * Math.log10(voiceOutputGain)) });
-  }
+    return { midi, db: getCalibrationCorrectionDb(measured === null ? null : measured - 20 * Math.log10(voiceOutputGain)) };
+  });
 
+  if (calibrationCache.size >= maxCachedCalibrations) calibrationCache.delete(calibrationCache.keys().next().value);
+  calibrationCache.set(key, calibration);
   return calibration;
 }
 

@@ -25,7 +25,7 @@ import {
   noiseSnaps,
   noteLengths,
   ringRatios,
-  spaceOptions,
+  qualityOptions,
   synthTypeOptions,
   voiceModes,
   waveTypes,
@@ -51,7 +51,7 @@ export function writePatch(patch) {
       modulation: patch.modulationEnabled,
       effects: patch.effectsEnabled,
     },
-    randomizer: { type: patch.synthType, character: patch.synthCharacter, motion: patch.synthMotion, space: patch.synthSpace },
+    randomizer: { type: patch.synthType, character: patch.synthCharacter, motion: patch.synthMotion, quality: patch.synthQuality },
     oscillators: patch.oscillators.map((osc) => Object.fromEntries(oscillatorFields.map((field) => [field, osc[field]]))),
     envelope: { attack: patch.attack, decay: patch.decay, sustain: patch.sustain, release: patch.release },
     voice: { mode: patch.voiceMode, glide: patch.glideTime, length: patch.noteLength ?? "key" },
@@ -131,7 +131,7 @@ export function readPatch(json) {
     synthType: option(synthTypeOptions, randomizer.type, start.synthType),
     synthCharacter: option(characterOptions, randomizer.character, start.synthCharacter),
     synthMotion: option(motionOptions, randomizer.motion, start.synthMotion),
-    synthSpace: option(spaceOptions, randomizer.space, start.synthSpace),
+    synthQuality: option(qualityOptions, randomizer.quality, start.synthQuality),
     oscillators: initialOscillators.map((base, index) => {
       const osc = (Array.isArray(json.oscillators) && json.oscillators[index]) || {};
       const r = ranges.osc;

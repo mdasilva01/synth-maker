@@ -3,9 +3,15 @@
 // instead of touching the app.
 
 // A small seeded random number generator (mulberry32): the same seed always
-// gives the same sequence, so the same roll.
+// gives the same sequence, so the same roll. The seed is scrambled first:
+// on its own, mulberry32's first draws from nearby seeds (1, 2, 3...) sit
+// close together, so small seeds all picked the same variant.
 export function seededRandom(seed) {
-  let state = seed >>> 0;
+  // MurmurHash3's finalizer: every bit of the seed moves every bit of the state.
+  let state = ((seed >>> 0) + 0x9e3779b9) >>> 0;
+  state = Math.imul(state ^ (state >>> 16), 0x85ebca6b);
+  state = Math.imul(state ^ (state >>> 13), 0xc2b2ae35);
+  state = (state ^ (state >>> 16)) >>> 0;
   return () => {
     state = (state + 0x6d2b79f5) | 0;
     let t = Math.imul(state ^ (state >>> 15), 1 | state);

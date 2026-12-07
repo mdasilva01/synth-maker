@@ -33,11 +33,11 @@ export const faq = [
       },
       {
         q: "What's the difference between Randomize and Chaos?",
-        a: "Randomize makes a new sound that suits the Type, Character, Motion and Space you've picked, so results stay musical. Chaos ignores all that and sets everything unlocked anywhere in its range: wilder, often stranger. Both only change what isn't locked, and Undo (⌘Z) brings back what you had.",
+        a: "Randomize makes a new sound that suits the Type, Character, Motion and Quality you've picked, so results stay musical. Chaos ignores all that and sets everything unlocked anywhere in its range: wilder, often stranger. Both only change what isn't locked, and Undo (⌘Z) brings back what you had.",
       },
       {
         q: "What do the padlocks do?",
-        a: "A locked section is left exactly as it is by Randomize and Chaos, so you can keep the parts you like and roll the rest. The padlock on a group locks everything inside it. The lock beside Type, Character, Motion and Space keeps those choices.",
+        a: "A locked section is left exactly as it is by Randomize and Chaos, so you can keep the parts you like and roll the rest. The padlock on a group locks everything inside it. The lock beside Type, Character, Motion and Quality keeps those choices.",
       },
       {
         q: "Why is everything timed in notes, not seconds?",

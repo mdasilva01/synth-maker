@@ -291,8 +291,8 @@ export function createDefaultShapers() {
 
 // A random single-cycle shape: smooth with few points, or jagged (sometimes
 // stepped) with more. With `bends`, about half of a line shape's segments
-// get a random bend (any amount either way).
-export function randomWaveShape({ jagged = false, bends = false } = {}) {
+// get a random bend, up to `maxBend` either way.
+export function randomWaveShape({ jagged = false, bends = false, maxBend = 1 } = {}) {
   const count = jagged ? 6 + Math.floor(Math.random() * 7) : 3 + Math.floor(Math.random() * 4);
   const interior = Array.from({ length: count }, () => ({
     x: uniform(0.04, 0.96),
@@ -306,12 +306,32 @@ export function randomWaveShape({ jagged = false, bends = false } = {}) {
     points:
       bends && curve === "line"
         ? points.map((point, i) => {
-            const bend = i < points.length - 1 && Math.random() < 0.5 ? Number(uniform(-1, 1).toFixed(2)) : 0;
+            const bend = i < points.length - 1 && Math.random() < 0.5 ? Number(uniform(-maxBend, maxBend).toFixed(2)) : 0;
             // A bend of 0 is straight, stored as no bend.
             return bend ? { ...point, bend } : point;
           })
         : points,
   };
+}
+
+// Every segment of a line shape bent by the same `bend` (-1 to 1).
+export function bendShape(shape, bend) {
+  if (shape.curve !== "line" || !bend) return shape;
+  const value = Number(clamp(bend, -1, 1).toFixed(2));
+  return { ...shape, points: shape.points.map((point, i) => (i < shape.points.length - 1 ? { ...point, bend: value } : point)) };
+}
+
+// A preset as Randomize uses it, curved where a curve sounds right: a
+// one-shot ramp falls fast and settles (like a real decay), and a looping
+// ramp or triangle is sometimes rounder or sharper. Shapes that already
+// curve (sine, zap) and stepped ones stay as they are.
+export function rollPresetShape(name, mode = "loop") {
+  const shape = buildPreset(name);
+  if (mode === "once" && name === "rampDown") return Math.random() < 0.8 ? bendShape(shape, -uniform(0.3, 0.85)) : shape;
+  if (mode === "loop" && ["triangle", "rampDown", "rampUp"].includes(name) && Math.random() < 0.4) {
+    return bendShape(shape, (Math.random() < 0.5 ? -1 : 1) * uniform(0.2, 0.7));
+  }
+  return shape;
 }
 
 // What each pitched type tends to want from a shaper, as weighted options.
@@ -337,7 +357,8 @@ function shapePresetFor(target, mode, quality) {
   if (mode === "once") return pick(target === "pitch" ? ["zap", "zap", "rampDown"] : ["zap", "rampDown", wild ? "random" : "zap"]);
   if (target === "amp") return pick(wild ? ["gate", "square", "random"] : ["gate", "square", "sine"]);
   if (target === "pan" || target === "morph") return pick(["sine", "triangle"]);
-  if (target === "drive") return pick(["rampDown", "square", wild ? "random" : "zap"]);
+  // A square jumping the drive clicks; a triangle pumps it instead.
+  if (target === "drive") return pick(["rampDown", "triangle", wild ? "random" : "zap"]);
   return pick(wild ? ["sine", "triangle", "rampDown", "random"] : ["sine", "triangle", "rampDown"]);
 }
 
@@ -369,11 +390,15 @@ function depthFor(target, mode, quality) {
 
 // Rolls one shaper slot from the patch's categories: on for `activeChance`
 // of rolls, at a speed in `motionRate` ([min, max] Hz), with one-shot
-// lengths stretched by `transientScale`.
-export function rollShaper(slot, { type, quality, motionId, motionRate, transientScale, activeChance }) {
+// lengths stretched by `lengthScale` (the Type's `shaperLength`). With
+// `oneShotsOnly` (Still) it never loops: a type with no one-shot ideas
+// gets no shaper.
+export function rollShaper(slot, { type, quality, motionId, motionRate, lengthScale = 1, activeChance, oneShotsOnly = false }) {
   if (Math.random() >= activeChance) return { ...slot, enabled: false };
 
-  const idea = pickWeighted(shaperIdeasByType[type] || shaperIdeasByType.lead);
+  const ideas = (shaperIdeasByType[type] || shaperIdeasByType.lead).filter((option) => !oneShotsOnly || option.mode === "once");
+  if (!ideas.length) return { ...slot, enabled: false };
+  const idea = pickWeighted(ideas);
   const gateRate = idea.target === "amp" ? 2 : 1;
   const growl = quality === "industrial" && motionId === "chaotic" && Math.random() < 0.3;
   const rate = growl ? uniform(16, 40) : uniform(motionRate[0], motionRate[1]) * gateRate;
@@ -393,8 +418,8 @@ export function rollShaper(slot, { type, quality, motionId, motionRate, transien
     sync,
     division,
     rate: Number(Math.min(80, Math.max(0.1, rate)).toFixed(2)),
-    length: Number(Math.min(4, Math.max(0.02, baseLength * transientScale)).toFixed(3)),
+    length: Number(Math.min(4, Math.max(0.02, baseLength * lengthScale)).toFixed(3)),
     depth: depthFor(idea.target, idea.mode, quality),
-    shape: buildPreset(shapePresetFor(idea.target, idea.mode, quality)),
+    shape: rollPresetShape(shapePresetFor(idea.target, idea.mode, quality), idea.mode),
   };
 }

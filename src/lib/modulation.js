@@ -365,15 +365,34 @@ export function createDefaultRoutes() {
 
 const bipolarShaperTargets = ["pitch", "filter", "pan"];
 
-export function modulationFromRoll({ lfoTarget = "off", lfoRate, lfoDepth, shapers }) {
+// Motion's LFO (lfo1) and its route: `target` is pitch (depth in cents),
+// filter (Hz) or amp (%). A `shape` (a preset name or a shape) replaces the sine, and a
+// `division` sets its beat instead of the nearest one to `rate`.
+export function motionLfo({ target, rate, depth, shape = null, division = null }) {
+  const modulator = createLfo("lfo1", {
+    rate: number(rate, 1, 0.02, 80),
+    polarity: target === "amp" ? "unipolar" : "bipolar",
+    ...(shape ? { wave: "custom", shape: typeof shape === "string" ? buildPreset(shape) : shape } : {}),
+    ...(division ? { division } : {}),
+  });
+  const route =
+    target === "pitch"
+      ? { source: "lfo1", target: "pitch", amount: depth / 100 }
+      : target === "amp"
+        ? { source: "lfo1", target: "amp", amount: depth }
+        : { source: "lfo1", target: "filterHz", amount: depth };
+  return { modulator, route };
+}
+
+export function modulationFromRoll({ lfoTarget = "off", lfoRate, lfoDepth, lfoShape = null, lfoDivision = null, shapers }) {
   const modulators = [];
   const routes = [];
   const depth = Number(lfoDepth) || 0;
 
   if (lfoTarget !== "off" && depth > 0) {
-    modulators.push(createLfo("lfo1", { rate: number(lfoRate, 1, 0.02, 80) }));
-    if (lfoTarget === "pitch") routes.push({ source: "lfo1", target: "pitch", amount: depth / 100 });
-    if (lfoTarget === "filter") routes.push({ source: "lfo1", target: "filterHz", amount: depth });
+    const { modulator, route } = motionLfo({ target: lfoTarget, rate: lfoRate, depth, shape: lfoShape, division: lfoDivision });
+    modulators.push(modulator);
+    routes.push(route);
   }
 
   (Array.isArray(shapers) ? shapers : []).forEach((shaper) => {

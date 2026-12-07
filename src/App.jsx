@@ -110,7 +110,7 @@ import {
 } from "./lib/shapes.js";
 import { builtInTables, getOscillatorTableSpec, getTablePreview } from "./lib/wavetables.js";
 import { addFilterEnvelope, soundVersion } from "./lib/soundHelpers.js";
-import { noteLengths, waveTypes, filterTypes, filter2Types, vowelLabels, fmRatios, distortionTypes, synthTypeOptions, characterOptions, motionOptions, spaceOptions, randomizeAxisLocks, effectLockKeys, voiceLockKeys, modulationLockKeys, sourceLockKeys, shapingLockKeys, noiseFilterTypes, noiseSnaps, ringRatios, chromaticNotes, rootOptions, maxLiveVoices, initialPatchState } from "./lib/patchDefaults.js";
+import { noteLengths, waveTypes, filterTypes, filter2Types, vowelLabels, fmRatios, distortionTypes, synthTypeOptions, characterOptions, motionOptions, qualityOptions, randomizeAxisLocks, effectLockKeys, voiceLockKeys, modulationLockKeys, sourceLockKeys, shapingLockKeys, noiseFilterTypes, noiseSnaps, ringRatios, chromaticNotes, rootOptions, maxLiveVoices, initialPatchState } from "./lib/patchDefaults.js";
 import { isTextEntry } from "./lib/dom.js";
 import { clamp, formatSeconds, sanitizeFileName } from "./lib/helpers.js";
 import { noteNameToMidi, midiToFrequency, getScaleKeyboard } from "./lib/notes.js";
@@ -136,7 +136,7 @@ function App() {
     chorusMix, chorusDepthMs, delayFeedback, delayMix, distortionType,
     bitcrushBits, bitcrushAmount, ringModRatio, ringModMix, toneCutoff, toneResonance, reverbDecay, reverbMix, noiseEnabled,
     chorusEnabled, delayEnabled, bitcrushEnabled, ringModEnabled, reverbEnabled, synthType, synthCharacter,
-    synthMotion, synthSpace, patchName, modal, modulation, delayDivision, chorusDivision,
+    synthMotion, synthQuality, patchName, modal, modulation, delayDivision, chorusDivision,
   } = patch;
   const {
     setOscillators, setAttack, setDecay, setSustain, setRelease, setFilterEnabled, setDriveEnabled, setFilterType,
@@ -148,7 +148,7 @@ function App() {
     setDelayMix, setDistortionType, setBitcrushBits, setBitcrushAmount, setRingModRatio, setRingModMix,
     setToneCutoff, setToneResonance, setReverbDecay, setReverbMix, setNoiseEnabled, setChorusEnabled, setDelayEnabled,
     setBitcrushEnabled, setRingModEnabled, setReverbEnabled, setSynthType, setSynthCharacter, setSynthMotion,
-    setSynthSpace, setPatchName, setModal, setModulation, setDelayDivision,
+    setSynthQuality, setPatchName, setModal, setModulation, setDelayDivision,
     setChorusDivision,
   } = setters;
   // Every section starts collapsed.
@@ -576,7 +576,7 @@ function App() {
     setOpenSections((current) => (current.includes(id) ? current.filter((openId) => openId !== id) : [...current, id]));
   }
 
-  // `categories` (Type, Character, Motion, Space) can be given to roll a
+  // `categories` (Type, Character, Motion, Quality) can be given to roll a
   // sound for exactly those, as when a category is changed by hand.
   function randomizeParameters({ categories = null } = {}) {
     cutAllSound();
@@ -1294,13 +1294,13 @@ function App() {
     characterOptions.find((option) => option.id === synthCharacter) || characterOptions[0];
   const synthMotionMeta =
     motionOptions.find((option) => option.id === synthMotion) || motionOptions[0];
-  const synthSpaceMeta =
-    spaceOptions.find((option) => option.id === synthSpace) || spaceOptions[0];
+  const synthQualityMeta =
+    qualityOptions.find((option) => option.id === synthQuality) || qualityOptions[1];
   const macroFields = [
     { axis: "type", label: "Type", value: synthType, setValue: setSynthType, options: synthTypeOptions, meta: synthTypeMeta },
     { axis: "character", label: "Character", value: synthCharacter, setValue: setSynthCharacter, options: characterOptions, meta: synthCharacterMeta },
     { axis: "motion", label: "Motion", value: synthMotion, setValue: setSynthMotion, options: motionOptions, meta: synthMotionMeta },
-    { axis: "space", label: "Space", value: synthSpace, setValue: setSynthSpace, options: spaceOptions, meta: synthSpaceMeta },
+    { axis: "quality", label: "Quality", value: synthQuality, setValue: setSynthQuality, options: qualityOptions, meta: synthQualityMeta },
   ];
   const filterVisualSettings = {
     stage1: { type: filterType, cutoff: filterCutoff, resonance: filterResonance, vowel: filterVowel },
@@ -2170,7 +2170,7 @@ function App() {
                 <ChevronRight size={14} className="section-chevron" />
                 <span>{macroFields.map((field) => field.meta.label).join(" · ")}</span>
               </button>
-              {/* Locks Type, Character, Motion and Space together, without
+              {/* Locks Type, Character, Motion and Quality together, without
                   opening the categories. */}
               <button
                 type="button"
@@ -2178,7 +2178,7 @@ function App() {
                 onClick={() => setAllCategoryLocks(!allCategoryLocksActive)}
                 aria-pressed={allCategoryLocksActive}
                 aria-label={allCategoryLocksActive ? "Unlock the categories" : "Lock the categories"}
-                title={allCategoryLocksActive ? "Type, character, motion and space are locked: Randomize keeps them" : "Lock type, character, motion and space so Randomize keeps them"}
+                title={allCategoryLocksActive ? "Type, character, motion and quality are locked: Randomize keeps them" : "Lock type, character, motion and quality so Randomize keeps them"}
               >
                 {allCategoryLocksActive ? <Lock size={13} /> : <Unlock size={13} />}
               </button>
@@ -2301,15 +2301,25 @@ function App() {
                         onChange={(e) => {
                           // Choosing a category rolls a new sound for it right away.
                           setValue(e.target.value);
-                          randomizeParameters({ categories: { type: synthType, character: synthCharacter, motion: synthMotion, space: synthSpace, [axis]: e.target.value } });
+                          randomizeParameters({ categories: { type: synthType, character: synthCharacter, motion: synthMotion, quality: synthQuality, [axis]: e.target.value } });
                         }}
                         title={meta.note}
                       >
-                        {options.map((option) => (
-                          <option key={option.id} value={option.id}>
-                            {option.label}
-                          </option>
-                        ))}
+                        {(() => {
+                          const renderOption = (option) => (
+                            <option key={option.id} value={option.id}>
+                              {option.label}
+                            </option>
+                          );
+                          // Options with a group (Type's Pitched, Drums, FX) sit under it.
+                          const groups = [...new Set(options.map((option) => option.group).filter(Boolean))];
+                          if (!groups.length) return options.map(renderOption);
+                          return groups.map((group) => (
+                            <optgroup key={group} label={group}>
+                              {options.filter((option) => option.group === group).map(renderOption)}
+                            </optgroup>
+                          ));
+                        })()}
                       </select>
                       <button
                         type="button"

@@ -12,26 +12,33 @@ export const vowelLabels = ["A", "E", "I", "O", "U"];
 export const fmRatios = [0.5, 1, 1.5, 2, 3, 4];
 export const voiceModes = ["poly", "mono", "legato"];
 export const distortionTypes = ["softClip", "hardClip", "foldback", "asymmetric", "fuzz"];
-export const randomizeModes = [
-  { id: "balanced", label: "Balanced", note: "playable range with a mix of clean and dirty FX" },
+// Quality: how wild the roll is overall.
+export const qualityOptions = [
   { id: "clean", label: "Clean", note: "fewer layers, lower drive, effects often stay subtle or off" },
+  { id: "balanced", label: "Balanced", note: "playable range with a mix of clean and dirty effects" },
   { id: "industrial", label: "Industrial", note: "more oscillators, noise, crush, ring mod, and reverb" },
 ];
+// Grouped in the Type menu: Pitched, Drums, FX.
 export const synthTypeOptions = [
-  { id: "lead", label: "Lead", note: "bright, present, playable melodic synth" },
-  { id: "pad", label: "Pad", note: "wide sustained tone with slower movement" },
-  { id: "bass", label: "Bass", note: "low, tight, weight-forward patch" },
-  { id: "pluck", label: "Pluck", note: "short struck synth for riffs and arps" },
-  { id: "kick", label: "Kick", note: "short low transient with pitch drop energy" },
-  { id: "snare", label: "Snare", note: "noise-forward mid hit with quick body" },
-  { id: "clap", label: "Clap", note: "bright noisy snap with a short room tail" },
-  { id: "hat", label: "Hat", note: "tight high metallic/noise percussion" },
-  { id: "cymbal", label: "Cymbal", note: "long bright metallic wash" },
-  { id: "tom", label: "Tom", note: "pitched drum body with a falling hit" },
-  { id: "rim", label: "Rim", note: "short woody click with narrow tone" },
-  { id: "perc", label: "Perc", note: "compact synthetic percussion hit" },
-  { id: "fx", label: "FX", note: "risers, downlifters, impacts, zaps and drones, each playing its own length" },
+  { id: "lead", label: "Lead", group: "Pitched", note: "bright, present, playable melodic synth" },
+  { id: "pad", label: "Pad", group: "Pitched", note: "wide sustained tone with slower movement" },
+  { id: "bass", label: "Bass", group: "Pitched", note: "low, tight, weight-forward patch" },
+  { id: "pluck", label: "Pluck", group: "Pitched", note: "short struck synth for riffs and arps" },
+  { id: "kick", label: "Kick", group: "Drums", note: "short low transient with pitch drop energy" },
+  { id: "snare", label: "Snare", group: "Drums", note: "noise-forward mid hit with quick body" },
+  { id: "clap", label: "Clap", group: "Drums", note: "bright noisy snap with a short room tail" },
+  { id: "hat", label: "Hat", group: "Drums", note: "tight high metallic/noise percussion" },
+  { id: "cymbal", label: "Cymbal", group: "Drums", note: "long bright metallic wash" },
+  { id: "tom", label: "Tom", group: "Drums", note: "pitched drum body with a falling hit" },
+  { id: "rim", label: "Rim", group: "Drums", note: "short woody click with narrow tone" },
+  { id: "perc", label: "Perc", group: "Drums", note: "compact synthetic percussion hit" },
+  { id: "riser", label: "Riser", group: "FX", note: "builds up over one to four bars" },
+  { id: "downlifter", label: "Downlifter", group: "FX", note: "falls away over one to four bars" },
+  { id: "impact", label: "Impact", group: "FX", note: "a deep boom that marks a drop" },
+  { id: "zap", label: "Zap", group: "FX", note: "a quick laser or blip" },
+  { id: "drone", label: "Drone", group: "FX", note: "a wide low bed that swells over several bars" },
 ];
+export const fxTypes = synthTypeOptions.filter((option) => option.group === "FX").map((option) => option.id);
 export const characterOptions = [
   { id: "neutral", label: "Neutral", note: "keeps the type profile close to center" },
   { id: "metallic", label: "Metallic", note: "ring mod, resonance, foldback, and bright tone" },
@@ -53,22 +60,6 @@ export const motionOptions = [
   { id: "vibrato", label: "Vibrato", note: "pitch-centered modulation" },
   { id: "chaotic", label: "Chaotic", note: "fast, wide, unstable motion" },
 ];
-export const spaceOptions = [
-  { id: "dry", label: "Dry", note: "close and immediate" },
-  { id: "room", label: "Room", note: "small space with short reverb" },
-  { id: "slap", label: "Slap", note: "short delay without a big wash" },
-  { id: "wide", label: "Wide", note: "chorus width and moderate space" },
-  { id: "scattered", label: "Scattered", note: "oscillators spread left/right across the stereo field" },
-  { id: "echo", label: "Echo", note: "audible delay repeats" },
-];
-export const transientOptions = [
-  { id: "soft", label: "Soft", note: "rounded attack and smoother onset" },
-  { id: "pick", label: "Pick", note: "quick decay and low sustain" },
-  { id: "punch", label: "Punch", note: "fast attack with solid body" },
-  { id: "click", label: "Click", note: "sharp front edge" },
-  { id: "snap", label: "Snap", note: "crisp percussion transient" },
-  { id: "smear", label: "Smear", note: "longer release and less definition" },
-];
 export const densityOptions = [
   { id: "lean", label: "Lean", note: "few active oscillators and cleaner layer math" },
   { id: "focused", label: "Focused", note: "two or three core oscillators with light support" },
@@ -77,17 +68,11 @@ export const densityOptions = [
   { id: "stacked", label: "Stacked", note: "more active oscillators with controlled gain" },
   { id: "swarm", label: "Swarm", note: "many detuned layers for wide animated density" },
 ];
-export const registerOptions = [
-  { id: "low", label: "Low", note: "bass-weighted octave choices" },
-  { id: "mid", label: "Mid", note: "keeps octave choices near the type profile" },
-  { id: "high", label: "High", note: "brighter upper-octave generation" },
-  { id: "spread", label: "Spread", note: "spreads layers across low, mid, and high octaves" },
-];
 export const randomizeAxisLocks = [
   { key: "macro-type", label: "Type" },
   { key: "macro-character", label: "Character" },
   { key: "macro-motion", label: "Motion" },
-  { key: "macro-space", label: "Space" },
+  { key: "macro-quality", label: "Quality" },
 ];
 export const effectLockKeys = ["group-ott", "group-texture", "group-crush", "group-ring", "group-chorus", "group-delay", "group-reverb"];
 // Sections that show as one panel but keep separate locks for Randomize.
@@ -212,7 +197,7 @@ export const initialPatchState = {
   synthType: "lead",
   synthCharacter: "neutral",
   synthMotion: "subtle",
-  synthSpace: "room",
+  synthQuality: "balanced",
   patchName: "Sine",
   modal: createDefaultModal(),
   // Only velocity on volume, so playing harder plays louder.
