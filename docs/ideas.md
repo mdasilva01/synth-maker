@@ -152,14 +152,43 @@ The idea: type something random and specific, like "a grumbling forest avalanche
   - Each prompt word goes to its nearest anchors by cosine similarity (a multi-word anchor such as "crackling fire" uses the average of its words). "Avalanche" might land near thunderstorm, rumble, crash and snow.
   - The prompt's recipe is the blend of its words' anchors, with negation applied.
   - **Catch:** word vectors capture association, not sound ("avalanche" sits near "disaster" too), which is why every anchor must be a sound word. Research on piano words found the same problem: "a bright piano" isn't "a bright student".
-- **Candidates:** the seeded `rollPatch` rolls within the recipe's Types and Characters, so every candidate is playable, and Nudge (`nudgePatch`) makes the variations for later rounds.
-- **Judges, all small and in the page:**
-  1. **Acoustic measurements** for the recipe's measures and the timbre words: bright/dark from the spectral centroid, rough/smooth from roughness, thick/thin from low-end energy. These are fast, exact and free.
-  2. **The taste judge** filters out harsh and hissy candidates, which keeps results musical.
-  3. **Your picks:** a small model learns your taste from every choice. It's the only judge that can know a favourite: the taste judge scores the presets (every Keeper) no better than ordinary rolls.
-- **Rounds:**
-  - Roll about 20 candidates from the recipe, render them (`renderBatch`), score them, Nudge the best, and repeat with smaller rounds until the score stops improving. About 3 s a round for one-note auditions.
-  - Show **three that differ from each other**, so a prompt with several readings ("a forest that grumbles", "something grumbling in a forest", "woody creaks") shows each, and your pick settles which you meant. The next round varies your pick.
+- **The search is an optimization problem, not a trained model.** The engine is called for every guess; nothing is trained for Describe (fastText is a fixed lookup, the taste judge a fixed formula).
+  - **Variables:** the patch's settings. The Type is fixed for each search; numbers are continuous; a few choices (wave, distortion type) are discrete.
+  - **Target, from the prompt:** goals on the axes below, plus constraints. Each anchor's recipe sets goals on only the axes it cares about, each with a target (0–1) and an importance: "grumble" is brightness 0.15 (importance 1), roughness 0.8 (1), movement 0.6 (0.5). Its recipe also says which Types are allowed.
+  - **Blending:** for each axis, the prompt's target is the importance-weighted average of its words' targets, and the importances add. Axes no word mentions stay free, which is where variety comes from.
+  - **Negation makes a limit, not a target:** "not bright" → brightness at most 0.4; "not too bright" → at most 0.6. A limit costs nothing while it's met.
+  - **Objective:** render the patch, measure it, and score *f(x) = −distance to the goals − a penalty if the taste judge flags it harsh*. Distance is the importance-weighted sum of squared gaps on the axes that have goals, plus a penalty for each broken limit. The taste penalty keeps results musical.
+  - **Optimizer:** an evolution strategy, as in CTAG. It starts from `rollPatch` rolls within the recipe's Types and Characters (close to begin with, and always playable). Nudge (`nudgePatch`) is the mutation step. Each round keeps the best and nudges them again, with smaller rounds until the score stops improving.
+  - **Three results from different niches** (different Types or readings), not the top three, which would be near-copies. A prompt with several readings ("a forest that grumbles", "something grumbling in a forest", "woody creaks") shows each, and your pick settles which you meant. The next search varies your pick.
+  - **Cost:** each guess is one render, 0.15–0.5 s, so 8 rounds of 20 is 160 renders, about 25–80 s. The start matters most, and the best sound so far plays while it searches.
+  - **Later, your picks:** a small model learns your taste from every choice and joins the objective. It's the only judge that can know a favourite: the taste judge scores the presets (every Keeper) no better than ordinary rolls.
+- **Axes:** every axis is on a 0–1 scale by percentile against the check-up's rolls (0.2 = darker than 80% of sounds), so goals read the same whatever the units. All 20 are in the plan; each gets built when the test prompts need it, and each new measure is tested like roughness was.
+
+  | Axis | Words | Measure | Status |
+  |---|---|---|---|
+  | Brightness | bright / dark | spectral centroid | measured |
+  | Noisiness | noisy, airy / clean | flatness | measured |
+  | Roughness | rough, buzzy, grumbly / smooth | roughness | measured |
+  | Weight | heavy, thick / thin | low-band energy | measured |
+  | Punch | punchy, sharp / soft | attack and crest | measured |
+  | Length | long / short | ring-out | measured |
+  | Movement | moving, wobbly / still | flux and pitch wobble | measured |
+  | Width | wide / narrow | stereo width | measured |
+  | Resonance | ringing, whistly, resonant | peakiness | measured |
+  | Crackle | crackling, sputtering, grainy | clicks and transient density | measured |
+  | Distance | distant, cavernous / dry, close | reverb tail against the direct sound | tail measured; the ratio is new |
+  | Pitchedness | tonal, pitched / unpitched | how strongly it repeats (the scope detector's score) | nearly: the score exists |
+  | Direction | building, swelling / falling, crashing | does level or brightness rise or fall over time | new |
+  | Register | deep, low / high, squeaky | detected pitch, or the main spectral peak for drums | new |
+  | Metallic | metallic, bell, glassy, clangy | inharmonicity: how far partials stray from a harmonic series | new |
+  | Hollow | hollow, woody / full | odd against even harmonics | new |
+  | Nasal / boxy | nasal, honky / boxy | midrange bumps (about 1–2 kHz / 300–600 Hz) | new |
+  | Pulse rate | pulsing, throbbing, stuttering | how fast the level wobbles (movement is how much) | new |
+  | Pitch motion | wailing, diving, siren | direction and size of pitch glides | new |
+  | Decay shape | plucky / sustained | how fast it drops after the attack | new |
+
+  - **Decided: percentiles per Type.** "Dark hat" means dark for a hat, so any Type can meet any word; words like "deep" and "high" also steer which Type is picked.
+  - **Tabled for now:** the time budget, what a guess plays when measured (one note or the Type's phrase), how the prompt picks Types, and what counts as a different niche for the three results.
 - **CLAP, offline only (optional):** it can still help during development, run in Python on the Mac, never shipped. It could check the anchors' recipes by ear and score, and suggest recipes for new anchors. What it learns arrives in the page as recipes.
 - **Prior work:**
   - [CTAG](https://arxiv.org/abs/2406.00294) (ICML 2024), the closest:
@@ -181,9 +210,9 @@ The idea: type something random and specific, like "a grumbling forest avalanche
   5. **Nudge** (`nudgePatch`, a button beside Chaos): small changes that keep the Type, layers and routes and respect locks. Even the biggest is under half a re-roll.
 - **Road from here, in order:**
   6. **Test prompts:** 30–50 real prompts written the way people talk ("grumbling forest avalanche", "angry bee", "underwater church bell"), the test set for everything after.
-  7. **Anchors and recipes:** the anchor list (ESC-50, Foliage's labels, timbre words) with a recipe each, including the loose playable readings.
+  7. **Anchors and recipes:** the anchor list (ESC-50, Foliage's labels, timbre words) with a recipe each (allowed Types, and goals on the axes), including the loose playable readings. Build the new axes' measures the prompts need.
   8. **Reading the prompt:** compromise, the negation rules, and trimmed fastText mapping each word to its nearest anchors. Check its size and how well the test prompts land.
-  9. **The search loop:** roll from the recipe, render, score with the judges, Nudge the best, repeat; keep three that differ.
+  9. **The search:** the evolution strategy above, from rolls to three results in different niches.
   10. **The Describe UI:** a prompt box; the best sound so far plays after round 1; then pick one of three.
   11. **Learning from your picks:** the third judge.
 
