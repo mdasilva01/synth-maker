@@ -133,34 +133,46 @@ Related, for the same goal:
 
 ## Describe a sound: text in, a Foliage patch out
 
-The idea: type "a buzzy bass that's frying eggs" and get a real, editable Foliage sound. Rules make the candidates, judges score them, and you steer by ear in rounds. No model makes audio; the engine plays everything, so every result can be tweaked, kept and exported to Logic.
+The idea: type something random and specific, like "a grumbling forest avalanche", and get three musical Foliage sounds that match it best. They're real, editable patches: the engine plays everything, so every result can be tweaked, kept and exported to Logic. Rules and word vectors read the prompt, judges score the candidates, and you steer by ear.
 
-- **Words to choices (rules):**
-  - Words map onto the randomizer's existing choices: "bass" → Type, "buzzy" → Character.
-  - A small sentence-embedding model (MiniLM-sized, in the browser) matches unfamiliar words to the nearest option, so "grimy" lands on gritty.
-  - Rules handle structure and negation ("not too bright"), which audio–text models get wrong.
-  - Words with no option yet ("frying eggs") are where new sound sources could come in: sizzle and crackle, or the object's materials for "glass" or "wooden".
-- **Candidates:** the seeded `rollPatch` rolls within those choices, so every candidate is playable, and Nudge (`nudgePatch`) makes the small variations for later rounds.
-- **Three judges, each on what it's good at:**
-  1. **Acoustic measurements** for the core timbre words. Bright/dark tracks the spectral centroid, rough/smooth tracks roughness, and thick/thin tracks low-end energy. These are fast, exact and free.
-  2. **CLAP** for sources and metaphors ("frying", "rain", "metallic"), scored against a few rewordings of the prompt minus a contrasting prompt, so the winner can't just exploit CLAP's quirks.
-  3. **Your picks:** a small model learns your taste from every choice. The randomizer's own rolls give free starting labels, since each knows its Character. It's the only judge that can know a favourite: the taste judge from the check-up ratings scores the presets (every Keeper) no better than ordinary rolls.
+- **Decided (December 2026): fully offline.** Everything runs in the page, with no server and no internet. No big model goes in the page: the browser is already heavy, so no CLAP and no language model there. The extra download should stay around 20 MB at most.
+- **Reading the prompt:**
+  - **compromise** (JS, about 200 KB) splits the prompt into words, gives each its base form ("grumbling" → "grumble") and its role (adjective, noun, verb), and tags "not", "never" and "no". Its word roles let "not" attach to the word it changes.
+  - **Our own negation rules** on top: "without" ("without reverb"), "less", and "too" ("not too bright" means a bit less bright, not dark).
+  - Filler words ("a", "the", "that's", "very") are dropped.
+- **Words to sounds: anchors.**
+  - **Anchors** are a few hundred words, each with a hand-made **recipe**: the Types, Characters and settings it leans toward, and the measures it should show (for example "rumble": low, rough, slow uneven level).
+  - **The anchor list:**
+    - the 50 ESC-50 sound classes (rain, crackling fire, wind, church bells, door wood creaks, thunderstorm…), the labels CTAG used;
+    - Foliage's own labels: Types, Characters, and words from the check-up tags and comments ("piercing", "fizz", "thin");
+    - a few dozen timbre words (bright, dark, rough, hollow, thick, thin…).
+  - **Loose playable readings:** a source a synth can't really make (dog, cow, toilet flush) gets a playable reading of it rather than an imitation, or is left out.
+- **Any other word: fastText vectors.**
+  - fastText word vectors, trimmed to about 30–50k common words and compressed (roughly 5–20 MB). It builds vectors from word parts, so made-up or unusual forms ("grumbly", "avalanchy") still get one.
+  - Each prompt word goes to its nearest anchors by cosine similarity (a multi-word anchor such as "crackling fire" uses the average of its words). "Avalanche" might land near thunderstorm, rumble, crash and snow.
+  - The prompt's recipe is the blend of its words' anchors, with negation applied.
+  - **Catch:** word vectors capture association, not sound ("avalanche" sits near "disaster" too), which is why every anchor must be a sound word. Research on piano words found the same problem: "a bright piano" isn't "a bright student".
+- **Candidates:** the seeded `rollPatch` rolls within the recipe's Types and Characters, so every candidate is playable, and Nudge (`nudgePatch`) makes the variations for later rounds.
+- **Judges, all small and in the page:**
+  1. **Acoustic measurements** for the recipe's measures and the timbre words: bright/dark from the spectral centroid, rough/smooth from roughness, thick/thin from low-end energy. These are fast, exact and free.
+  2. **The taste judge** filters out harsh and hissy candidates, which keeps results musical.
+  3. **Your picks:** a small model learns your taste from every choice. It's the only judge that can know a favourite: the taste judge scores the presets (every Keeper) no better than ordinary rolls.
 - **Rounds:**
-  - **CLAP alone first:** roll 20 sounds, keep the best 5, vary them, and repeat with smaller rounds (20, 10, 10…), stopping when the best score stops improving. The best sound so far plays after round 1.
-  - **Then you choose:** hear 3 candidates that sound different from each other and pick one. The next round varies your pick, while CLAP keeps the variations on the prompt.
+  - Roll about 20 candidates from the recipe, render them (`renderBatch`), score them, Nudge the best, and repeat with smaller rounds until the score stops improving. About 3 s a round for one-note auditions.
+  - Show **three that differ from each other**, so a prompt with several readings ("a forest that grumbles", "something grumbling in a forest", "woody creaks") shows each, and your pick settles which you meant. The next round varies your pick.
+- **CLAP, offline only (optional):** it can still help during development, run in Python on the Mac, never shipped. It could check the anchors' recipes by ear and score, and suggest recipes for new anchors. What it learns arrives in the page as recipes.
 - **Prior work:**
-  - [CTAG](https://arxiv.org/abs/2406.00294) (ICML 2024): CLAP plus a search over a 78-parameter synth.
+  - [CTAG](https://arxiv.org/abs/2406.00294) (ICML 2024), the closest:
+    - **How:** a 78-setting synth searched by an evolution strategy (LES, a learned one, from Evosax), with CLAP scoring each try. Populations of 25–100 for up to 300 rounds, 5–97 s a prompt on a server GPU.
+    - **Prompts:** ESC-50 and 50 AudioSet labels, all concrete sources (chainsaw, train horn, bees buzzing), none musical or metaphorical.
+    - **Results:** listeners named its sounds about as well as a model that makes audio directly (56% vs 59.5%), and rated them more artistic (3.5 vs 2.9 out of 5).
+    - **Limits it admits:** the sounds are abstract, it suits short single sources, and every prompt is a fresh search.
   - [SynthScribe](https://arxiv.org/abs/2312.04690): searches synth patch libraries with CLAP.
   - [Text2FX](https://arxiv.org/abs/2409.18847) (ICASSP 2025): maps text to effect settings with CLAP.
-
-  None combines rules, rounds and your picks.
-- **Caveats (checked November 2026):**
-  - **Download size.** The base CLAP files for Transformers.js are about 300–500 MB (the [music version](https://huggingface.co/Xenova/larger_clap_music_and_speech) is similar). It would need the quantized version, loading only when asked, or a server.
-  - **Speed unmeasured.** There's no published benchmark of CLAP on WebGPU; 5–15 s for the rounds is a guess. Firefox and Safari still need flags for WebGPU.
-  - **No timbre benchmark.** Nobody ranks audio–text models on synth timbre. [MAEB](https://arxiv.org/html/2602.16008v1) finds CLAP still best on everyday-sound retrieval. Newer models (e.g. [WavLink](https://arxiv.org/abs/2601.15118)) beat it by a few points, but not on music.
-  - **Bag of words.** ["Don't CLAP"](https://arxiv.org/pdf/2609.30540) (2026) confirms music–text models ignore word order and which word describes what, so rules must carry structure.
-  - **Brightness is weak in CLAP.** [A DAFx 2026 probe](https://arxiv.org/abs/2607.03806) finds reverb and loudness clearly encoded, but spectral centroid only non-linearly, which is why measurement judges bright/dark.
-- **Decided (December 2026): browser only.** Rendering, measuring and judging all run in the page, with no server. It's free to host, private and works offline. CLAP's download size is the open question for step 6.
+  - [Deng, Pardo & Pappas 2025](https://arxiv.org/abs/2510.14249): LAION-CLAP lines up best with human timbre words, 12 of 16 the right way for instruments.
+  - [Peter et al. 2023](https://arxiv.org/abs/2401.02979): general word vectors on piano-playing words; a word's everyday meanings leak in.
+  - None combines rules, word vectors, rounds and your picks, or tries metaphorical prompts.
+- **A research question along the way:** do words and sounds describe each other? If sound words that sit close in fastText also have sounds that sit close in the measures (representational similarity analysis), a simple mapping could partly write the anchors' recipes. Nobody seems to have tested plain word vectors against measured timbre.
 - **Done so far (December 2026):**
   1. **Sound check-up:** 1,195 Randomize sounds rated. Its fixes lowered the rating model's "not good" from 36% to 35% overall (54% to 51% for pitched sounds). The Keepers and named sounds became the presets. Data, renders and scripts are in `data/checkup/` (see its README).
   2. **`patchToSound`** (`src/lib/patchSound.js`): a patch becomes what the engine plays, with no UI.
@@ -168,11 +180,11 @@ The idea: type "a buzzy bass that's frying eggs" and get a real, editable Foliag
   4. **Measures and judges** (`src/audio/measures.js`, `src/lib/judges.js`): the check-up's measures plus roughness; a timbre-word score for each core word; and the taste judge, a filter for harsh and hissy sounds, not a picker.
   5. **Nudge** (`nudgePatch`, a button beside Chaos): small changes that keep the Type, layers and routes and respect locks. Even the biggest is under half a re-roll.
 - **Road from here, in order:**
-  6. **CLAP in the browser, feasibility first.** Load the quantized music CLAP (Transformers.js) and time it. It's the biggest unknown (download size, speed), and its answer could change the plan.
-  7. **The judge test:** how often each judge recovers a known Character (LAION CLAP, its music version, MS-CLAP and the measures), so we know which to trust for which words. Uses the check-up's 1,490 rolls in `data/checkup/`, plus only as many new rolls as the test needs.
-  8. **Words to choices:** the rules that read Type and Character from a prompt, negation ("not too bright"), and the small embedding model for unfamiliar words.
-  9. **The search loop:** roll candidates, render them (`renderBatch`), score them with the judges, Nudge the best, and repeat with smaller rounds until the score stops improving.
-  10. **The Describe UI:** a prompt box; the best sound so far plays after round 1; then pick one of three that sound different.
+  6. **Test prompts:** 30–50 real prompts written the way people talk ("grumbling forest avalanche", "angry bee", "underwater church bell"), the test set for everything after.
+  7. **Anchors and recipes:** the anchor list (ESC-50, Foliage's labels, timbre words) with a recipe each, including the loose playable readings.
+  8. **Reading the prompt:** compromise, the negation rules, and trimmed fastText mapping each word to its nearest anchors. Check its size and how well the test prompts land.
+  9. **The search loop:** roll from the recipe, render, score with the judges, Nudge the best, repeat; keep three that differ.
+  10. **The Describe UI:** a prompt box; the best sound so far plays after round 1; then pick one of three.
   11. **Learning from your picks:** the third judge.
 
 ## Sound fixes to listen for
