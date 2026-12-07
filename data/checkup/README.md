@@ -44,6 +44,7 @@ each one measured, and the scripts that turned that into the fixes in commit
     - Seed-grouped AUC is 0.74 with Type included, 0.67 within Type.
     - It also writes `scored.pkl`.
   - `compare.py [before] [after]` gives paired comparisons of two scored sets: the model's score, high end, clap hiss, clicks and drone Motion.
+  - `export_judge.py` writes that model into the app as `src/lib/tasteModel.json` (the taste judge, `src/lib/judges.js`), with a few sounds whose answers its test checks.
   - `server.py <name>` is the local collector the harness posts to (port 8787). It writes `renders/<name>.jsonl`.
 - **`harness/`**: the browser render harness, kept as it ran. It isn't built or linted.
   - `checkupAnalysis.js` is the renderer and measurer.

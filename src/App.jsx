@@ -15,6 +15,7 @@ import {
   Filter,
   Shuffle,
   Dices,
+  Sparkles,
   Sigma,
   Download,
   FolderOpen,
@@ -109,7 +110,8 @@ import {
   envelopeDisplaySamples,
 } from "./lib/shapes.js";
 import { builtInTables, getOscillatorTableSpec, getTablePreview } from "./lib/wavetables.js";
-import { addFilterEnvelope, soundVersion } from "./lib/soundHelpers.js";
+import { addFilterEnvelope } from "./lib/soundHelpers.js";
+import { patchPlayback, patchToSound } from "./lib/patchSound.js";
 import { noteLengths, waveTypes, filterTypes, filter2Types, vowelLabels, fmRatios, distortionTypes, synthTypeOptions, characterOptions, motionOptions, qualityOptions, randomizeAxisLocks, effectLockKeys, voiceLockKeys, modulationLockKeys, sourceLockKeys, shapingLockKeys, noiseFilterTypes, noiseSnaps, ringRatios, chromaticNotes, rootOptions, maxLiveVoices, initialPatchState } from "./lib/patchDefaults.js";
 import { isTextEntry } from "./lib/dom.js";
 import { clamp, formatSeconds, sanitizeFileName } from "./lib/helpers.js";
@@ -123,6 +125,7 @@ import { downloadFile } from "./lib/download.js";
 import { buildLogicPack } from "./audio/logicExport.js";
 import { rollPatch } from "./lib/randomizer/rollPatch.js";
 import { rollChaos } from "./lib/randomizer/rollChaos.js";
+import { nudgePatch } from "./lib/randomizer/nudgePatch.js";
 import { deleteKeptSound, getKeptSound, keepSound, listKeptSounds, soundFingerprint } from "./lib/keptSounds.js";
 import { loadPresets } from "./lib/presets.js";
 
@@ -603,6 +606,13 @@ function App() {
     setPatch(rollChaos(patch, { isLocked }));
   }
 
+  // Nudge: a small change around the sound playing (lib/randomizer/nudgePatch.js),
+  // applied the same way. The sound keeps playing into it, so the change is heard.
+  function nudgeParameters() {
+    checkpoint();
+    setPatch(nudgePatch(patch, { amount: 0.3, isLocked }));
+  }
+
   function getAudioContext() {
     if (!audioContextRef.current) {
       const AudioContext = window.AudioContext || window.webkitAudioContext;
@@ -614,7 +624,7 @@ function App() {
       analyser.smoothingTimeConstant = 0.45;
       analyser.connect(audioContextRef.current.destination);
       outputAnalyserRef.current = analyser;
-      masterBusRef.current = createMasterBus(audioContextRef.current, analyser, { ottEnabled: ottEnabled && effectsEnabled, ottDepth });
+      masterBusRef.current = createMasterBus(audioContextRef.current, analyser, playback.master);
       // Chorus, delay and reverb are shared by every note (see createEffectsBus).
       effectsBusRef.current = createEffectsBus(audioContextRef.current, masterBusRef.current.input, getEffectsSettings(soundRef.current));
       loadWorklets(audioContextRef.current).catch(() => {});
@@ -687,7 +697,7 @@ function App() {
     rebalanceHeldVoices();
 
     const now = audioContext.currentTime;
-    const releaseTime = voiceEnabled && shapingEnabled ? clamp(release, 0.045, 2.5) : 0.045;
+    const releaseTime = playback.releaseSeconds;
     releaseVoiceAt(voice, now, releaseTime);
 
     // Echo and reverb tails ring on in the shared effects bus, so the voice
@@ -700,9 +710,13 @@ function App() {
     }, lifetime * 1000);
   }
 
+  // How the patch plays beyond one voice (release, mono, OTT), with the
+  // section switches applied (lib/patchSound.js).
+  const playback = patchPlayback(patch);
+  const { ottEnabled: ottOn, ottDepth: ottAmount } = playback.master;
   useEffect(() => {
-    masterBusRef.current?.setOtt(ottEnabled && effectsEnabled, ottDepth);
-  }, [ottEnabled, ottDepth, effectsEnabled]);
+    masterBusRef.current?.setOtt(ottOn, ottAmount);
+  }, [ottOn, ottAmount]);
 
   useEffect(() => {
     if (monoRef.current.voice) releaseVoice(monoRef.current.voice);
@@ -711,66 +725,9 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voiceMode]);
 
-  // Every setting the voice engine reads, gathered for buildVoice.
-  const sound = {
-    version: soundVersion,
-    // A switched-off group or category is applied here, so its settings stay
-    // as they were: Sources off silences every source, Oscillators off
-    // its oscillators; Shaping off is Voice, Filter and Modulation all off:
-    // Voice off is an instant gate, Filter off bypasses both filters,
-    // Modulation off drops every route.
-    oscillators: oscillatorsEnabled && sourcesEnabled ? oscillators : oscillators.map((osc) => ({ ...osc, enabled: false })),
-    attack: voiceEnabled && shapingEnabled ? attack : 0.003,
-    decay: voiceEnabled && shapingEnabled ? decay : 0.001,
-    sustain: voiceEnabled && shapingEnabled ? sustain : 1,
-    release: voiceEnabled && shapingEnabled ? release : 0.02,
-    noteLength: voiceEnabled && shapingEnabled ? noteLength : "key",
-    filterEnabled: filterEnabled && filterSectionEnabled && shapingEnabled,
-    filterType,
-    filterCutoff,
-    filterResonance,
-    filterKeytrack,
-    filterDrive,
-    filterVowel,
-    filter2Enabled: filter2Enabled && filterSectionEnabled && shapingEnabled,
-    filter2Type,
-    filter2Cutoff,
-    filter2Resonance,
-    filter2Keytrack,
-    filter2Routing,
-    modal: sourcesEnabled ? modal : { ...modal, enabled: false },
-    modulation: modulationEnabled && shapingEnabled ? modulation : { modulators: modulation.modulators, routes: [] },
-    noiseEnabled: noiseEnabled && sourcesEnabled,
-    noiseLevel,
-    noiseFilterType,
-    noiseColor,
-    noiseResonance,
-    noiseSnap: sourcesEnabled ? noiseSnap : "off",
-    noiseDecay,
-    driveEnabled: driveEnabled && effectsEnabled,
-    drive,
-    distortionType,
-    toneCutoff,
-    toneResonance,
-    bitcrushEnabled: bitcrushEnabled && effectsEnabled,
-    bitcrushBits,
-    bitcrushAmount,
-    ringModEnabled: ringModEnabled && effectsEnabled,
-    ringModRatio,
-    ringModMix,
-    chorusEnabled: chorusEnabled && effectsEnabled,
-    chorusMix,
-    chorusDepthMs,
-    chorusDivision,
-    delayEnabled: delayEnabled && effectsEnabled,
-    delayFeedback,
-    delayMix,
-    delayDivision,
-    reverbEnabled: reverbEnabled && effectsEnabled,
-    reverbDecay,
-    reverbMix,
-    tempo: autoTempo,
-  };
+  // Every setting the voice engine reads, with the section switches applied
+  // (lib/patchSound.js).
+  const sound = patchToSound(patch, { tempo: autoTempo });
 
   // The shared effects bus follows the patch's chorus, delay and reverb
   // settings (and the tempo, for synced times) as they change.
@@ -889,7 +846,7 @@ function App() {
       if (!voice) return null;
       return { voice, holdUntil: performance.now() + divisionSeconds(minLength, autoTempo) * 1000 };
     }
-    if (voiceMode === "poly" || !voiceEnabled || !shapingEnabled) {
+    if (playback.voiceMode === "poly") {
       const voice = triggerNote(frequency, { velocity, soundOverride });
       return voice ? { voice } : null;
     }
@@ -898,7 +855,7 @@ function App() {
     const handle = { id: ++mono.nextId, frequency };
     const sounding = mono.voice && !mono.voice.released ? mono.voice : null;
 
-    if (sounding && voiceMode === "legato") {
+    if (sounding && playback.voiceMode === "legato") {
       sounding.setPitch(frequency, audioContextRef.current.currentTime, glideTime);
       followLightning(sounding, frequency);
     } else {
@@ -1290,7 +1247,7 @@ function App() {
         patch: getPatchJson(),
         patchName,
         render: (baseFrequency, durationSeconds, noteOff) =>
-          renderSound(sound, { baseFrequency, durationSeconds, noteOff, master: { ottEnabled: ottEnabled && effectsEnabled, ottDepth } }),
+          renderSound(sound, { baseFrequency, durationSeconds, noteOff, master: playback.master }),
         onProgress: setExportProgress,
       });
       downloadFile(blob, fileName);
@@ -2118,6 +2075,11 @@ function App() {
             >
               <Dices size={14} />
               Chaos
+            </button>
+
+            <button type="button" className="patch-button nudge-button topbar-secondary" onClick={nudgeParameters} title={explanations.nudge.short}>
+              <Sparkles size={14} />
+              Nudge
             </button>
 
             {/* The sound's name, beside Keep: what a kept sound, a saved patch

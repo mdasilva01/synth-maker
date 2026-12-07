@@ -773,6 +773,11 @@ export const explanations = {
     short: "Rolls a new sound steered by four categories (Type, Character, Motion, Quality), so it usually makes sense musically. Locked sections and locked categories are kept.",
     interacts: "Pick a category to roll a sound for it right away; lock it to keep it on the next Randomize.",
   },
+  nudge: {
+    title: "Nudge",
+    short: "Moves the sound a little: its settings shift around where they are, so it's the same sound, slightly different. Press again to keep going; Undo steps back.",
+    interacts: "Keeps the Type, the layers, the filter types and every route; locked groups and settings stay as they are.",
+  },
   chaos: {
     title: "Chaos",
     short: "Rolls every unlocked setting anywhere in its full range. Expect surprises.",
