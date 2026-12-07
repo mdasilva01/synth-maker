@@ -1,0 +1,245 @@
+<body>
+<section class="band">
+<div class="wrap">
+<h1>Most of what bothered you is too much high end, and a seed glitch hid most drum and FX variants</h1>
+<p class="mute">Your 1,195 ratings and 146 comments from the Foliage sound check-up, checked against every one of its 1,490 sounds. Each sound was rendered silently through Foliage's own engine and measured.</p>
+<div class="figs">
+<div><b>80%</b><span>of your ratings are Good (960 of 1,195); 59 are Bad</span></div>
+<div><b>70% vs 86%</b><span>Good rate for the brightest sounds you <em>didn't</em> flag vs the rest</span></div>
+<div><b>1–2 of 4–5</b><span>variants per drum and FX Type that the check-up ever played</span></div>
+<div><b>0.67</b><span>how well sound measures predict Good vs not, within a Type (0.5 = chance, 1 = perfect)</span></div>
+</div>
+<div class="key"><span><i style="background:var(--good)"></i>Good</span><span><i style="background:var(--ok)"></i>OK</span><span><i style="background:var(--bad)"></i>Bad</span><span><i style="background:rgba(226,236,214,.25)"></i>not rated</span><span>Point at a leaf for its sound, tags and comment.</span></div>
+<div class="fig" id="leafField" style="min-height:200px"><svg role="img" aria-label="Every check-up sound by Type, coloured by rating"></svg></div>
+<nav class="nav"><a href="#glitch">The seed glitch</a><a href="#complaints">Your complaints, tested</a><a href="#rows">Rows that sound alike</a><a href="#hiss">Hiss</a><a href="#columns">Bad columns</a><a href="#predict">Is it predictable?</a><a href="#words">How you describe sounds</a><a href="#fixes">What to change</a><a href="#method">Method</a></nav>
+</div>
+</section>
+
+<section class="band alt" id="glitch">
+<div class="wrap two">
+<div>
+<h2>First: four of the five columns got the same variant</h2>
+<p>The check-up uses seeds 1 to 5. Foliage's seeded random gives almost the same first number for seeds 1, 2, 3 and 5 (0.63 to 0.73), and each drum and FX recipe picks its variant with that first number. So columns 1, 2, 3 and 5 always share a variant, and only column 4 differs.</p>
+<p>This explains several complaints on its own. Cymbals were <b>china</b> in four columns and never crash or ride. Risers were <b>supersaw</b> and downlifters <b>saw fall</b> in four. Impacts were <b>crash hit</b> in four, and perc was <b>conga</b> in four with a <b>shaker</b> in the fifth.</p>
+<p>Pitched sounds are skewed too: the hidden Density was <b>stacked</b> in three of the five columns. Normal Randomize uses a fresh random number every time, so it isn't affected. But your ratings saw a narrower slice of Foliage than Randomize really makes.</p>
+</div>
+<div class="scroll">
+<table>
+<thead><tr><th>Type</th><th>Seeds 1, 2, 3, 5</th><th>Seed 4</th><th>Never heard</th></tr></thead>
+<tbody>
+<tr><td>Kick</td><td>clicky, distorted ×3</td><td>sub</td><td>punchy, 808</td></tr>
+<tr><td>Clap</td><td>big room</td><td>snappy</td><td>classic, tight</td></tr>
+<tr><td>Hat</td><td>noisy</td><td>tick</td><td>closed, open</td></tr>
+<tr><td>Cymbal</td><td>china</td><td>splash</td><td>crash, ride</td></tr>
+<tr><td>Tom</td><td>electronic</td><td>real skin</td><td>rack, floor</td></tr>
+<tr><td>Rim</td><td>stick</td><td>woodblock</td><td>rimshot</td></tr>
+<tr><td>Perc</td><td>conga</td><td>shaker</td><td>object, cowbell</td></tr>
+<tr><td>Riser</td><td>supersaw</td><td>sine sweep*</td><td>noise, gritty</td></tr>
+<tr><td>Downlifter</td><td>saw fall</td><td>sub drop*</td><td>noise wash, tape stop</td></tr>
+<tr><td>Impact</td><td>crash hit</td><td>sub hit</td><td>boom, gong</td></tr>
+<tr><td>Zap</td><td>FM chirp</td><td>noise zap</td><td>laser, blip</td></tr>
+<tr><td>Drone</td><td>saw bed</td><td>dark rumble*</td><td>glass, wind, shimmer</td></tr>
+</tbody>
+</table>
+<p class="mute small">* For riser, downlifter and drone the odd one out is seed 5, not seed 4. Snares have no variants (frozen).</p>
+</div>
+</div>
+</section>
+
+<section class="band" id="complaints">
+<div class="wrap">
+<h2>Your complaints, tested against the sounds you didn't flag</h2>
+<p>For each complaint I took the sounds you flagged, by tag or comment, and compared them with every other sound of the <b>same Type</b>, so "pluck vs pad" never counts. Each dot is one measure. A dot right of the dashed middle means the flagged sounds score higher than unflagged ones of the same Type; 0.80 means higher in 80% of pairs. Green holds up after correcting for running dozens of tests; gold leans that way; grey is chance.</p>
+
+<div class="two even">
+<article class="theme" id="t-high">
+<header><h3>Piercing, pitchy, too high</h3><span class="chip holds">holds up</span><span class="mute small">59 sounds: lead 17, bass 20, pluck 10, pad 8, other 4</span></header>
+<blockquote>“the high end is crowded and piercing a lot of the time” · “something is a little too high” · “could be really cool with the pierciness cut out”</blockquote>
+<p>Clearly real. Flagged sounds are brighter and carry more energy above 4 kHz than others of their Type. In the settings they have more drive and more filter keytrack, which keeps high notes bright.</p>
+<p><b>It isn't only the ones you tagged.</b> Among the 1,136 sounds you didn't flag, the brightest 165 were rated Good 70% of the time, against 86% for the rest.</p>
+<div data-auc="high,7,a_centroid_oct,a_hfShare,a_b4000_8000,a_b2000_4000,keytrack,drive,any_fm"></div>
+</article>
+<article class="theme" id="t-high-spec">
+<header><h3>Where the extra energy sits</h3><select id="specHighType" aria-label="Type"><option value="lead">Lead</option><option value="bass">Bass</option><option value="pluck">Pluck</option><option value="pad">Pad</option></select></header>
+<div class="key"><span><i style="background:var(--bad)"></i>flagged too high / harsh</span><span><i style="background:var(--sky)"></i>everything else of that Type</span></div>
+<div class="fig" id="specHigh" style="min-height:260px"><svg role="img" aria-label="Average spectrum, flagged vs other sounds"></svg></div>
+<p class="mute small">Average spectrum, in dB below each sound's loudest band. Flagged sounds sit higher from about 2 kHz up.</p>
+</article>
+</div>
+
+<div class="two even">
+<article class="theme" id="t-thin">
+<header><h3>Thin</h3><span class="chip holds">holds up, and is mostly the same thing</span><span class="mute small">51 sounds</span></header>
+<p>"Thin" sounds are also bright, and they lack 120–500 Hz, the body under the note. They have more unison voices too, which spreads energy upward. 15 sounds have both your Thin and Harsh tags. One fix, a darker tone plus a little low-mid, addresses both.</p>
+<div data-auc="thin,5,a_centroid_oct,a_b120_250,a_b250_500,a_hfShare,unison_voices"></div>
+</article>
+<article class="theme" id="t-ind">
+<header><h3>Industrial is distortion without a high cut</h3><span class="chip holds">holds up</span></header>
+<blockquote>“most of the industrial has seemingly only relied on distortion without cutting the piercing high end”</blockquote>
+<p>Exactly what the settings show. Industrial doubles drive (0.18 to 0.41), multiplies bitcrush by five and OTT by four, and leaves the tone cutoff where Balanced has it, at about 8.7 kHz. Industrial leads carry almost twice Balanced's energy above 4 kHz. Plucks lose three quarters of their 250–500 Hz body. Industrial basses get a noise layer and delay, so their low end turns to smear: your "too muddy".</p>
+<p>Ratings follow: Industrial 41 Good / 15 OK / 4 Bad, against Clean 52 / 8 / 0. Industrial leads averaged OK; Clean leads were all Good.</p>
+<select id="specIndType" aria-label="Type"><option value="lead">Lead</option><option value="pluck">Pluck</option><option value="bass">Bass</option><option value="pad">Pad</option><option value="impact">Impact</option><option value="drone">Drone</option></select>
+<div class="key"><span><i style="background:var(--sky)"></i>Clean</span><span><i style="background:var(--ok)"></i>Balanced</span><span><i style="background:var(--bad)"></i>Industrial</span></div>
+<div class="fig" id="specInd" style="min-height:220px"><svg role="img" aria-label="Average spectrum by Quality"></svg></div>
+</article>
+</div>
+
+<div class="two even">
+<article class="theme" id="t-clicks">
+<header><h3>Clicks</h3><span class="chip holds">holds up: it's the LFOs</span><span class="mute small">14 sounds: drone 7, hat 3, riser 2, downlifter 2</span></header>
+<blockquote>“whole row got clicks” · “good besides the clicks” · “terrible clicks”</blockquote>
+<p>11 of the 14 clicking sounds have an LFO, against 12% of the rest. Faster LFOs click more. The audio measure agrees: risers, downlifters and drones on Pulse, Wobble or Chaotic score 100 to 300 times higher on the click detector than ones without an LFO. Pulse's gate and square shapes jump in one step, and jumps on filter cutoff, drive or pitch are heard as clicks.</p>
+<div data-auc="clicks,4,n_lfo,lfo_rate_max,a_clickMax,a_clicks"></div>
+</article>
+<article class="theme" id="t-quiet">
+<header><h3>Too quiet (mostly hats)</h3><span class="chip holds">holds up, with a twist</span><span class="mute small">28 sounds, 22 of them hats</span></header>
+<p>Quiet-tagged sounds measure no quieter by integrated loudness. Foliage already evens that out. What sets them apart is a large gap between peak and average: very short, spiky sounds. The loudness meter counts them as equal, but the ear hears a short tick as quieter. The "tick" hat (seed 4) alone collected 8 quiet tags.</p>
+<div data-auc="quiet,3,a_crestDb,a_loudness,a_peakDb"></div>
+<h3 style="margin-top:12px">Too loud</h3>
+<p>8 sounds, all pitched. These really are louder after levelling, and use more OTT (OTT pumps the level back up after Foliage evens it out).</p>
+<div data-auc="loud,2,a_loudness,ott"></div>
+</article>
+</div>
+
+<div class="two even">
+<article class="theme" id="t-char">
+<header><h3>Dreamy and Glassy lean on effects</h3><span class="chip holds">holds up</span></header>
+<blockquote>“dreamy always cops out and just adds delay and/or reverb” · “glassy shouldnt necessarily mean more reverb”</blockquote>
+<p>On drums and FX, Dreamy's largest change against Neutral is reverb mix for hat, zap, riser and clap (+2.5 to +3.4 standard deviations), then longer decay, release and chorus. Glassy adds a struck object, but more reverb is its first or second biggest change on every drum and FX Type, and the biggest on zap and riser.</p>
+<p><b>New:</b> Bright barely does anything on FX. On zap, riser and downlifter it moves the filter cutoff by less than half a standard deviation, and those rows are among the closest to Neutral.</p>
+</article>
+<article class="theme" id="t-fx">
+<header><h3>Impacts all industrial, cymbals noisy, risers basic</h3><span class="chip holds">explained by the variants</span></header>
+<p><b>Impacts:</b> four columns are "crash hit", which always has ring mod, a square FM layer, asymmetric drive and a noise burst. Whatever the Quality, it sounds industrial.</p>
+<p><b>Cymbals:</b> four columns are "china", the trashiest cymbal. Removing the cymbal's noise layer changes its noisy texture by only about 5%: the "industrial noise" is the clang of ring-modulated squares, not the hiss.</p>
+<p><b>Risers:</b> four columns are a single supersaw, unlayered. The noise and gritty risers never played.</p>
+</article>
+</div>
+
+<div class="two even">
+<article class="theme" id="t-ugly">
+<header><h3>Ugly, off, dissonant</h3><span class="chip noise">no single cause</span><span class="mute small">13 sounds</span></header>
+<blockquote>“this one is just plain ugly” · “something very unpleasant about it” · “a bit dissonant”</blockquote>
+<p>No measure separates these from their neighbours once chance is accounted for (FM leans that way, not enough to trust). They cluster in two columns instead, covered below. The likely cause there is pitch smear: lots of reverb, vibrato and detune.</p>
+<div data-auc="ugly,3"></div>
+</article>
+<article class="theme" id="t-muddy">
+<header><h3>Muddy, and too much reverb</h3><span class="chip noise">too few to say</span></header>
+<p>13 muddy sounds and 3 "too much reverb" comments. Neither shows a pattern you can trust. Reverb decay leans the way you'd expect (longer for the flagged three). The one clear muddy case, Industrial bass, is explained above.</p>
+<div data-auc="muddy,3"></div>
+</article>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="rows">
+<div class="wrap two">
+<div>
+<h2>Rows that sound alike: you heard it right, and Motion does nothing on percussion</h2>
+<p>For every pass and Type I measured how far apart the rows are (same seed, different option) against how far apart the columns are (same option, different seed), using each sound's spectrum, loudness, movement and tail. A score of 1 means the option changes the sound as much as a new seed does. Low scores mean the rows are near-copies.</p>
+<p><b>Motion on perc (0.11), cymbal (0.18) and downlifter (0.29)</b> is nearly inaudible, which supports dropping percussion from Motion as you suggested. For cymbals, Subtle and Vibrato change no setting at all, and Vibrato on downlifters changes nothing either: "does this ever do anything" — no.</p>
+<p><b>Drones:</b> Subtle changes no setting compared with Still, and Vibrato's pitch movement is too small to hear. All three measure nearly identical (0.05–0.07 apart, against 0.37–0.69 for the others).</p>
+<p><b>FX Character rows</b> (downlifter 0.47, impact 0.51, riser 0.62) move far less than pitched ones (0.78–1.0). Your ear caught the exceptions: Thick is the most different downlifter row, and Buzzy the most different impact row.</p>
+<p><b>Snare Quality</b> (0.31) is nearly flat, as you said. Snares are frozen, so that stays until you unfreeze them.</p>
+<h3 style="margin-top:16px">Drone Motion: distance between options</h3>
+<div class="scroll" data-matrix="motion:drone"></div>
+</div>
+<div>
+<div class="key"><span><i style="background:var(--bad)"></i>you said rows sound alike</span><span><i style="background:var(--good)"></i>pitched</span><span><i style="background:var(--sky)"></i>drums and FX</span></div>
+<div class="fig" id="rowsFig" style="min-height:1020px"><svg role="img" aria-label="Row-to-column distance ratio per pass and Type"></svg></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="hiss">
+<div class="wrap two">
+<div>
+<h2>Clap hiss is the reverb; snare tails are the rattle and delay</h2>
+<p>I rendered every drum again with one thing taken out at a time and measured the noisy energy left after the hit (after 120 ms). Bars show how much of it each change removes (median). "Noise off" always removes most, since the noise is what's ringing, so it's the other bars that point to a fix.</p>
+<p><b>Claps:</b> turning reverb off removes 87%. Shortening the noise doesn't help, because the noise burst is short already and the reverb stretches it into a hiss. Chorus makes no real difference.</p>
+<p><b>Snares</b> (frozen): the "extra noise at the back" is the rattle's length (60% shorter removes 79%) plus delay, which 39 of the 100 check-up snares have (off removes 86%). Reverb barely matters.</p>
+<p><b>Perc and rim:</b> the shaker is straight noise (91% of its energy above 4 kHz); all 6 of your shaker ratings were Bad and all 24 congas Good. Stick and woodblock rims aren't noisy at all. The noisy perc and rim kinds you worried about live in variants the check-up never played, so they're untested.</p>
+</div>
+<div id="hissBars"></div>
+</div>
+</section>
+
+<section class="band alt" id="columns">
+<div class="wrap two">
+<div>
+<h2>Some columns were bad whatever the row</h2>
+<p>For each Character pass I split your ratings into how much follows the column (seed) and how much follows the row (Character). For kick, pluck, snare and zap the column matters far more (35–52%) than the row (9–16%), and that is unlikely to be chance (p &lt; 0.001). For drums and FX a column is mostly its variant: hat seed 4 is the tick hat, perc seed 4 the shaker.</p>
+<p><b>Lead seed 2</b> (Bright, Metallic and Gritty Bad, Buzzy OK): compared with other leads it has much more reverb, longer delay feedback, more vibrato and a higher octave. <b>Pluck seed 2</b> (Bad in 7 of 11 rows) has drawn waves, heavy detune and a slower attack. Both point to pitch smear, a likely cause of "ugly" and "off". It's a hypothesis: two columns aren't proof.</p>
+<div class="scroll" data-grid="lead"></div>
+<div class="scroll" data-grid="pluck" style="margin-top:10px"></div>
+</div>
+<div>
+<div class="key"><span><i style="background:var(--ok)"></i>share that follows the column (seed)</span><span><i style="background:var(--sky)"></i>share that follows the row (Character)</span></div>
+<div id="seedBars"></div>
+<div class="scroll" data-grid="hat" style="margin-top:16px"></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="predict">
+<div class="wrap two">
+<div>
+<h2>Is it predictable? Partly, and mostly from the high end</h2>
+<p>Each model learned on four seeds and was tested on the fifth, so it never saw the sound it judged. Scores are within a Type: Type alone explains a lot (61% of hats weren't Good, 1% of downlifters), so it's taken out. Here 0.5 is a coin flip and 1.0 would sort every Good sound above every OK or Bad one.</p>
+<p><b>What you hear predicts your rating better than the settings do</b> (0.67 against 0.59). Knobs act on the sound in tangled ways, while the measured sound is closer to what you judged.</p>
+<p><b>Three measures carry most of it:</b> brightness (0.69 alone), energy above 4 kHz (0.68) and noisiness (0.67). A sound that is brighter, airier and noisier than its Type usually is will more often get OK or Bad. Your Keepers lean slightly the other way: a little darker, less noisy, with a shorter ring-out.</p>
+<p><b>What it can't see:</b> "ugly", "off", and the many good sounds that are bright on purpose. With 80% Good and only 59 Bad, Good vs OK vs Bad is predictable enough to steer Randomize, not enough to replace your ear.</p>
+</div>
+<div>
+<div id="predBars"></div>
+<p class="small mute">"5 audio measures" was chosen after looking at the data, so it's optimistic.</p>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="words">
+<div class="wrap two">
+<div>
+<h2>How you describe sounds</h2>
+<p>121 comments on single sounds (47 describe it, 37 complain, 16 praise, 21 are names) and 25 on rows, Types and passes. Words you used more than once map onto the measures consistently. <b>Harsh</b> and <b>pitchy</b> sit bright and noisy. <b>Brassy</b> and <b>video game</b> are tonal but not bright. <b>Bubbly</b> and <b>dreamy</b> are dark. <b>Warm</b> is dark with extra low end. <b>Farty</b> is noisy and punchy. <b>Electroclash</b> (three times) is noisy, with low end and movement.</p>
+<p>For Describe a sound that's encouraging: your words line up with a handful of measurable axes (brightness, noise, low end, movement, punch). Most words appear only once, though, so the vocabulary needs more examples per word before a model can learn it.</p>
+<h3 style="margin-top:14px">Names you gave (not counted as complaints)</h3>
+<div class="words" id="names"></div>
+</div>
+<div>
+<div class="fig" id="vocabFig" style="min-height:420px"><svg role="img" aria-label="Description words placed by brightness and noisiness"></svg></div>
+<p class="mute small">Each word sits at the average of its sounds, compared within their Type: right is brighter, up is noisier. Size is how often you used it.</p>
+</div>
+</div>
+</section>
+
+<section class="band" id="fixes">
+<div class="wrap">
+<h2>What to change, strongest evidence first</h2>
+<ol class="fix">
+<li><b>Fix the check-up seeds.</b> Mix the seed before the first draw so the five columns get different variants and Densities. Then re-listen to drums and FX only. Certain, and small. Every check-up sound would change, so the drum and FX ratings would be redone.</li>
+<li><b>Tame the high end.</b> Pull the tone cutoff down when drive, crush, FM or keytrack are high, and add a little 120–500 Hz body to bright thin sounds. Holds up across tagged and untagged sounds alike.</li>
+<li><b>Industrial cuts what it adds.</b> A low-pass or tilt after the distortion. No noise layer or delay on Industrial basses.</li>
+<li><b>No clicky LFOs.</b> Smooth the jumps in gate and square LFO shapes, and cap LFO rate on filter, drive and pitch for long FX and drones.</li>
+<li><b>Clap reverb down.</b> Lower or shorten the reverb claps get, mostly through Character. Snares stay frozen: if you unfreeze them, shorten the rattle and drop the delay.</li>
+<li><b>Motion only where it's heard.</b> Take perc, cymbal and downlifter (likely all percussion) out of Motion. On drones, give Subtle and Vibrato real depth, or merge them into Still.</li>
+<li><b>Character changes the source, not just the room.</b> Dreamy and Glassy change the source first (a slower attack and detune; bell-like partials), with reverb last. Give Bright a real job on FX.</li>
+<li><b>Rebuild the weak variants.</b> The shaker (pure noise) and tick hat (quiet, often Bad). A less industrial crash hit. Layered risers. Calibrate short drums by peak as well as loudness.</li>
+<li><b>Watch for smear.</b> Big reverb plus vibrato plus detune on leads and plucks. Lead seed 2 and pluck seed 2 are the place to start listening.</li>
+</ol>
+</div>
+</section>
+
+<section class="band alt" id="method">
+<div class="wrap two even">
+<div>
+<h2>Method</h2>
+<p>Every check-up sound was rebuilt from its seed, the same way the check-up does, and rendered offline through Foliage's own engine with the phrase the check-up plays. It went through the same loudness calibration, effects and master bus. Mono glides are approximated. From each render: loudness, peak-to-average, spectrum and band shares, noisiness, tail and after-the-hit energy, movement, attack and clicks. Drums were also rendered with reverb, delay, chorus, noise, crush and drive taken out one at a time.</p>
+<p>Comparisons are within Type: a pooled rank comparison (AUC), a permutation test that shuffles flags within each Type 2,000 times, and Benjamini–Hochberg correction across each complaint's measures. Prediction: logistic regression and random forests, tested on a seed held out each time, with bootstrap ranges.</p>
+</div>
+<div>
+<h2>What to keep in mind</h2>
+<p>Tags aren't exhaustive: a sound without "harsh" may still be harsh, which is why each test also looks at the unflagged sounds. 80% Good leaves few Bad examples, and small complaints (muddy, reverb, ugly) can't be settled. The seed glitch means drums and FX were judged on one or two variants each, and the rim and tom ratings don't exist. The measures are stand-ins for hearing: brightness tracks "piercing" well, but nothing here measures "ugly". Some names, like "disappointment" on a Good sound, were read as names, not verdicts.</p>
+</div>
+</div>
+</section>

@@ -5,7 +5,8 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  // data/ holds the sound check-up's record (its render harness is kept as it ran).
+  globalIgnores(['dist', 'data']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [

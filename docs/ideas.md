@@ -161,18 +161,44 @@ The idea: type "a buzzy bass that's frying eggs" and get a real, editable Foliag
   - **Bag of words.** ["Don't CLAP"](https://arxiv.org/pdf/2609.30540) (2026) confirms music–text models ignore word order and which word describes what, so rules must carry structure.
   - **Brightness is weak in CLAP.** [A DAFx 2026 probe](https://arxiv.org/abs/2607.03806) finds reverb and loudness clearly encoded, but spectral centroid only non-linearly, which is why measurement judges bright/dark.
 - **Road to it, in order:**
-  1. **Sound check-up (next session starts here).** Before any ML: listen through Randomize for every Type and each Character, Motion and Space, and Chaos, and check the sounds come out the way they should. Note what's off (a Type that doesn't sound like itself, a Character that doesn't change much, levels or ranges that miss) and fix it in the randomizer. Everything after this learns from and searches these sounds, so they have to be right first.
-  2. **`patchToSound` out of App:** the step that turns a patch into what the engine plays (applying the section switches) is inside `App.jsx`; it becomes a plain function in `src/lib`, so patches can render with no UI.
+  1. **Sound check-up: done (December 2026).**
+     - **What was rated:** 1,195 of 1,490 Randomize sounds, Good, OK or Bad, with tags and comments. The sounds cover every Type, across Character, Motion and Quality, on seeds 1–5.
+     - **What the analysis found:**
+       - What made sounds "not good" was mostly brightness and high end (piercing, thin).
+       - Industrial grit turned to fizz.
+       - LFO gates and squares clicked.
+       - Clap hiss came from reverb.
+       - A seed glitch gave every column the same variant.
+       - Several options barely changed some Types.
+     - **What changed:** all of that is fixed (commit `e3b9260`). A rating model trained on the ratings scores the new rolls a little better: 36% → 35% "not good" overall, 54% → 51% for pitched sounds.
+     - **Where it lives:** the data, renders and scripts are in `data/checkup/` (see its README). The Keepers and named sounds became the presets.
+     - **Still open:**
+       - Listen to the fixed sounds. Industrial leads may be too dark now; also check drone Vibrato and Pulse risers.
+       - Dreamy and Glassy mostly add reverb; they should change the source.
+       - Bright barely touches FX.
+       - Layered risers.
+       - Short drums (the tick hat) read quiet: calibrate by peak as well as loudness.
+       - Watch for smear (reverb + vibrato + detune) on leads.
+       - The new bongo is untested.
+       - Chaos wasn't part of the check-up.
+  2. **`patchToSound` out of App (next):** the step that turns a patch into what the engine plays (applying the section switches) is inside `App.jsx`. It becomes a plain function in `src/lib`, so patches can render with no UI. The check-up harness had to keep a copy of it (`toSound`).
   3. **Batch renderer and benchmark:** render a list of patches offline and time it per patch. That sets how many candidates a round can afford, and browser or server.
+     - **Prototyped in the check-up harness** (`data/checkup/harness/`): about 4 s per sound per tab for the check-up's phrases (pads and FX the slowest), so 1,490 sounds took about 35 minutes across three tabs.
+     - Still to do: a real module in the app.
   4. **Acoustic measurements:** brightness (spectral centroid), roughness, low-end energy from rendered audio. The first judge; also checks Character does what it says.
+     - **Prototyped:** the harness measures brightness, noisiness, high-end share, band energies, ring-out and clicks.
+     - **A first judge:** a rating model on those measures predicts your "not Good" with an AUC of 0.74, or 0.67 within a Type (`data/checkup/scripts/score.py`).
+     - Not yet: roughness.
   5. **"Nudge this patch":** small seeded changes that respect locks, for the rounds' variations (and a Mutate button).
   6. **Labelled dataset:** a few thousand seeded Randomize rolls (they know their Type and Character) as v5 JSON plus short renders.
+     - **Started:** the check-up's 1,490 rolls, with patches, measurements and 1,195 ratings, are in `data/checkup/`.
+     - Still to do: more rolls, and the short renders as audio.
   7. **CLAP in the browser, then the judge test:** load the quantized music CLAP (Transformers.js), time it, then see how often each judge recovers a known Character (LAION CLAP, its music version, MS-CLAP and the acoustic measurements). This shows which to trust for which words.
 
 ## Smaller ideas and to-dos
 
 - Confirm the WAV export (30 roots + Zone per File + automap) plays the right notes in Logic.
-- A built-in library of starter sounds, perhaps from the best kept sounds.
+- ~~A built-in library of starter sounds.~~ Done: File, Presets holds the check-up's Keepers and named sounds (`src/lib/presets.json`).
 - More automated tests: `sanitizeModulation`, the WAV export's root keys.
 - Split voice handling into `src/audio/voices.js`.
 - A hold stage on the envelopes (a format change: needs a version bump). Curves are covered by bends on drawn shapes.

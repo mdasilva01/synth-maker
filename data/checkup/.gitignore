@@ -1,0 +1,7 @@
+# Made by the scripts; rebuilt on each run.
+scripts/out.json
+scripts/scored.pkl
+__pycache__/
+# A render in progress (gzip it when done).
+renders/*.jsonl
+renders/*.log

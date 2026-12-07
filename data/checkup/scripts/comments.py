@@ -1,0 +1,172 @@
+"""Hand coding of every comment. kind: name (a name for the sound, no
+judgement), describe (words about the sound), complaint, praise. themes: the
+complaint themes it raises. words: description words, for the vocabulary."""
+
+SOUND = {
+    "character:lead:neutral:4": ("complaint", ["high"], []),
+    "character:lead:metallic:2": ("complaint", ["ugly"], ["ugly"]),
+    "character:lead:dreamy:1": ("complaint", ["ugly", "notChar"], ["ugly"]),
+    "character:lead:bright:2": ("complaint", ["ugly"], ["unpleasant"]),
+    "character:lead:gritty:2": ("complaint", ["ugly"], []),
+    "character:lead:buzzy:2": ("complaint", ["ugly"], []),
+    "character:lead:warm:1": ("praise", [], []),
+    "character:pad:dreamy:5": ("complaint", ["ugly"], ["dissonant"]),
+    "character:pad:hollow:1": ("complaint", ["high"], ["high", "pitchy"]),
+    "character:pad:hollow:5": ("praise", [], []),
+    "character:pad:warm:3": ("praise", [], []),
+    "character:pad:warm:4": ("praise", ["thin"], ["thin"]),
+    "character:pad:glassy:4": ("describe", ["notChar"], ["buzzy"]),
+    "character:pad:glassy:1": ("complaint", ["ugly"], ["off"]),
+    "character:bass:metallic:2": ("describe", [], ["farty"]),
+    "character:bass:metallic:4": ("complaint", ["high"], ["harsh"]),
+    "character:bass:dark:2": ("praise", [], ["farty"]),
+    "character:bass:dark:4": ("describe", ["high"], ["feedback"]),
+    "character:bass:dark:5": ("praise", [], ["envelope"]),
+    "character:bass:bright:2": ("complaint", ["reverb"], []),
+    "character:bass:bright:4": ("complaint", ["high"], ["harsh"]),
+    "character:bass:bright:5": ("praise", [], ["envelope"]),
+    "character:bass:gritty:1": ("complaint", ["high"], ["high"]),
+    "character:bass:gritty:5": ("complaint", ["ugly"], ["ugly"]),
+    "character:bass:buzzy:5": ("describe", [], ["electroclash"]),
+    "character:bass:thick:5": ("complaint", ["high"], ["high"]),
+    "character:bass:warm:1": ("praise", [], ["warm"]),
+    "character:bass:warm:5": ("complaint", ["plain"], ["plain"]),
+    "character:bass:glassy:3": ("describe", [], ["industrial"]),
+    "character:bass:glassy:5": ("describe", [], ["glassy"]),
+    "character:pluck:glassy:5": ("describe", [], ["bubbly"]),
+    "character:pluck:dark:5": ("describe", [], ["deep", "distant"]),
+    "character:pluck:metallic:1": ("describe", [], ["metallic"]),
+    "character:snare:glassy:3": ("praise", [], []),
+    "character:snare:gritty:1": ("describe", [], ["electroclash"]),
+    "character:snare:hollow:2": ("describe", [], ["hollow"]),
+    "character:snare:hollow:4": ("complaint", ["noise"], ["noise"]),
+    "character:snare:glassy:1": ("describe", [], ["metallic"]),
+    "character:riser:neutral:4": ("describe", [], ["noise"]),
+    "character:riser:metallic:4": ("name", [], []),  # robot zombie parade
+    "motion:lead:still:1": ("describe", [], ["stabby"]),
+    "motion:lead:still:2": ("describe", [], ["brassy"]),
+    "motion:lead:still:3": ("complaint", ["ugly"], ["off"]),
+    "motion:lead:pulse:1": ("describe", [], ["crunchy"]),
+    "motion:lead:subtle:2": ("describe", [], ["brassy"]),
+    "motion:lead:pulse:2": ("describe", [], ["buzzy"]),
+    "motion:lead:pulse:3": ("complaint", ["ugly"], ["off"]),
+    "motion:lead:pulse:4": ("describe", [], ["electroclash"]),
+    "motion:lead:wobble:5": ("describe", [], ["bubbly"]),
+    "motion:lead:chaotic:5": ("describe", [], ["bug"]),
+    "quality:lead:clean:2": ("describe", [], ["whistle", "digital"]),
+    "quality:lead:clean:4": ("complaint", ["high"], ["harsh"]),
+    "quality:lead:balanced:1": ("describe", [], ["stabby"]),
+    "quality:lead:industrial:4": ("praise", ["high"], []),
+    "motion:bass:subtle:4": ("complaint", ["high"], ["piercing"]),
+    "motion:bass:chaotic:2": ("praise", [], []),
+    "motion:bass:chaotic:3": ("praise", [], []),
+    "motion:pad:subtle:2": ("describe", [], ["vintage"]),
+    "motion:pad:pulse:1": ("name", [], ["space"]),
+    "motion:pad:pulse:2": ("name", [], ["watery", "bubbly"]),  # bubbling water
+    "motion:pad:pulse:4": ("name", [], []),  # burning birds
+    "motion:pad:pulse:5": ("describe", [], ["rhythmic"]),
+    "motion:pad:wobble:5": ("describe", [], ["2010s"]),
+    "motion:pad:chaotic:2": ("name", [], ["watery"]),  # waterfall
+    "motion:pad:chaotic:3": ("name", [], ["space"]),  # space peace gun
+    "motion:pad:chaotic:4": ("name", [], []),  # choppy fairies
+    "motion:pad:chaotic:5": ("complaint", ["high"], ["annoying"]),  # annoying gnats
+    "quality:pad:clean:5": ("describe", [], ["warm"]),
+    "character:pluck:neutral:4": ("complaint", ["high"], ["harsh"]),
+    "character:pluck:dreamy:5": ("praise", [], ["dreamy"]),
+    "character:pluck:dark:1": ("describe", [], ["video game"]),
+    "character:pluck:bright:2": ("complaint", ["ugly"], ["off"]),
+    "character:pluck:bright:4": ("complaint", ["high"], ["piercing"]),
+    "character:pluck:bright:5": ("complaint", ["reverb"], []),
+    "character:pluck:gritty:4": ("complaint", ["high"], ["video game", "harsh"]),
+    "character:pluck:gritty:5": ("describe", [], ["sunny"]),
+    "character:pluck:hollow:2": ("complaint", ["ugly"], ["terrible"]),
+    "character:pluck:hollow:3": ("complaint", ["thin"], ["thin"]),
+    "character:pluck:buzzy:5": ("describe", [], ["techno"]),
+    "character:pluck:warm:5": ("name", [], []),  # pew pew
+    "motion:pluck:pulse:3": ("describe", [], ["classic synth"]),
+    "quality:pluck:clean:2": ("praise", [], []),
+    "quality:pluck:balanced:1": ("complaint", ["delay"], []),
+    "quality:pluck:industrial:2": ("describe", [], ["nasty", "techno"]),
+    "quality:pluck:industrial:5": ("name", [], []),  # door bell
+    "character:kick:metallic:2": ("describe", [], ["metallic"]),
+    "character:kick:metallic:4": ("describe", [], ["strummy"]),
+    "character:kick:bright:5": ("describe", [], ["big"]),
+    "character:kick:hollow:4": ("describe", [], ["metallic", "dreamy"]),
+    "character:drone:neutral:5": ("describe", [], ["dark", "electronic"]),
+    "character:drone:dreamy:2": ("name", [], ["space"]),  # portal to space heaven
+    "character:drone:dark:5": ("describe", [], ["ominous"]),
+    "character:drone:gritty:3": ("name", [], []),  # theyre coming
+    "character:drone:gritty:5": ("name", [], ["robot"]),  # robot room
+    "character:drone:buzzy:2": ("describe", [], ["airy"]),
+    "motion:drone:pulse:4": ("describe", [], ["arpeggiator"]),
+    "motion:drone:wobble:2": ("complaint", ["same"], []),
+    "motion:drone:wobble:4": ("complaint", ["clicks"], []),
+    "motion:drone:wobble:5": ("complaint", ["clicks"], []),
+    "motion:drone:chaotic:5": ("name", [], ["machine"]),  # running machine
+    "quality:drone:industrial:2": ("name", [], []),  # alien talk
+    "character:zap:neutral:2": ("describe", [], ["metallic"]),
+    "character:zap:neutral:5": ("describe", [], ["classic"]),
+    "character:zap:dreamy:2": ("describe", [], ["alarming"]),
+    "character:zap:dreamy:4": ("describe", [], ["slurpy"]),
+    "character:zap:thick:2": ("name", [], []),  # crank it
+    "quality:zap:industrial:4": ("name", [], []),  # yoshi tongue
+    "character:riser:dreamy:1": ("describe", [], ["uplifting"]),
+    "character:riser:dark:2": ("name", [], ["distorted"]),  # distortion whirlwind
+    "character:riser:dark:5": ("name", [], []),  # exponential
+    "motion:perc:still:4": ("complaint", ["noise", "thin"], ["weightless", "noise"]),
+    "motion:riser:subtle:4": ("complaint", ["ugly"], ["weird rhythm"]),
+    "motion:riser:wobble:5": ("complaint", ["clicks"], []),
+    "motion:downlifter:pulse:5": ("complaint", ["reverb"], []),
+    "quality:downlifter:industrial:1": ("name", [], []),  # disappointment
+    "character:hat:metallic:1": ("name", [], ["little"]),
+    "character:hat:metallic:5": ("describe", [], ["physical"]),
+    "character:hat:dark:5": ("name", [], []),  # bizcochito vibes
+    "character:hat:gritty:3": ("praise", [], ["realistic"]),
+    "character:hat:gritty:5": ("describe", [], ["industrial", "clang"]),
+    "quality:hat:industrial:5": ("praise", [], []),
+}
+
+# Comments on rows, Types and passes: scope -> themes.
+GENERAL = [
+    ("character:pad", "praise", []),
+    ("quality:lead:industrial", "complaint", ["high", "industrial"]),
+    ("quality:bass:industrial", "complaint", ["muddy", "industrial"]),
+    ("quality:pad:industrial", "complaint", ["high", "industrial"]),
+    ("motion:snare", "complaint", ["noise"]),
+    ("quality:snare", "complaint", ["same"]),
+    ("motion:drone:subtle", "complaint", ["same"]),
+    ("motion:drone", "complaint", ["same"]),
+    ("quality:drone", "complaint", ["same"]),
+    ("character:zap:glassy", "complaint", ["fxChar"]),
+    ("character:riser", "complaint", ["same"]),
+    ("character:riser", "complaint", ["plain"]),
+    ("motion:cymbal", "complaint", ["same"]),
+    ("motion:cymbal", "complaint", ["noise"]),
+    ("motion:perc", "complaint", ["same"]),
+    ("motion:riser:chaotic", "complaint", ["clicks"]),
+    ("motion:downlifter:vibrato", "complaint", ["same"]),
+    ("motion:downlifter:chaotic", "describe", []),
+    ("character:downlifter", "complaint", ["same"]),
+    ("character:downlifter:thick", "praise", []),
+    ("character:impact:buzzy", "praise", []),
+    ("character:impact", "complaint", ["same"]),
+    ("quality:impact", "complaint", ["same", "industrial"]),
+    ("character:clap", "complaint", ["noise"]),
+    ("character:hat:dreamy", "complaint", ["fxChar"]),
+]
+
+THEMES = {
+    "high": "Piercing / too high",
+    "ugly": "Ugly / off / dissonant",
+    "thin": "Thin",
+    "muddy": "Muddy",
+    "noise": "Hiss / noise",
+    "reverb": "Too much reverb",
+    "delay": "Unwanted delay",
+    "clicks": "Clicks",
+    "same": "Rows sound alike",
+    "plain": "Plain / basic",
+    "industrial": "Industrial problems",
+    "fxChar": "Character = just effects",
+    "notChar": "Doesn't sound like its Character",
+}
