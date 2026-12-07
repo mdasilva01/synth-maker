@@ -140,11 +140,11 @@ The idea: type "a buzzy bass that's frying eggs" and get a real, editable Foliag
   - A small sentence-embedding model (MiniLM-sized, in the browser) matches unfamiliar words to the nearest option, so "grimy" lands on gritty.
   - Rules handle structure and negation ("not too bright"), which audio–text models get wrong.
   - Words with no option yet ("frying eggs") are where new sound sources could come in: sizzle and crackle, or the object's materials for "glass" or "wooden".
-- **Candidates:** the seeded `rollPatch` rolls within those choices, so every candidate is playable. Still needed: a "small variations of this patch" function, in between `rollPatch` and Chaos.
+- **Candidates:** the seeded `rollPatch` rolls within those choices, so every candidate is playable, and Nudge (`nudgePatch`) makes the small variations for later rounds.
 - **Three judges, each on what it's good at:**
   1. **Acoustic measurements** for the core timbre words. Bright/dark tracks the spectral centroid, rough/smooth tracks roughness, and thick/thin tracks low-end energy. These are fast, exact and free.
   2. **CLAP** for sources and metaphors ("frying", "rain", "metallic"), scored against a few rewordings of the prompt minus a contrasting prompt, so the winner can't just exploit CLAP's quirks.
-  3. **Your picks:** a small model learns your taste from every choice. The randomizer's own rolls give free starting labels, since each knows its Character.
+  3. **Your picks:** a small model learns your taste from every choice. The randomizer's own rolls give free starting labels, since each knows its Character. It's the only judge that can know a favourite: the taste judge from the check-up ratings scores the presets (every Keeper) no better than ordinary rolls.
 - **Rounds:**
   - **CLAP alone first:** roll 20 sounds, keep the best 5, vary them, and repeat with smaller rounds (20, 10, 10…), stopping when the best score stops improving. The best sound so far plays after round 1.
   - **Then you choose:** hear 3 candidates that sound different from each other and pick one. The next round varies your pick, while CLAP keeps the variations on the prompt.
@@ -160,56 +160,41 @@ The idea: type "a buzzy bass that's frying eggs" and get a real, editable Foliag
   - **No timbre benchmark.** Nobody ranks audio–text models on synth timbre. [MAEB](https://arxiv.org/html/2602.16008v1) finds CLAP still best on everyday-sound retrieval. Newer models (e.g. [WavLink](https://arxiv.org/abs/2601.15118)) beat it by a few points, but not on music.
   - **Bag of words.** ["Don't CLAP"](https://arxiv.org/pdf/2609.30540) (2026) confirms music–text models ignore word order and which word describes what, so rules must carry structure.
   - **Brightness is weak in CLAP.** [A DAFx 2026 probe](https://arxiv.org/abs/2607.03806) finds reverb and loudness clearly encoded, but spectral centroid only non-linearly, which is why measurement judges bright/dark.
-- **Decided (December 2026): browser only.** Rendering, measuring and judging all run in the page, with no server. It's free to host, private and works offline. CLAP's download size is the open question for step 7.
-- **Road to it, in order:**
-  1. **Sound check-up: done (December 2026).**
-     - **What was rated:** 1,195 of 1,490 Randomize sounds, Good, OK or Bad, with tags and comments. The sounds cover every Type, across Character, Motion and Quality, on seeds 1–5.
-     - **What the analysis found:**
-       - What made sounds "not good" was mostly brightness and high end (piercing, thin).
-       - Industrial grit turned to fizz.
-       - LFO gates and squares clicked.
-       - Clap hiss came from reverb.
-       - A seed glitch gave every column the same variant.
-       - Several options barely changed some Types.
-     - **What changed:** all of that is fixed (commit `e3b9260`). A rating model trained on the ratings scores the new rolls a little better: 36% → 35% "not good" overall, 54% → 51% for pitched sounds.
-     - **Where it lives:** the data, renders and scripts are in `data/checkup/` (see its README). The Keepers and named sounds became the presets.
-     - **Still open:**
-       - Listen to the fixed sounds. Industrial leads may be too dark now; also check drone Vibrato and Pulse risers.
-       - Dreamy and Glassy mostly add reverb; they should change the source.
-       - Bright barely touches FX.
-       - Layered risers.
-       - Short drums (the tick hat) read quiet: calibrate by peak as well as loudness.
-       - Watch for smear (reverb + vibrato + detune) on leads.
-       - The new bongo is untested.
-       - Chaos wasn't part of the check-up.
-  2. **`patchToSound` out of App: done.** `src/lib/patchSound.js` turns a patch into what the engine plays, with the section switches applied (`patchToSound`). It also gives how the patch plays beyond one voice: release, mono or legato, glide and OTT (`patchPlayback`). The app plays through it, so patches can render with no UI.
-  3. **Batch renderer and benchmark: done.** `src/audio/batch.js` renders patches offline (`renderPatch`, `renderBatch`) playing a phrase (`src/lib/phrases.js`): the check-up's phrase for the Type, or a one-note audition.
-     - **Measured (December 2026, Chrome, M-series Mac):**
-       - Loudness calibration takes 60–650 ms a sound (pads slowest).
-       - The Type's phrase takes 120–940 ms.
-       - A one-note audition takes 45–510 ms, about 150 ms on average.
-       - Running several at once doesn't help: the browser renders them one after another.
-       - Rendering, calibrating and measuring together take about 0.5 s a sound.
-     - **What that means for rounds:** 20 auditions without calibration take about 3 s; 20 calibrated phrases take about 10 s. The check-up harness's 4 s a sound included several renders per sound and slower measuring.
-  4. **Acoustic measurements: done.**
-     - **Measures:** `src/audio/measures.js` gives the check-up's measures, computed the same way: brightness, noisiness, high-end share, band energies, body, attack, ring-out, movement and clicks. It adds **roughness** (Vassilakis' model of beating partials, read from longer frames so close partials stay apart), tested on test signals against the model's own numbers.
-     - **Judges** (`src/lib/judges.js`):
-       - **Taste:** the check-up's rating model (`tasteModel.json`), which gives the chance a sound is not Good. It catches harsh and hissy sounds, but doesn't know a favourite: the presets score no better than ordinary rolls of their Type. A filter, not a picker.
-       - **Words:** each timbre word (bright, dark, thin, thick, noisy, rough, harsh, punchy, long, moving and so on) is read from a measure, for ranking the candidates of one prompt.
-  5. **"Nudge this patch": done.** `src/lib/randomizer/nudgePatch.js`, and a Nudge button beside Chaos (amount 0.3).
-     - **What moves:** numbers move around where they are, each on its own scale. Above amount 0.5 a wave or distortion type may switch.
-     - **What stays:** the Type, the layers, the filter types and every route. Locks hold.
-     - **Measured:** the measured change grows with the amount (0.09 at 0.1, 0.18 at 0.3, 0.32 at 0.6, 0.41 at 1). Two different rolls of one Type are 1.07 apart, so even the biggest nudge is under half a re-roll.
-  6. **Labelled dataset (next, with 7):** a few thousand seeded Randomize rolls (they know their Type and Character) as v5 JSON plus short renders.
-     - **Started:** the check-up's 1,490 rolls, with patches, measurements and 1,195 ratings, are in `data/checkup/`.
-     - Still to do: more rolls, and the short renders as audio.
-  7. **CLAP in the browser, then the judge test:** load the quantized music CLAP (Transformers.js), time it, then see how often each judge recovers a known Character (LAION CLAP, its music version, MS-CLAP and the acoustic measurements). This shows which to trust for which words.
+- **Decided (December 2026): browser only.** Rendering, measuring and judging all run in the page, with no server. It's free to host, private and works offline. CLAP's download size is the open question for step 6.
+- **Done so far (December 2026):**
+  1. **Sound check-up:** 1,195 Randomize sounds rated. Its fixes lowered the rating model's "not good" from 36% to 35% overall (54% to 51% for pitched sounds). The Keepers and named sounds became the presets. Data, renders and scripts are in `data/checkup/` (see its README).
+  2. **`patchToSound`** (`src/lib/patchSound.js`): a patch becomes what the engine plays, with no UI.
+  3. **Batch renderer** (`src/audio/batch.js`): about 150 ms for a one-note audition, about 0.5 s for a calibrated phrase with its measures. Rendering several at once doesn't help. So 20 auditions take about 3 s.
+  4. **Measures and judges** (`src/audio/measures.js`, `src/lib/judges.js`): the check-up's measures plus roughness; a timbre-word score for each core word; and the taste judge, a filter for harsh and hissy sounds, not a picker.
+  5. **Nudge** (`nudgePatch`, a button beside Chaos): small changes that keep the Type, layers and routes and respect locks. Even the biggest is under half a re-roll.
+- **Road from here, in order:**
+  6. **CLAP in the browser, feasibility first.** Load the quantized music CLAP (Transformers.js) and time it. It's the biggest unknown (download size, speed), and its answer could change the plan.
+  7. **The judge test:** how often each judge recovers a known Character (LAION CLAP, its music version, MS-CLAP and the measures), so we know which to trust for which words. Uses the check-up's 1,490 rolls in `data/checkup/`, plus only as many new rolls as the test needs.
+  8. **Words to choices:** the rules that read Type and Character from a prompt, negation ("not too bright"), and the small embedding model for unfamiliar words.
+  9. **The search loop:** roll candidates, render them (`renderBatch`), score them with the judges, Nudge the best, and repeat with smaller rounds until the score stops improving.
+  10. **The Describe UI:** a prompt box; the best sound so far plays after round 1; then pick one of three that sound different.
+  11. **Learning from your picks:** the third judge.
+
+## Sound fixes to listen for
+
+Left open by the sound check-up, and things to try by ear:
+
+- Industrial leads may be too dark now; also check drone Vibrato and Pulse risers.
+- Dreamy and Glassy mostly add reverb; they should change the source.
+- Bright barely touches FX.
+- Layered risers.
+- Short drums (the tick hat) read quiet: calibrate by peak as well as loudness.
+- Watch for smear (reverb + vibrato + detune) on leads.
+- The new bongo is untested.
+- Chaos wasn't part of the check-up.
+- Is Nudge's amount (0.3) the right size?
 
 ## Smaller ideas and to-dos
 
 - Confirm the WAV export (30 roots + Zone per File + automap) plays the right notes in Logic.
 - ~~A built-in library of starter sounds.~~ Done: File, Presets holds the check-up's Keepers and named sounds (`src/lib/presets.json`).
 - More automated tests: `sanitizeModulation`, the WAV export's root keys.
+- The scope reads bright waves above about 3.5 kHz an octave low (their period is under about 13 samples), so it shows twice the cycles up there.
 - Split voice handling into `src/audio/voices.js`.
 - A hold stage on the envelopes (a format change: needs a version bump). Curves are covered by bends on drawn shapes.
 - MIDI keyboard input (comes with the Logic live link's Web MIDI).
