@@ -124,6 +124,7 @@ import { buildLogicPack } from "./audio/logicExport.js";
 import { rollPatch } from "./lib/randomizer/rollPatch.js";
 import { rollChaos } from "./lib/randomizer/rollChaos.js";
 import { deleteKeptSound, getKeptSound, keepSound, listKeptSounds, soundFingerprint } from "./lib/keptSounds.js";
+import { loadPresets } from "./lib/presets.js";
 
 function App() {
   const { patch, setters, setPatch, checkpoint, undo, redo, canUndo, canRedo } = usePatchHistory(initialPatchState);
@@ -181,6 +182,9 @@ function App() {
   const [keptSounds, setKeptSounds] = useState([]);
   const [keptNotice, setKeptNotice] = useState("");
   const [deletingKeptId, setDeletingKeptId] = useState(null);
+  // Presets (lib/presets.js), grouped by Type: loaded when the File menu
+  // first opens.
+  const [presetGroups, setPresetGroups] = useState(null);
   // The page's look (hooks/useLook.js), picked in the File menu.
   const { lookId, setLookId, appliedLook } = useLook();
   // Why the last import failed, shown in the File menu until the next one.
@@ -1233,6 +1237,18 @@ function App() {
     }
   }
 
+  useEffect(() => {
+    if (!fileMenuOpen || presetGroups) return;
+    loadPresets()
+      .then(setPresetGroups)
+      .catch(() => {});
+  }, [fileMenuOpen, presetGroups]);
+
+  function loadPreset(name) {
+    const preset = presetGroups?.flatMap((group) => group.presets).find((item) => item.name === name);
+    if (preset) applyImportedPatch(preset.patch);
+  }
+
   async function removeKeptSound(id) {
     setDeletingKeptId(null);
     await deleteKeptSound(id).catch(() => {});
@@ -2197,7 +2213,7 @@ function App() {
 
             <span className="topbar-spacer" />
 
-            {/* Look, Save, Import, kept sounds and Export live in one menu. */}
+            {/* Look, Save, Import, presets, kept sounds and Export live in one menu. */}
             <FaqPanel />
             <div className="file-menu topbar-secondary" ref={fileMenuRef}>
               <button
@@ -2209,7 +2225,7 @@ function App() {
                 }}
                 aria-expanded={fileMenuOpen}
                 aria-haspopup="true"
-                title="Save, import, kept sounds and export"
+                title="Presets, save, import, kept sounds and export"
               >
                 <FolderOpen size={14} />
                 File
@@ -2235,6 +2251,24 @@ function App() {
                     <Upload size={14} />
                     Import patch
                   </button>
+                  <label className="file-menu-name">
+                    <span>Presets</span>
+                    {/* Picking one loads it; the menu then reads "Load a preset" again. */}
+                    <select className="look-select" value="" onChange={(e) => loadPreset(e.target.value)} disabled={!presetGroups} aria-label="Load a preset">
+                      <option value="" disabled>
+                        {presetGroups ? "Load a preset…" : "Loading…"}
+                      </option>
+                      {presetGroups?.map((group) => (
+                        <optgroup key={group.type} label={group.label}>
+                          {group.presets.map((preset) => (
+                            <option key={preset.name} value={preset.name}>
+                              {preset.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                  </label>
                   <div className="kept-list">
                     <span className="kept-title">Kept sounds{keptSounds.length ? ` (${keptSounds.length})` : ""}</span>
                     {keptSounds.length === 0 ? (

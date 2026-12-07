@@ -57,6 +57,10 @@ export const faq = [
         a: "Name it in the box at the top, then press Keep: it's saved in this browser and listed under File, Kept sounds. To take it elsewhere, use Save patch in File for a small patch file, and Import patch to get the sound back exactly.",
       },
       {
+        q: "Are there sounds to start from?",
+        a: "Yes: File, Presets lists sounds picked out of hundreds of rolls, grouped by Type. Load one, then change anything; Keep saves your version without touching the preset.",
+      },
+      {
         q: "What does Export to Logic do?",
         a: "It records your sound across the keyboard and saves it as 30 WAV files in a zip, one every third key. Unzip it, select all the WAVs, drag them onto the Mapping tab of Logic's Sampler and choose Zone per File: each one lands on its own key. Then select all the zones and use the Zone menu's automap (by root note) to stretch them over the keys in between, and you can play it like any other instrument. If notes land on the wrong keys, set Logic's Settings > Audio > Sampler > Read Root Key from to File/Analysis (each file stores its key). The zip also holds the patch, so to keep editing the sound itself, open the zip with Import patch.",
       },

@@ -326,7 +326,7 @@ export const motionProfiles = {
     extraLayers: 0.06, modulatorBonus: 0.15, freeRunning: false, drum: { pitch: 1.15, lfo: 0.7 },
   },
   vibrato: { targets: ["pitch"], rate: [3.5, 7.5], pitchDepth: [10, 40], filterDepth: [0, 300], extraLayers: 0.06, modulatorBonus: 0.05, freeRunning: true, drum: { pitch: 1, lfo: 0.7 } },
-  chaotic: { targets: ["pitch", "filter"], rate: [2, 12], pitchDepth: [30, 120], filterDepth: [900, 4000], extraLayers: 0.06, modulatorBonus: 0.2, freeRunning: false, drum: { pitch: 1.4, lfo: 0.85 } },
+  chaotic: { targets: ["pitch", "filter"], rate: [2, 12], pitchDepth: [30, 120], filterDepth: [900, 4000], extraLayers: 0.06, modulatorBonus: 0.4, freeRunning: false, drum: { pitch: 1.4, lfo: 0.85 } },
 };
 
 // Effects: the ranges reverb, delay and chorus roll in once they're on
