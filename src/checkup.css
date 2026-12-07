@@ -1,0 +1,368 @@
+/* The sound check-up page (checkup.html, components/CheckupPage.jsx). Its
+   own page, so it carries the few theme colours it uses from App.css. */
+:root {
+  --bg: #06140d;
+  --panel: linear-gradient(180deg, rgba(255, 236, 214, 0.035), rgba(255, 236, 214, 0.01)), rgba(13, 30, 20, 0.8);
+  --text: #eef3e6;
+  --muted: rgba(226, 236, 214, 0.6);
+  --accent: #d47838;
+  --shadow: 0 16px 48px rgba(0, 0, 0, 0.28);
+  --accent-rgb: 212, 120, 56;
+  --panel-rgb: 13, 30, 20;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+}
+/* Sidebar of passes and Types, the grid, then the selected sound and
+   comments. */
+.checkup-page {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr) 360px;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    "head head head"
+    "side main detail";
+  background: var(--panel);
+  background-color: rgb(var(--panel-rgb));
+  color: var(--text, inherit);
+  font-size: 0.8rem;
+}
+
+.checkup-header {
+  grid-area: head;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid rgba(var(--accent-rgb), 0.15);
+}
+
+.checkup-header h1 {
+  margin: 0;
+  font-size: 1.3rem;
+  color: var(--accent);
+}
+
+.checkup-count {
+  flex: 1;
+  color: var(--muted);
+}
+
+.checkup-sidebar,
+.checkup-main,
+.checkup-detail {
+  overflow-y: auto;
+  padding: 16px 20px;
+}
+
+.checkup-sidebar {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-right: 1px solid rgba(var(--accent-rgb), 0.12);
+}
+
+.checkup-main {
+  grid-area: main;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.checkup-main h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.checkup-detail {
+  grid-area: detail;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  border-left: 1px solid rgba(var(--accent-rgb), 0.12);
+}
+
+.checkup-note,
+.checkup-page small,
+.checkup-comment-meta {
+  color: var(--muted);
+}
+
+.checkup-note {
+  font-size: 0.75rem;
+}
+
+.checkup-warning {
+  color: #e8a87c;
+}
+
+.checkup-passes,
+.checkup-types {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.checkup-rate,
+.checkup-tags,
+.checkup-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.checkup-page button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.checkup-passes button,
+.checkup-types button {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+}
+
+.checkup-passes button {
+  font-weight: 700;
+}
+
+.checkup-rate button,
+.checkup-tags button,
+.checkup-scopes button,
+.checkup-button,
+.checkup-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border: 1px solid rgba(var(--accent-rgb), 0.25);
+  border-radius: 999px;
+  background: transparent;
+}
+
+.checkup-passes button.active,
+.checkup-types button.active,
+.checkup-rate button.active,
+.checkup-tags button.active,
+.checkup-scopes button.active {
+  border-color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.18);
+}
+
+.checkup-types button.complete span::after {
+  content: " ✓";
+  color: rgb(120, 200, 120);
+}
+
+.checkup-add:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.checkup-grid {
+  border-collapse: collapse;
+  width: 100%;
+  max-width: 720px;
+}
+
+.checkup-grid th {
+  padding: 3px 10px 3px 0;
+  font-weight: 500;
+  text-align: left;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.checkup-grid thead th {
+  text-align: center;
+  font-size: 0.72rem;
+}
+
+.checkup-grid tr.is-current th {
+  color: inherit;
+}
+
+.checkup-grid td {
+  padding: 3px;
+  text-align: center;
+}
+
+.checkup-cell {
+  position: relative;
+  width: 100%;
+  min-width: 48px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1px solid rgba(var(--accent-rgb), 0.22);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.checkup-cell.is-good { background: rgba(110, 200, 120, 0.55); }
+.checkup-cell.is-ok { background: rgba(220, 190, 90, 0.5); }
+.checkup-cell.is-bad { background: rgba(220, 100, 90, 0.55); }
+
+.checkup-cell.selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.checkup-cell-tags {
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.checkup-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  opacity: 0.45;
+}
+
+.checkup-icon:hover,
+.checkup-icon.has-comments {
+  opacity: 1;
+}
+
+.checkup-sound,
+.checkup-comment-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.checkup-detail-head,
+.checkup-comment-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.checkup-comment-head h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.checkup-rate button.is-good.active { background: rgba(110, 200, 120, 0.45); }
+.checkup-rate button.is-ok.active { background: rgba(220, 190, 90, 0.4); }
+.checkup-rate button.is-bad.active { background: rgba(220, 100, 90, 0.45); }
+
+.checkup-rate kbd {
+  font: inherit;
+  font-size: 0.68rem;
+  opacity: 0.6;
+}
+
+.checkup-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent) !important;
+  text-align: left;
+}
+
+.checkup-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.checkup-comments {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.checkup-comments li {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.checkup-comments p {
+  white-space: pre-wrap;
+}
+
+.checkup-comment-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: 0.7rem;
+}
+
+.checkup-text {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid rgba(var(--accent-rgb), 0.22);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.2);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+
+@media (max-width: 900px) {
+  .checkup-page {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto auto;
+    grid-template-areas: "head" "side" "main" "detail";
+    overflow-y: auto;
+  }
+
+  .checkup-sidebar,
+  .checkup-main,
+  .checkup-detail {
+    overflow: visible;
+    border: 0;
+  }
+
+  .checkup-passes,
+  .checkup-types {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+
+/* Under each column number, that column's other choices. */
+.checkup-column {
+  display: block;
+  font-size: 0.64rem;
+  font-weight: 400;
+  white-space: normal;
+}
+
+.checkup-actions {
+  display: inline-flex;
+  gap: 6px;
+}

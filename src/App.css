@@ -3357,3 +3357,8 @@ body :where(*:not(.katex):not(.katex *)) {
   padding: 0;
   min-width: 0;
 }
+
+/* The File menu's link to the sound check-up looks like its buttons. */
+a.export-button {
+  text-decoration: none;
+}
