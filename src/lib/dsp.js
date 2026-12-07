@@ -69,48 +69,118 @@ function buildDriveCurve(drive, type, samples) {
   return curve;
 }
 
-// Finds the waveform's repeat length in samples (fractional) using
-// autocorrelation on a decimated copy (~2048 points). Returns 0 when nothing
-// repeats clearly (silence, noise, dense chords). Takes the first lag whose
-// correlation is close to the best, which avoids locking onto a multiple of
-// the true period, then refines it with parabolic interpolation.
-export function detectPeriod(samples, sampleRate) {
-  const factor = Math.max(2, Math.floor(samples.length / 2048));
-  const decimated = new Float32Array(Math.floor(samples.length / factor));
-  let energy = 0;
-
-  for (let i = 0; i < decimated.length; i++) {
-    decimated[i] = samples[i * factor];
-    energy += decimated[i] * decimated[i];
-  }
-
-  if (energy / decimated.length < 1e-5) return 0;
-
-  const rate = sampleRate / factor;
-  const minLag = Math.max(2, Math.floor(rate / 2000));
-  const maxLag = Math.min(decimated.length >> 1, Math.floor(rate / 25));
-  const correlations = new Float32Array(maxLag + 2);
-  let best = 0;
-
-  for (let lag = minLag; lag <= maxLag + 1; lag++) {
-    let sum = 0;
-    let norm = 0;
-    for (let i = 0; i + lag < decimated.length; i++) {
-      sum += decimated[i] * decimated[i + lag];
-      norm += decimated[i] * decimated[i] + decimated[i + lag] * decimated[i + lag];
+// In-place radix-2 FFT: `re` and `im` (Float64Arrays, a power-of-two long)
+// become the spectrum. The sines and cosines for each size are worked out once.
+const twiddleTables = new Map();
+export function fft(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) {
+      let t = re[i];
+      re[i] = re[j];
+      re[j] = t;
+      t = im[i];
+      im[i] = im[j];
+      im[j] = t;
     }
-    correlations[lag] = norm > 0 ? (2 * sum) / norm : 0;
-    if (lag <= maxLag) best = Math.max(best, correlations[lag]);
   }
+  let table = twiddleTables.get(n);
+  if (!table) {
+    table = { cos: new Float64Array(n >> 1), sin: new Float64Array(n >> 1) };
+    for (let k = 0; k < n >> 1; k++) {
+      table.cos[k] = Math.cos((-2 * Math.PI * k) / n);
+      table.sin[k] = Math.sin((-2 * Math.PI * k) / n);
+    }
+    twiddleTables.set(n, table);
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const half = len >> 1;
+    const step = n / len;
+    for (let i = 0; i < n; i += len) {
+      for (let k = 0; k < half; k++) {
+        const wr = table.cos[k * step];
+        const wi = table.sin[k * step];
+        const a = i + k;
+        const b = a + half;
+        const tr = re[b] * wr - im[b] * wi;
+        const ti = re[b] * wi + im[b] * wr;
+        re[b] = re[a] - tr;
+        im[b] = im[a] - ti;
+        re[a] += tr;
+        im[a] += ti;
+      }
+    }
+  }
+}
 
+// Pitch range the period search covers.
+const periodLowHz = 25;
+const periodHighHz = 5000;
+// Working arrays for detectPeriod, kept between calls (the scope calls it
+// every frame).
+const periodBuffers = new Map();
+
+// Finds the waveform's repeat length in samples (fractional), from the
+// newest `window` samples, by autocorrelation at the full sample rate (the
+// McLeod pitch method's normalised form: 1 is a perfect repeat). Returns 0
+// when nothing repeats clearly (silence, noise, dense chords). Takes the
+// first lag whose correlation is close to the best, which avoids locking onto
+// a multiple of the true period, then refines it with parabolic
+// interpolation. The correlations are worked out with an FFT: the same
+// numbers as summing every lag, many times faster.
+export function detectPeriod(samples, sampleRate, { window = 4096 } = {}) {
+  const n = Math.min(samples.length, window);
+  const offset = samples.length - n;
+  let size = 1;
+  while (size < 2 * n) size <<= 1;
+  let buffers = periodBuffers.get(size);
+  if (!buffers) {
+    buffers = { re: new Float64Array(size), im: new Float64Array(size), energy: new Float64Array(size + 1) };
+    periodBuffers.set(size, buffers);
+  }
+  const { re, im, energy } = buffers;
+
+  // energy[k]: the sum of squares of the first k samples, so each lag's
+  // normaliser (the energy of both overlapping stretches) is two lookups.
+  energy[0] = 0;
+  for (let i = 0; i < n; i++) {
+    const x = samples[offset + i];
+    re[i] = x;
+    energy[i + 1] = energy[i] + x * x;
+  }
+  re.fill(0, n);
+  im.fill(0);
+  if (energy[n] / n < 1e-5) return 0;
+
+  // Autocorrelation: the inverse FFT of the power spectrum. The zero padding
+  // to twice the length keeps lags from wrapping round; the power spectrum is
+  // real and symmetric, so a forward FFT inverts it (scaled by `size`).
+  fft(re, im);
+  for (let k = 0; k < size; k++) {
+    re[k] = re[k] * re[k] + im[k] * im[k];
+    im[k] = 0;
+  }
+  fft(re, im);
+
+  const minLag = Math.max(2, Math.floor(sampleRate / periodHighHz));
+  const maxLag = Math.min(n >> 1, Math.floor(sampleRate / periodLowHz));
+  const correlation = (lag) => {
+    const norm = energy[n - lag] + energy[n] - energy[lag];
+    return norm > 0 ? (2 * re[lag]) / size / norm : 0;
+  };
+  let best = 0;
+  for (let lag = minLag; lag <= maxLag; lag++) best = Math.max(best, correlation(lag));
   if (best < 0.6) return 0;
 
   for (let lag = minLag + 1; lag <= maxLag; lag++) {
-    const [left, center, right] = [correlations[lag - 1], correlations[lag], correlations[lag + 1]];
+    const [left, center, right] = [correlation(lag - 1), correlation(lag), correlation(lag + 1)];
     if (center >= best * 0.92 && center >= left && center >= right) {
       const curvature = left - 2 * center + right;
-      const offset = curvature < 0 ? (0.5 * (left - right)) / curvature : 0;
-      return (lag + offset) * factor;
+      const shift = curvature < 0 ? (0.5 * (left - right)) / curvature : 0;
+      return lag + shift;
     }
   }
 
