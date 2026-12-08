@@ -1,0 +1,376 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{booktabs,longtable,array}
+\usepackage[shortlabels]{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator{\Roll}{Roll}
+\DeclareMathOperator{\Chaos}{Chaos}
+\DeclareMathOperator{\reflect}{reflect}
+\DeclareMathOperator{\ok}{ok}
+\DeclareMathOperator{\pass}{pass}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\title{Describe a Sound: The Search, Defined}
+\author{Foliage}
+\date{December 2026 \\ \small A plan; nothing built yet}
+
+\begin{document}
+\maketitle
+
+\noindent Describe a sound takes a prompt such as ``a grumbling forest avalanche'' and returns three playable Foliage patches. This document defines the search as an optimization problem: what is searched, how a sound is scored against a prompt, how Nudge moves any patch (a roll, a Chaos patch or one you edited), and the loop that hones sounds and gives up on the hopeless ones. Every symbol is defined where it first appears and again in the table in Section~\ref{sec:symbols}.
+
+\tableofcontents
+
+%--------------------------------------------------------------------
+\section{Patches}
+
+A patch $x$ is a \emph{structure} $s$ and its \emph{settings} $\theta$:
+\[
+x = (s,\ \theta), \qquad \theta = \big(\theta^{\mathrm{c}},\ \theta^{\mathrm{d}}\big) \in \Theta_s .
+\]
+\begin{itemize}
+\item $s = (t, v, \text{layers on}, \text{routes}, \text{filter types}, \text{sections on})$: the Type $t$, the variant $v$ (for drums and FX), which oscillators, noise and object are on, which modulation routes exist, the filters' types, and which effect sections are switched on.
+\item $\theta^{\mathrm{c}} = (\theta_1, \dots, \theta_N)$: the continuous settings (cutoffs, levels, times, depths, rates, mixes).
+\item $\theta^{\mathrm{d}}$: the discrete choices that may change without changing $s$ (an oscillator's wave, the distortion type).
+\item $\Theta_s$: every setting allowed for structure $s$, each within its range in \code{src/lib/ranges.js}.
+\end{itemize}
+Three ways make a patch:
+\begin{itemize}
+\item $\Roll(\mathcal{R}, t)$: Randomize (\code{rollPatch}) for Type $t$, with Character, Motion and Quality drawn from the recipe $\mathcal{R}$ (Section~\ref{sec:goals}).
+\item $\Chaos(t)$: Chaos (\code{rollChaos}) with the Type set to $t$ and everything else anything.
+\item $\mathcal{N}_\sigma(x)$: Nudge with step size $\sigma$ (Section~\ref{sec:nudge}). It keeps $s$ and moves only $\theta$, so a new structure comes only from a roll.
+\end{itemize}
+
+%--------------------------------------------------------------------
+\section{Sound to axes}
+
+Rendering patch $x$ as a one-note audition (about 0.15\,s, \code{src/audio/batch.js}) and measuring it (\code{src/audio/measures.js}) gives its measures
+\[
+m(x) \in \mathbb{R}^{P}.
+\]
+An \emph{axis} $j \in \{1, \dots, J\}$ is a timbre quality (brightness, weight, roughness, movement, \dots). A fixed function $g_j : \mathbb{R}^P \to \mathbb{R}$ reads it from the measures (brightness: the log of the spectral centroid). Its value is a percentile within the patch's Type:
+\[
+a_j(x) = F_{t,j}\big(g_j(m(x))\big) \in [0, 1],
+\]
+where $F_{t,j}$ is the empirical distribution of $g_j$ over the check-up's rolls of Type $t$. So $a_j(x) = 0.2$ means lower on that axis than 80\% of that Type's rolls, and ``a dark hat'' means dark for a hat.
+
+%--------------------------------------------------------------------
+\section{Text to goals}\label{sec:goals}
+
+\subsection*{Anchors}
+An \emph{anchor} $k \in \mathcal{K}$ is a sound word or phrase (``rumble'', ``crackling fire'', ``bright'') with a hand-checked recipe:
+\begin{itemize}
+\item a target $\tau_{kj} \in [0,1]$ and an importance $\lambda_{kj} \ge 0$ on each axis $j$ ($\lambda_{kj} = 0$ on axes the anchor doesn't care about);
+\item the Types it allows, $T_k$, and the Characters, Motions and Qualities it leans toward.
+\end{itemize}
+The anchors' recipes are the text model: they are the part CLAP would draft offline and your ratings would check.
+
+\subsection*{From words to anchors}
+The prompt is read into three sets (base forms, filler dropped):
+\begin{itemize}
+\item $W^{+}$: plain words (``grumbling'' $\to$ ``grumble'');
+\item $W^{-}$: negated words, each with a strength $\zeta_w$: $\zeta_w = 0.1$ for ``not bright'', $\zeta_w = -0.1$ for ``not too bright'';
+\item $Q$: sections the prompt removes (``without reverb'').
+\end{itemize}
+$e_w$ is a word's fastText vector, and $e_k$ an anchor's (the mean of its words' vectors). Each word reaches its $n_a$ nearest anchors $\mathcal{K}_w \subseteq \mathcal{K}$ by cosine similarity, weighted with a temperature $\varsigma$:
+\[
+\alpha_{wk} =
+\begin{cases}
+\dfrac{\exp\big(\cos(e_w, e_k) / \varsigma\big)}{\sum_{k' \in \mathcal{K}_w} \exp\big(\cos(e_w, e_{k'}) / \varsigma\big)} & k \in \mathcal{K}_w, \\[2.5ex]
+0 & \text{otherwise.}
+\end{cases}
+\]
+A word's importance and target on axis $j$ blend its anchors:
+\[
+\lambda_{wj} = \sum_{k \in \mathcal{K}} \alpha_{wk}\, \lambda_{kj},
+\qquad
+\tau_{wj} = \frac{1}{\lambda_{wj}} \sum_{k \in \mathcal{K}} \alpha_{wk}\, \lambda_{kj}\, \tau_{kj} \quad (\lambda_{wj} > 0).
+\]
+
+\subsection*{The prompt's goals}
+Plain words set \emph{targets}. Their importances add, and the target is their importance-weighted average:
+\[
+\Lambda_j = \sum_{w \in W^{+}} \lambda_{wj},
+\qquad
+\tau_j = \frac{1}{\Lambda_j} \sum_{w \in W^{+}} \lambda_{wj}\, \tau_{wj} \quad (\Lambda_j > 0).
+\]
+An axis no plain word mentions has $\Lambda_j = 0$ and stays free; that is where variety comes from.
+
+Negated words set \emph{limits}, on the axes they care about ($\lambda_{wj} \ge \lambda_{\min}$), on the side away from what the word means:
+\[
+u_j = \min_{\substack{w \in W^{-}:\ \lambda_{wj} \ge \lambda_{\min},\\ \tau_{wj} \ge 1/2}} \Big(\tfrac12 - \zeta_w\Big),
+\qquad
+\ell_j = \max_{\substack{w \in W^{-}:\ \lambda_{wj} \ge \lambda_{\min},\\ \tau_{wj} < 1/2}} \Big(\tfrac12 + \zeta_w\Big),
+\]
+with $u_j = 1$ and $\ell_j = 0$ (no limit) when no negated word applies. ``Not bright'' gives brightness at most 0.4; ``not too bright'' at most 0.6.
+
+The axes the prompt cares about, and the Types it allows:
+\[
+A = \{\, j : \Lambda_j > 0 \ \text{or}\ u_j < 1 \ \text{or}\ \ell_j > 0 \,\},
+\qquad
+\mathcal{T} = \bigcup_{k \,:\, \sum_{w \in W^{+}} \alpha_{wk} \,>\, \epsilon} T_k ,
+\]
+with $\mathcal{T}$ equal to every Type when no anchor carries weight $\epsilon$. The \emph{recipe} $\mathcal{R}$ is these goals and limits, $\mathcal{T}$, $Q$, and the Characters, Motions and Qualities the weighted anchors lean toward.
+
+%--------------------------------------------------------------------
+\section{The score}\label{sec:score}
+
+\subsection*{Match}
+How far a sound is from the prompt: the importance-weighted squared gaps to the targets, plus a penalty of weight $\mu$ for each broken limit, where $(z)_+ = \max(z, 0)$:
+\[
+D(x) = \sum_{j=1}^{J} \Lambda_j \big(a_j(x) - \tau_j\big)^2
+\;+\; \mu \sum_{j=1}^{J} \Big[ \big(a_j(x) - u_j\big)_+^2 + \big(\ell_j - a_j(x)\big)_+^2 \Big].
+\]
+The \emph{match} turns that into a 0--1 score, where $\delta$ is the gap per axis that counts as ``about right'' (a sound off by $\delta$ on every goal scores $e^{-1} \approx 0.37$):
+\[
+M(x) = \exp\!\left( - \frac{D(x)}{\delta^2 \max\big(1,\ \sum_{j} \Lambda_j\big)} \right) \in (0, 1].
+\]
+
+\subsection*{Taste}
+$h(x) \in [0,1]$ is the taste judge's chance that the sound is not good (\code{notGoodChance} in \code{src/lib/judges.js}), or $h_0$, the judge's usual level, for Types it cannot score (tom, rim).
+
+So a prompt that asks for harsh is not marked down for being harsh, the penalty reads the judge with the prompt's own axes taken out: $h_{\setminus A}(x)$ is $h$ computed after every measure that feeds an axis in $A$ is replaced by its median for Type $t$.
+
+\subsection*{Objective}
+Each lineage $i$ (Section~\ref{sec:seeds}) has an age $r_i$, the rounds since it last started, and a kind: a recipe roll, a Chaos roll ($i \in \mathcal{C}$), or your own patch ($i \in \mathcal{U}$). The judges have seen nothing like Chaos, so for its first $G$ rounds a Chaos lineage is scored on match alone:
+\[
+f_i(x) = M(x) - \beta_i \big(h_{\setminus A}(x) - h_0\big)_+,
+\qquad
+\beta_i = \begin{cases} 0 & i \in \mathcal{C} \text{ and } r_i < G, \\ \beta & \text{otherwise.} \end{cases}
+\]
+$f(x)$ with no subscript is the full score ($\beta_i = \beta$), used to compare results across lineages.
+
+\subsection*{Gate and pass}
+The \emph{gate} decides whether a sound may enter or stay in the pool. Chaos is ungated at first:
+\[
+\ok_i(x) = \begin{cases} \text{true} & i \in \mathcal{C} \text{ and } r_i < G, \\ h(x) \le h_{\max} & \text{otherwise.} \end{cases}
+\]
+A sound \emph{passes}, whatever its origin, when it matches well and the judge does not flag it:
+\[
+\pass(x) \iff M(x) \ge \theta_M \ \text{ and } \ h(x) \le h_{\max}.
+\]
+Every patch also obeys the prompt's removals: the sections in $Q$ are off and locked in every seed and child.
+
+%--------------------------------------------------------------------
+\section{Nudge on any patch}\label{sec:nudge}
+
+Nudge must work the same on a roll, a Chaos patch or a patch you edited, so it moves each setting in that setting's own normalized range rather than in its units.
+
+\subsection*{Normalized settings}
+Setting $n$ has range $[L_n, H_n]$ from \code{ranges.js}, on a log scale (frequencies, times, rates, levels) or a linear one. A log setting at 0 is first raised to a small floor $\underline{\theta}_n \in (L_n, H_n)$, so a level of zero with its section on can still grow. The map to $[0, 1]$:
+\[
+\phi_n(\theta_n) = \begin{cases}
+\dfrac{\log \max(\theta_n, \underline{\theta}_n) - \log L_n}{\log H_n - \log L_n} & \text{log setting,} \\[2.5ex]
+\dfrac{\theta_n - L_n}{H_n - L_n} & \text{linear setting,}
+\end{cases}
+\]
+with $\phi_n^{-1}$ its inverse.
+
+\subsection*{Which settings move}
+$\mathcal{A}(x)$ is the set of settings that can be heard and are not locked: the setting's section and oscillator are on, and its condition holds (FM depth only with FM, unison spread only with unison, an effect's mix only with the effect on). Each one moves with chance $\rho$:
+\[
+S \subseteq \mathcal{A}(x), \qquad \Pr[\, n \in S \,] = \rho \ \text{ independently for each } n \in \mathcal{A}(x).
+\]
+
+\subsection*{The step}
+\[
+\theta_n' = \begin{cases}
+\phi_n^{-1}\Big( \reflect\big( \phi_n(\theta_n) + \sigma\, \omega_n\, \varepsilon_n \big) \Big), \quad \varepsilon_n \sim \mathcal{N}(0, 1) & n \in S, \\[1ex]
+\theta_n & n \notin S,
+\end{cases}
+\]
+where a step past an end bounces back instead of sticking to it:
+\[
+\reflect(z) = 1 - \big|\, 1 - (z \bmod 2) \,\big| \in [0, 1],
+\]
+and $\omega_n$ is the setting's share of the step: $\omega_n = \nu < 1$ for a setting you edited by hand (when the search starts from your patch), and $\omega_n = 1$ otherwise.
+
+\subsection*{Choices}
+Each discrete choice in $\theta^{\mathrm{d}}$ whose section is on and unlocked switches to another of its options, picked evenly, with a chance that is zero for steps up to $\sigma^\ast$:
+\[
+\Pr[\text{a choice switches}] = \pi_{\max} \cdot \frac{(\sigma - \sigma^\ast)_+}{1 - \sigma^\ast}.
+\]
+
+\subsection*{Children that change nothing}
+A child $y \sim \mathcal{N}_\sigma(x)$ is drawn again until $S$ is non-empty or a choice switched, at most $N_{\text{redraw}}$ times. If none changes anything (every audible setting is locked), the lineage has nothing to search and stops honing. A redrawn child is never rendered, so it costs nothing and never counts as a failure in Section~\ref{sec:hone}.
+
+Today's Nudge button moves each setting uniformly by up to its \code{amount}. In this form the button's amount becomes $\sigma$, so it can keep working as it does.
+
+%--------------------------------------------------------------------
+\section{Seeds}\label{sec:seeds}
+
+The search runs $L = L_R + L_C + L_U$ \emph{lineages}. Each is one line of descent, holding one current sound $x_i$, a step size $\sigma_i$, an age $r_i$ and a stall count $\kappa_i$. Its seed, by kind:
+\begin{itemize}
+\item $L_R$ recipe rolls: $x_i \leftarrow \Roll(\mathcal{R}, t)$, with $t$ drawn from $\mathcal{T}$ in proportion to the anchors' weights. A recipe seed that fails the gate is re-rolled at once.
+\item $L_C$ Chaos rolls ($i \in \mathcal{C}$): $x_i \leftarrow \Chaos(t)$, with $t$ drawn the same way. Not gated.
+\item $L_U \in \{0, 1\}$ your patch ($i \in \mathcal{U}$), when you describe from the sound you have: $x_i$ is that patch. Not gated.
+\end{itemize}
+Every lineage starts with
+\[
+\sigma_i = \sigma_0, \qquad r_i = 0, \qquad \kappa_i = 0, \qquad b_i = x_i,
+\]
+where $b_i$ is the lineage's best sound so far (Section~\ref{sec:stop}).
+
+%--------------------------------------------------------------------
+\section{Honing}\label{sec:hone}
+
+\subsection*{Children and selection}
+Each round, every active lineage gets $c$ children, rendered and measured:
+\[
+y_{i,1}, \dots, y_{i,c} \sim \mathcal{N}_{\sigma_i}(x_i).
+\]
+The best child that passes the gate replaces the parent, but only if it beats it:
+\[
+x_i^{\text{new}} = \argmax_{z \,\in\, \{x_i\} \,\cup\, \{\, y_{i,q} \,:\, \ok_i(y_{i,q}) \,\}} f_i(z).
+\]
+
+\subsection*{Step size: the one-in-five rule}
+$p_i$ is the share of this round's children that beat their parent. With a factor $\gamma > 1$ and a cap $\sigma_{\max}$:
+\[
+p_i = \frac{1}{c} \sum_{q=1}^{c} \mathbf{1}\big[\, f_i(y_{i,q}) > f_i(x_i) \,\big],
+\qquad
+\sigma_i \leftarrow \begin{cases}
+\min(\gamma\, \sigma_i,\ \sigma_{\max}) & p_i > \tfrac15, \\
+\sigma_i / \gamma & p_i < \tfrac15, \\
+\sigma_i & p_i = \tfrac15.
+\end{cases}
+\]
+Many children improving means the lineage is far from a peak, so it steps further; few means it is close, so it steps finer. Early rounds search; late rounds polish.
+
+\subsection*{Stalling and age}
+With $\eta$ the smallest gain that counts as progress:
+\[
+\kappa_i \leftarrow \begin{cases} 0 & f_i(x_i^{\text{new}}) > f_i(x_i) + \eta, \\ \kappa_i + 1 & \text{otherwise,} \end{cases}
+\qquad
+x_i \leftarrow x_i^{\text{new}}, \qquad r_i \leftarrow r_i + 1.
+\]
+
+\subsection*{When the judges start counting for Chaos}
+When a Chaos lineage reaches $r_i = G$, its gate and penalty switch on. If its current sound fails the gate, it falls back to its best sound so far that passes the gate:
+\[
+x_i \leftarrow \argmax_{z \,\in\, H_i \,:\, h(z) \le h_{\max}} M(z),
+\]
+where $H_i$ is the lineage's history (every sound it has kept). If no such sound exists, it restarts.
+
+\subsection*{Giving up}
+Lineage $i$ gives up when any of these holds:
+\begin{enumerate}
+\item it has stalled: $\kappa_i \ge \kappa_{\max}$;
+\item it is past its warm-up and still not promising: $r_i \ge W_i$ and $M(x_i) < \theta_{\text{promise}}$, with warm-up $W_i = W$ for recipe rolls and $W_i = G + 1$ for Chaos;
+\item it is a Chaos lineage with nothing that passes the gate at $r_i = G$.
+\end{enumerate}
+A lineage that gives up first retires its best sound $b_i$ to the \emph{archive} $\mathcal{B}$ (so a lineage that stalls on a good sound keeps it), then:
+\begin{itemize}
+\item a recipe or Chaos lineage restarts with a fresh seed of its own kind, as in Section~\ref{sec:seeds};
+\item your patch's lineage never restarts: it stops honing.
+\end{itemize}
+
+%--------------------------------------------------------------------
+\section{Stopping and results}\label{sec:stop}
+
+Each lineage's best sound so far, by the full score, so Chaos results are judged like the rest:
+\[
+b_i = \argmax_{z \,\in\, H_i} f(z).
+\]
+The \emph{candidates} are the archive and every active lineage's best, at most one per lineage run (so a child and its parent can never both be among the results):
+\[
+\mathcal{X} = \mathcal{B} \cup \{\, b_i : i \text{ active} \,\},
+\qquad
+\mathcal{X}^{\text{pass}} = \{\, z \in \mathcal{X} : \pass(z) \,\}.
+\]
+\textbf{Stop} when three candidates pass, or after $R_{\max}$ rounds:
+\[
+\big|\mathcal{X}^{\text{pass}}\big| \ge 3 \quad \text{or} \quad \text{round} = R_{\max}.
+\]
+\textbf{Short of three at the cap:} run once more, for up to $R'_{\max}$ rounds, with a wider recipe $\mathcal{R}'$: each word reaches its $2 n_a$ nearest anchors and the Type threshold drops to $\epsilon/2$, so $\mathcal{T}' \supseteq \mathcal{T}$. The archive and the passing candidates carry over.
+
+\textbf{The answer:} the three candidates in $\mathcal{X}^{\text{pass}}$ with the highest $f$. If fewer than three pass after the wider run, it fills up with the highest-$f$ candidates that do not pass, marked as the closest found.
+
+\textbf{Cost.} Each round renders at most $L \cdot c$ one-note auditions, so a search costs at most
+\[
+R_{\max} \cdot L \cdot c \cdot 0.15\ \text{s} = 6 \cdot 12 \cdot 5 \cdot 0.15\ \text{s} = 54\ \text{s},
+\]
+plus at most $R'_{\max} \cdot L \cdot c \cdot 0.15$\,s (27\,s) for the wider run. The three results are then rendered once more as the Type's calibrated phrase.
+
+%--------------------------------------------------------------------
+\section{The loop}
+
+\begin{enumerate}
+\item \textbf{Read the prompt} into $W^{+}, W^{-}, Q$, then the goals $\Lambda_j, \tau_j$, the limits $u_j, \ell_j$, the axes $A$, the Types $\mathcal{T}$ and the recipe $\mathcal{R}$ (Section~\ref{sec:goals}).
+\item \textbf{Seed} $L_R$ recipe rolls (re-rolling any that fail the gate), $L_C$ Chaos rolls, and your patch if asked (Section~\ref{sec:seeds}). Render and score them.
+\item \textbf{Each round}, for each active lineage:
+  \begin{enumerate}[(a)]
+  \item draw $c$ children with $\mathcal{N}_{\sigma_i}$, redrawing any that change nothing; render and score them;
+  \item keep the best child that passes the gate if it beats the parent; update $\sigma_i$, $\kappa_i$, $r_i$, $b_i$;
+  \item for a Chaos lineage reaching $r_i = G$: switch the judges on, falling back or restarting if it fails the gate;
+  \item if it gives up: archive $b_i$, then restart it (or, for your patch, stop it).
+  \end{enumerate}
+\item \textbf{Stop} when $|\mathcal{X}^{\text{pass}}| \ge 3$ or after $R_{\max}$ rounds. The best sound so far plays throughout.
+\item \textbf{Short of three:} one wider run with $\mathcal{R}'$, up to $R'_{\max}$ rounds.
+\item \textbf{Show} the three best candidates by $f$, with any that do not pass marked as the closest found.
+\end{enumerate}
+
+%--------------------------------------------------------------------
+\section{Symbols}\label{sec:symbols}
+
+Starting values are guesses to tune on the test prompts.
+
+\renewcommand{\arraystretch}{1.25}
+\begin{longtable}{>{\raggedright\arraybackslash}p{0.27\textwidth} >{\raggedright\arraybackslash}p{0.48\textwidth} >{\raggedright\arraybackslash}p{0.17\textwidth}}
+\toprule
+\textbf{Symbol} & \textbf{Meaning} & \textbf{Start at} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+$x = (s, \theta)$ & a patch: structure and settings & \\
+$t,\ v$ & Type and variant & \\
+$\theta_n,\ [L_n, H_n]$ & continuous setting $n$ and its range & \code{ranges.js} \\
+$m(x) \in \mathbb{R}^P$ & the audition's $P$ measures & \\
+$g_j,\ F_{t,j},\ a_j(x)$ & axis $j$: its reading, its distribution in Type $t$, its percentile & $J \le 20$ \\
+$\mathcal{K},\ \tau_{kj},\ \lambda_{kj},\ T_k$ & anchors, their targets, importances and Types & a few hundred \\
+$W^{+},\ W^{-},\ Q$ & plain words, negated words, removed sections & \\
+$\zeta_w$ & a negation's strength & $0.1$ (``not''), $-0.1$ (``not too'') \\
+$e_w,\ e_k$ & fastText vectors of a word and an anchor & \\
+$n_a,\ \varsigma$ & nearest anchors per word; their temperature & $5$, $0.05$ \\
+$\alpha_{wk}$ & word $w$'s weight on anchor $k$ & \\
+$\lambda_{wj},\ \tau_{wj}$ & a word's importance and target on axis $j$ & \\
+$\Lambda_j,\ \tau_j$ & the prompt's importance and target on axis $j$ & \\
+$u_j,\ \ell_j$ & upper and lower limits from negations & none: $1$ and $0$ \\
+$\lambda_{\min}$ & importance a negated word needs on an axis to limit it & $0.3$ \\
+$A,\ \mathcal{T},\ \epsilon$ & axes the prompt cares about; its Types; the weight an anchor needs for its Types to count & $\epsilon = 0.15$ \\
+$\mathcal{R},\ \mathcal{R}'$ & the recipe, and the wider one & \\
+$D,\ M$ & distance to the prompt; match (0--1) & \\
+$\mu,\ \delta$ & weight of a broken limit; gap that counts as about right & $4$, $0.15$ \\
+$h,\ h_{\setminus A},\ h_0$ & the judge's ``not good'' chance; the same without the prompt's axes; its usual level & $h_0$ = median over rolls \\
+$\beta,\ h_{\max}$ & taste penalty weight; the gate's bar & $0.5$, $0.7$ \\
+$f_i,\ f$ & lineage $i$'s score; the full score & \\
+$\theta_M,\ \theta_{\text{promise}}$ & the match a result needs; the match a lineage needs after its warm-up & $0.6$, $0.3$ \\
+$\phi_n,\ \underline{\theta}_n$ & normalizing map; floor for a log setting at 0 & \\
+$\mathcal{A}(x),\ S,\ \rho$ & audible unlocked settings; the ones that move; the chance each moves & $\rho = 0.5$ \\
+$\sigma,\ \omega_n,\ \nu$ & step size (normalized); a setting's share of it; the share for your edits & $\nu = 0.4$ \\
+$\pi_{\max},\ \sigma^\ast$ & a choice's highest switch chance; the step below which choices never switch & $0.2$, $0.3$ \\
+$N_{\text{redraw}}$ & redraws before a child counts as changing nothing & $20$ \\
+$L_R,\ L_C,\ L_U$ & recipe, Chaos and your-patch lineages & $9$, $3$, $0$ or $1$ \\
+$\mathcal{C},\ \mathcal{U}$ & the Chaos lineages; your patch's lineage & \\
+$c$ & children per lineage per round & $5$ \\
+$\sigma_0,\ \sigma_{\max},\ \gamma$ & starting step; largest step; one-in-five factor & $0.1$, $0.4$, $1.3$ \\
+$p_i,\ \kappa_i,\ \eta,\ \kappa_{\max}$ & share of children improving; stall count; smallest gain that counts; stalls allowed & $\eta = 0.01$, $\kappa_{\max} = 2$ \\
+$r_i,\ W,\ G$ & a lineage's age; warm-up for recipe rolls; rounds before the judges count for Chaos & $W = 3$, $G = 2$ \\
+$H_i,\ b_i$ & a lineage's history; its best sound & \\
+$\mathcal{B},\ \mathcal{X},\ \mathcal{X}^{\text{pass}}$ & archive of retired bests; candidates; those that pass & \\
+$R_{\max},\ R'_{\max}$ & round caps for the search and the wider run & $6$, $3$ \\
+\end{longtable}
+
+\paragraph{Open choices.} Two choices here are open to change: when the judges start counting for Chaos, a failing lineage falls back to its best sound that passes rather than restarting; and your own patch's lineage never restarts. The rest of the plan is in \code{docs/ideas.md}, under ``Describe a sound''.
+
+\end{document}

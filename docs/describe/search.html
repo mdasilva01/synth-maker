@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foliage · Describe a sound · the search, defined</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredericka+the+Great&family=Inter:wght@400;500;650&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false,errorColor:'#e2683a'})"></script>
+<style>
+:root{color-scheme:dark;--bg:#06140d;--bg2:#0b1e14;--line:rgba(226,236,214,.14);--ink:#eef3e6;--mute:rgba(226,236,214,.66);--good:#8fdc8a;--ok:#d5a369;--bad:#e2683a}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink)}body{font:15px/1.6 Inter,ui-sans-serif,system-ui,sans-serif}
+h1,h2{font-family:"Fredericka the Great",Inter,serif;font-weight:400;line-height:1.1;margin:0 0 .4em}h1{font-size:clamp(28px,4.2vw,46px)}h2{font-size:clamp(23px,3vw,32px)}
+h3{font-size:17px;margin:1.4em 0 .3em;font-weight:650}p{margin:0 0 .8em;max-width:80ch}li{margin-bottom:.4em;max-width:85ch}
+.band{padding:clamp(26px,4vw,54px) max(5vw,16px)}.band+.band{border-top:1px solid var(--line)}.alt{background:var(--bg2)}.wrap{max-width:960px;margin:0 auto}
+.mute{color:var(--mute)}.small{font-size:13px}code{font:12.5px ui-monospace,monospace;color:var(--ok)}
+.katex-display{overflow-x:auto;overflow-y:hidden;padding:4px 0}.katex{font-size:1.08em}
+.note{border-left:2px solid var(--ok);padding-left:12px;color:var(--mute)}
+table{border-collapse:collapse;font-size:14px;width:100%;margin:.4em 0 1em}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}thead th{color:var(--mute);font-weight:500}
+td:first-child{white-space:nowrap}
+ol.algo>li{margin-bottom:.7em}
+.nav{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:14px;margin-top:14px}.nav a{color:var(--mute);text-decoration:none;border-bottom:1px solid var(--line)}
+</style></head><body>
+
+<section class="band"><div class="wrap">
+<p class="mute small">Foliage · Describe a sound · December 2026 · a plan, nothing built yet</p>
+<h1>The search, defined</h1>
+<p>Describe a sound takes a prompt such as "a grumbling forest avalanche" and returns three playable Foliage patches. This page defines the search as an optimization problem: what is searched, how a sound is scored against a prompt, how Nudge moves any patch (a roll, a Chaos patch or one you edited), and the loop that hones sounds and gives up on the hopeless ones. Every symbol is defined where it first appears and again in the table at the end.</p>
+<nav class="nav"><a href="#patches">1 Patches</a><a href="#axes">2 Axes</a><a href="#goals">3 Goals</a><a href="#score">4 Score</a><a href="#nudge">5 Nudge</a><a href="#seeds">6 Seeds</a><a href="#hone">7 Honing</a><a href="#stop">8 Results</a><a href="#algo">9 The loop</a><a href="#symbols">10 Symbols</a></nav>
+</div></section>
+
+<section class="band alt" id="patches"><div class="wrap">
+<h2>1. Patches</h2>
+<p>A patch \(x\) is a <b>structure</b> \(s\) and its <b>settings</b> \(\theta\):</p>
+$$
+x = (s,\ \theta), \qquad \theta = \big(\theta^{\mathrm{c}},\ \theta^{\mathrm{d}}\big) \in \Theta_s .
+$$
+<ul>
+<li>\(s = (t, v, \text{layers on}, \text{routes}, \text{filter types}, \text{sections on})\): the Type \(t\), the variant \(v\) (for drums and FX), which oscillators, noise and object are on, which modulation routes exist, the filters' types, and which effect sections are switched on.</li>
+<li>\(\theta^{\mathrm{c}} = (\theta_1, \dots, \theta_N)\): the continuous settings (cutoffs, levels, times, depths, rates, mixes).</li>
+<li>\(\theta^{\mathrm{d}}\): the discrete choices that may change without changing \(s\) (an oscillator's wave, the distortion type).</li>
+<li>\(\Theta_s\): every setting allowed for structure \(s\), each within its range in <code>src/lib/ranges.js</code>.</li>
+</ul>
+<p>Three ways make a patch:</p>
+<ul>
+<li>\(\operatorname{Roll}(\mathcal{R}, t)\): Randomize (<code>rollPatch</code>) for Type \(t\), with Character, Motion and Quality drawn from the recipe \(\mathcal{R}\) (section 3).</li>
+<li>\(\operatorname{Chaos}(t)\): Chaos (<code>rollChaos</code>) with the Type set to \(t\) and everything else anything.</li>
+<li>\(\mathcal{N}_\sigma(x)\): Nudge with step size \(\sigma\) (section 5). It keeps \(s\) and moves only \(\theta\), so a new structure comes only from a roll.</li>
+</ul>
+</div></section>
+
+<section class="band" id="axes"><div class="wrap">
+<h2>2. Sound to axes</h2>
+<p>Rendering patch \(x\) as a one-note audition (about 0.15 s, <code>src/audio/batch.js</code>) and measuring it (<code>src/audio/measures.js</code>) gives its measures</p>
+$$
+m(x) \in \mathbb{R}^{P}.
+$$
+<p>An <b>axis</b> \(j \in \{1, \dots, J\}\) is a timbre quality (brightness, weight, roughness, movement…). A fixed function \(g_j : \mathbb{R}^P \to \mathbb{R}\) reads it from the measures (brightness: the log of the spectral centroid). Its value is a percentile within the patch's Type:</p>
+$$
+a_j(x) = F_{t,j}\big(g_j(m(x))\big) \in [0, 1],
+$$
+<p>where \(F_{t,j}\) is the empirical distribution of \(g_j\) over the check-up's rolls of Type \(t\). So \(a_j(x) = 0.2\) means darker (or lighter, rougher…) than 80% of that Type's rolls, and "a dark hat" means dark for a hat.</p>
+</div></section>
+
+<section class="band alt" id="goals"><div class="wrap">
+<h2>3. Text to goals</h2>
+<h3>Anchors</h3>
+<p>An <b>anchor</b> \(k \in \mathcal{K}\) is a sound word or phrase ("rumble", "crackling fire", "bright") with a hand-checked recipe:</p>
+<ul>
+<li>a target \(\tau_{kj} \in [0,1]\) and an importance \(\lambda_{kj} \ge 0\) on each axis \(j\) (\(\lambda_{kj} = 0\) on axes the anchor doesn't care about);</li>
+<li>the Types it allows, \(T_k\), and the Characters, Motions and Qualities it leans toward.</li>
+</ul>
+<p>The anchors' recipes are the text model: they're the part CLAP would draft offline and your ratings would check.</p>
+
+<h3>From words to anchors</h3>
+<p>The prompt is read into three sets of words (base forms, filler dropped):</p>
+<ul>
+<li>\(W^{+}\): plain words ("grumbling" → "grumble");</li>
+<li>\(W^{-}\): negated words, each with a strength \(\zeta_w\): \(\zeta_w = 0.1\) for "not bright", \(\zeta_w = -0.1\) for "not too bright";</li>
+<li>\(Q\): sections the prompt removes ("without reverb").</li>
+</ul>
+<p>\(e_w\) is a word's fastText vector, and \(e_k\) an anchor's (the mean of its words' vectors). Each word reaches its \(n_a\) nearest anchors \(\mathcal{K}_w \subseteq \mathcal{K}\) by cosine similarity, weighted with a temperature \(\varsigma\):</p>
+$$
+\alpha_{wk} = \frac{\exp\!\big(\cos(e_w, e_k) / \varsigma\big)}{\displaystyle\sum_{k' \in \mathcal{K}_w} \exp\!\big(\cos(e_w, e_{k'}) / \varsigma\big)} \quad \text{for } k \in \mathcal{K}_w, \qquad \alpha_{wk} = 0 \text{ otherwise}.
+$$
+<p>A word's importance and target on axis \(j\) blend its anchors:</p>
+$$
+\lambda_{wj} = \sum_{k \in \mathcal{K}} \alpha_{wk}\, \lambda_{kj},
+\qquad
+\tau_{wj} = \frac{1}{\lambda_{wj}} \sum_{k \in \mathcal{K}} \alpha_{wk}\, \lambda_{kj}\, \tau_{kj} \quad (\lambda_{wj} > 0).
+$$
+
+<h3>The prompt's goals</h3>
+<p>Plain words set <b>targets</b>. Their importances add, and the target is their importance-weighted average:</p>
+$$
+\Lambda_j = \sum_{w \in W^{+}} \lambda_{wj},
+\qquad
+\tau_j = \frac{1}{\Lambda_j} \sum_{w \in W^{+}} \lambda_{wj}\, \tau_{wj} \quad (\Lambda_j > 0).
+$$
+<p>An axis no plain word mentions has \(\Lambda_j = 0\) and stays free. That's where variety comes from.</p>
+<p>Negated words set <b>limits</b>, on the axes they care about (\(\lambda_{wj} \ge \lambda_{\min}\)), on the side away from what the word means:</p>
+$$
+u_j = \min_{\substack{w \in W^{-}:\ \lambda_{wj} \ge \lambda_{\min},\\ \tau_{wj} \ge 1/2}} \Big(\tfrac12 - \zeta_w\Big),
+\qquad
+\ell_j = \max_{\substack{w \in W^{-}:\ \lambda_{wj} \ge \lambda_{\min},\\ \tau_{wj} \lt 1/2}} \Big(\tfrac12 + \zeta_w\Big),
+$$
+<p>with \(u_j = 1\) and \(\ell_j = 0\) (no limit) when no negated word applies. "Not bright" gives brightness at most 0.4; "not too bright" at most 0.6.</p>
+<p>The axes the prompt cares about, and the Types it allows:</p>
+$$
+A = \{\, j : \Lambda_j > 0 \ \text{or}\ u_j \lt 1 \ \text{or}\ \ell_j > 0 \,\},
+\qquad
+\mathcal{T} = \bigcup_{k \,:\, \sum_{w \in W^{+}} \alpha_{wk} \,>\, \epsilon} T_k ,
+$$
+<p>with \(\mathcal{T}\) = every Type when no anchor carries weight \(\epsilon\). The <b>recipe</b> \(\mathcal{R}\) is these goals and limits, \(\mathcal{T}\), \(Q\), and the Characters, Motions and Qualities the weighted anchors lean toward.</p>
+</div></section>
+
+<section class="band" id="score"><div class="wrap">
+<h2>4. The score</h2>
+<h3>Match</h3>
+<p>How far a sound is from the prompt: the importance-weighted squared gaps to the targets, plus a penalty of weight \(\mu\) for each broken limit, where \((z)_+ = \max(z, 0)\):</p>
+$$
+D(x) = \sum_{j=1}^{J} \Lambda_j \big(a_j(x) - \tau_j\big)^2
+\;+\; \mu \sum_{j=1}^{J} \Big[ \big(a_j(x) - u_j\big)_+^2 + \big(\ell_j - a_j(x)\big)_+^2 \Big].
+$$
+<p>The <b>match</b> turns that into a 0–1 score, where \(\delta\) is the gap per axis that counts as "about right" (a sound off by \(\delta\) on every goal scores \(e^{-1} \approx 0.37\)):</p>
+$$
+M(x) = \exp\!\left( - \frac{D(x)}{\delta^2 \max\!\big(1,\ \sum_{j} \Lambda_j\big)} \right) \in (0, 1].
+$$
+
+<h3>Taste</h3>
+<p>\(h(x) \in [0,1]\) is the taste judge's chance that the sound isn't good (<code>notGoodChance</code> in <code>src/lib/judges.js</code>), or \(h_0\), the judge's usual level, for Types it can't score (tom, rim).</p>
+<p>So a prompt that asks for harsh isn't marked down for being harsh, the penalty reads the judge with the prompt's own axes taken out: \(h_{\setminus A}(x)\) is \(h\) computed after every measure that feeds an axis in \(A\) is replaced by its median for Type \(t\).</p>
+
+<h3>Objective</h3>
+<p>Each lineage \(i\) (section 6) has an age \(r_i\), the rounds since it last started, and a kind: a recipe roll, a Chaos roll (\(i \in \mathcal{C}\)), or your own patch (\(i \in \mathcal{U}\)). The judges have seen nothing like Chaos, so for its first \(G\) rounds a Chaos lineage is scored on match alone:</p>
+$$
+f_i(x) = M(x) - \beta_i \big(h_{\setminus A}(x) - h_0\big)_+,
+\qquad
+\beta_i = \begin{cases} 0 &amp; i \in \mathcal{C} \text{ and } r_i \lt G, \\ \beta &amp; \text{otherwise.} \end{cases}
+$$
+<p>\(f(x)\) with no subscript is the full score (\(\beta_i = \beta\)), used to compare results across lineages.</p>
+
+<h3>Gate and pass</h3>
+<p>The <b>gate</b> decides whether a sound may enter or stay in the pool. Chaos is ungated at first:</p>
+$$
+\operatorname{ok}_i(x) = \begin{cases} \text{true} &amp; i \in \mathcal{C} \text{ and } r_i \lt G, \\ h(x) \le h_{\max} &amp; \text{otherwise.} \end{cases}
+$$
+<p>A sound <b>passes</b>, whatever its origin, when it matches well and the judge doesn't flag it:</p>
+$$
+\operatorname{pass}(x) \iff M(x) \ge \theta_M \ \text{ and } \ h(x) \le h_{\max}.
+$$
+<p>Every patch also obeys the prompt's removals: the sections in \(Q\) are off and locked in every seed and child.</p>
+</div></section>
+
+<section class="band alt" id="nudge"><div class="wrap">
+<h2>5. Nudge on any patch</h2>
+<p>Nudge must work the same on a roll, a Chaos patch or a patch you edited, so it moves each setting in that setting's own normalized range rather than in its units.</p>
+<h3>Normalized settings</h3>
+<p>Setting \(n\) has range \([L_n, H_n]\) from <code>ranges.js</code>, and is either on a log scale (frequencies, times, rates, levels) or a linear one. A log setting at 0 is first raised to a small floor \(\underline{\theta}_n \in (L_n, H_n)\), so a level of zero with its section on can still grow. The map to \([0, 1]\):</p>
+$$
+\phi_n(\theta_n) = \begin{cases}
+\dfrac{\log \max(\theta_n, \underline{\theta}_n) - \log L_n}{\log H_n - \log L_n} &amp; \text{log setting,} \\[2.2ex]
+\dfrac{\theta_n - L_n}{H_n - L_n} &amp; \text{linear setting,}
+\end{cases}
+\qquad
+\phi_n^{-1} \text{ its inverse.}
+$$
+
+<h3>Which settings move</h3>
+<p>\(\mathcal{A}(x)\) is the set of settings that can be heard and aren't locked: the setting's section and oscillator are on, and its condition holds (FM depth only with FM, unison spread only with unison, an effect's mix only with the effect on). Each one moves with chance \(\rho\):</p>
+$$
+S \subseteq \mathcal{A}(x), \qquad \Pr[\, n \in S \,] = \rho \ \text{ independently for each } n \in \mathcal{A}(x).
+$$
+
+<h3>The step</h3>
+$$
+\theta_n' = \phi_n^{-1}\!\Big( \operatorname{reflect}\big( \phi_n(\theta_n) + \sigma\, \omega_n\, \varepsilon_n \big) \Big),
+\qquad \varepsilon_n \sim \mathcal{N}(0, 1) \ \text{ for } n \in S, \qquad \theta_n' = \theta_n \ \text{ for } n \notin S,
+$$
+<p>where a step past an end bounces back instead of sticking to it:</p>
+$$
+\operatorname{reflect}(z) = 1 - \big|\, 1 - (z \bmod 2) \,\big| \in [0, 1],
+$$
+<p>and \(\omega_n\) is the setting's share of the step: \(\omega_n = \nu \lt 1\) for a setting you edited by hand (when the search starts from your patch), and \(\omega_n = 1\) otherwise.</p>
+
+<h3>Choices</h3>
+<p>Each discrete choice in \(\theta^{\mathrm{d}}\) whose section is on and unlocked switches to another of its options, picked evenly, with a chance that's zero for steps up to \(\sigma^\ast\):</p>
+$$
+\Pr[\text{a choice switches}] = \pi_{\max} \cdot \frac{(\sigma - \sigma^\ast)_+}{1 - \sigma^\ast}.
+$$
+
+<h3>Children that change nothing</h3>
+<p>A child \(y \sim \mathcal{N}_\sigma(x)\) is drawn again until \(S\) is non-empty or a choice switched, at most \(N_{\text{redraw}}\) times. If none changes anything (every audible setting is locked), the lineage has nothing to search and stops honing. A redrawn child is never rendered, so it costs nothing and never counts as a failure in section 7.</p>
+<p class="note">Today's Nudge button moves each setting uniformly by up to its <code>amount</code>. In this form the button's amount becomes \(\sigma\), so it can keep working as it does.</p>
+</div></section>
+
+<section class="band" id="seeds"><div class="wrap">
+<h2>6. Seeds</h2>
+<p>The search runs \(L = L_R + L_C + L_U\) <b>lineages</b>. Each is one line of descent, holding one current sound \(x_i\), a step size \(\sigma_i\), an age \(r_i\) and a stall count \(\kappa_i\). Its seed, by kind:</p>
+<ul>
+<li>\(L_R\) recipe rolls: \(x_i \leftarrow \operatorname{Roll}(\mathcal{R}, t)\), with \(t\) drawn from \(\mathcal{T}\) in proportion to the anchors' weights. A recipe seed that fails the gate is re-rolled at once.</li>
+<li>\(L_C\) Chaos rolls (\(i \in \mathcal{C}\)): \(x_i \leftarrow \operatorname{Chaos}(t)\), \(t\) drawn the same way. Not gated.</li>
+<li>\(L_U \in \{0, 1\}\) your patch (\(i \in \mathcal{U}\)), when you describe from the sound you have: \(x_i\) is that patch. Not gated.</li>
+</ul>
+<p>Every lineage starts with</p>
+$$
+\sigma_i = \sigma_0, \qquad r_i = 0, \qquad \kappa_i = 0, \qquad b_i = x_i,
+$$
+<p>where \(b_i\) is the lineage's best sound so far (section 8).</p>
+</div></section>
+
+<section class="band alt" id="hone"><div class="wrap">
+<h2>7. Honing</h2>
+<h3>Children and selection</h3>
+<p>Each round, every active lineage gets \(c\) children (5 in your version), rendered and measured:</p>
+$$
+y_{i,1}, \dots, y_{i,c} \sim \mathcal{N}_{\sigma_i}(x_i).
+$$
+<p>The best child that passes the gate replaces the parent, but only if it beats it:</p>
+$$
+x_i^{\text{new}} = \operatorname*{arg\,max}_{z \,\in\, \{x_i\} \,\cup\, \{\, y_{i,q} \,:\, \operatorname{ok}_i(y_{i,q}) \,\}} f_i(z).
+$$
+
+<h3>Step size: the one-in-five rule</h3>
+<p>\(p_i\) is the share of this round's children that beat their parent. With a factor \(\gamma > 1\) and a cap \(\sigma_{\max}\):</p>
+$$
+p_i = \frac{1}{c} \sum_{q=1}^{c} \mathbf{1}\big[\, f_i(y_{i,q}) > f_i(x_i) \,\big],
+\qquad
+\sigma_i \leftarrow \begin{cases}
+\min(\gamma\, \sigma_i,\ \sigma_{\max}) &amp; p_i > \tfrac15, \\
+\sigma_i / \gamma &amp; p_i \lt \tfrac15, \\
+\sigma_i &amp; p_i = \tfrac15.
+\end{cases}
+$$
+<p>Many children improving means the lineage is far from a peak, so it steps further; few means it's close, so it steps finer. Early rounds search, late rounds polish.</p>
+
+<h3>Stalling and age</h3>
+<p>With \(\eta\) the smallest gain that counts as progress:</p>
+$$
+\kappa_i \leftarrow \begin{cases} 0 &amp; f_i(x_i^{\text{new}}) > f_i(x_i) + \eta, \\ \kappa_i + 1 &amp; \text{otherwise,} \end{cases}
+\qquad
+x_i \leftarrow x_i^{\text{new}}, \qquad r_i \leftarrow r_i + 1.
+$$
+
+<h3>When the judges start counting for Chaos</h3>
+<p>When a Chaos lineage reaches \(r_i = G\), its gate and penalty switch on. If its current sound fails the gate, it falls back to its best sound so far that passes the gate:</p>
+$$
+x_i \leftarrow \operatorname*{arg\,max}_{z \,\in\, H_i \,:\, h(z) \le h_{\max}} M(z),
+$$
+<p>where \(H_i\) is the lineage's history (every sound it has kept). If no such sound exists, it restarts.</p>
+
+<h3>Giving up</h3>
+<p>Lineage \(i\) gives up when any of these holds:</p>
+<ol>
+<li>it has stalled: \(\kappa_i \ge \kappa_{\max}\) (2 rounds, so 10 nudges, in your version);</li>
+<li>it's past its warm-up and still not promising: \(r_i \ge W_i\) and \(M(x_i) \lt \theta_{\text{promise}}\), with warm-up \(W_i = W\) for recipe rolls and \(W_i = G + 1\) for Chaos;</li>
+<li>it's a Chaos lineage with nothing that passes the gate at \(r_i = G\).</li>
+</ol>
+<p>A lineage that gives up first retires its best sound \(b_i\) to the <b>archive</b> \(\mathcal{B}\) (so a lineage that stalls on a good sound keeps it), then:</p>
+<ul>
+<li>a recipe or Chaos lineage restarts with a fresh seed of its own kind, as in section 6;</li>
+<li>your patch's lineage never restarts: it stops honing.</li>
+</ul>
+</div></section>
+
+<section class="band" id="stop"><div class="wrap">
+<h2>8. Stopping and results</h2>
+<p>Each lineage's best sound so far, by the full score, so Chaos results are judged like the rest:</p>
+$$
+b_i = \operatorname*{arg\,max}_{z \,\in\, H_i} f(z).
+$$
+<p>The <b>candidates</b> are the archive and every active lineage's best, at most one per lineage run (so a child and its parent can never both be among the results):</p>
+$$
+\mathcal{X} = \mathcal{B} \cup \{\, b_i : i \text{ active} \,\},
+\qquad
+\mathcal{X}^{\text{pass}} = \{\, z \in \mathcal{X} : \operatorname{pass}(z) \,\}.
+$$
+<p><b>Stop</b> when three candidates pass, or after \(R_{\max}\) rounds:</p>
+$$
+\big|\mathcal{X}^{\text{pass}}\big| \ge 3 \quad \text{or} \quad \text{round} = R_{\max}.
+$$
+<p><b>Short of three at the cap:</b> run once more, for up to \(R'_{\max}\) rounds, with a wider recipe \(\mathcal{R}'\): each word reaches its \(2 n_a\) nearest anchors and the Type threshold drops to \(\epsilon/2\), so \(\mathcal{T}' \supseteq \mathcal{T}\). The archive and the passing candidates carry over.</p>
+<p><b>The answer:</b> the three candidates in \(\mathcal{X}^{\text{pass}}\) with the highest \(f\). If fewer than three pass after the wider run, it fills up with the highest-\(f\) candidates that don't pass, marked as the closest found.</p>
+<p>Each round renders at most \(L \cdot c\) one-note auditions, so a search costs at most</p>
+$$
+R_{\max} \cdot L \cdot c \cdot 0.15\ \text{s} \;=\; 6 \cdot 12 \cdot 5 \cdot 0.15\ \text{s} \;=\; 54\ \text{s},
+$$
+<p>plus at most \(R'_{\max} \cdot L \cdot c \cdot 0.15\) s (27 s) for the wider run. The three results are then rendered once more as the Type's calibrated phrase.</p>
+</div></section>
+
+<section class="band alt" id="algo"><div class="wrap">
+<h2>9. The loop</h2>
+<ol class="algo">
+<li><b>Read the prompt</b> into \(W^{+}, W^{-}, Q\), then the goals \(\Lambda_j, \tau_j\), the limits \(u_j, \ell_j\), the axes \(A\), the Types \(\mathcal{T}\) and the recipe \(\mathcal{R}\) (section 3).</li>
+<li><b>Seed</b> \(L_R\) recipe rolls (re-rolling any that fail the gate), \(L_C\) Chaos rolls, and your patch if asked (section 6). Render and score them.</li>
+<li><b>Each round</b>, for each active lineage:
+  <ol type="a">
+  <li>draw \(c\) children with \(\mathcal{N}_{\sigma_i}\), redrawing any that change nothing; render and score them;</li>
+  <li>keep the best child that passes the gate if it beats the parent; update \(\sigma_i\), \(\kappa_i\), \(r_i\), \(b_i\);</li>
+  <li>for a Chaos lineage reaching \(r_i = G\): switch the judges on, falling back or restarting if it fails the gate;</li>
+  <li>if it gives up: archive \(b_i\), then restart it (or, for your patch, stop it).</li>
+  </ol></li>
+<li><b>Stop</b> when \(|\mathcal{X}^{\text{pass}}| \ge 3\) or after \(R_{\max}\) rounds. The best sound so far plays throughout.</li>
+<li><b>Short of three:</b> one wider run with \(\mathcal{R}'\), up to \(R'_{\max}\) rounds.</li>
+<li><b>Show</b> the three best candidates by \(f\), with any that don't pass marked as the closest found.</li>
+</ol>
+</div></section>
+
+<section class="band" id="symbols"><div class="wrap">
+<h2>10. Symbols</h2>
+<p class="mute small">Starting values are guesses to tune on the test prompts.</p>
+<table><thead><tr><th>Symbol</th><th>Meaning</th><th>Start at</th></tr></thead><tbody>
+<tr><td>\(x = (s, \theta)\)</td><td>a patch: structure and settings</td><td></td></tr>
+<tr><td>\(t, v\)</td><td>Type and variant</td><td></td></tr>
+<tr><td>\(\theta_n, [L_n, H_n]\)</td><td>continuous setting \(n\) and its range</td><td><code>ranges.js</code></td></tr>
+<tr><td>\(m(x) \in \mathbb{R}^P\)</td><td>the audition's \(P\) measures</td><td></td></tr>
+<tr><td>\(g_j,\ F_{t,j},\ a_j(x)\)</td><td>axis \(j\): its reading, its distribution in Type \(t\), its percentile</td><td>\(J\) up to 20</td></tr>
+<tr><td>\(\mathcal{K},\ \tau_{kj},\ \lambda_{kj},\ T_k\)</td><td>anchors, their targets, importances and Types</td><td>a few hundred</td></tr>
+<tr><td>\(W^{+}, W^{-}, Q\)</td><td>plain words, negated words, removed sections</td><td></td></tr>
+<tr><td>\(\zeta_w\)</td><td>a negation's strength</td><td>0.1 ("not"), −0.1 ("not too")</td></tr>
+<tr><td>\(e_w, e_k\)</td><td>fastText vectors of a word and an anchor</td><td></td></tr>
+<tr><td>\(n_a,\ \varsigma\)</td><td>nearest anchors per word, and their temperature</td><td>5, 0.05</td></tr>
+<tr><td>\(\alpha_{wk}\)</td><td>word \(w\)'s weight on anchor \(k\)</td><td></td></tr>
+<tr><td>\(\Lambda_j, \tau_j\)</td><td>the prompt's importance and target on axis \(j\)</td><td></td></tr>
+<tr><td>\(u_j, \ell_j\)</td><td>upper and lower limits from negations</td><td>none: 1 and 0</td></tr>
+<tr><td>\(\lambda_{\min}\)</td><td>importance a negated word needs on an axis to limit it</td><td>0.3</td></tr>
+<tr><td>\(A,\ \mathcal{T},\ \epsilon\)</td><td>axes the prompt cares about; its Types; the weight an anchor needs for its Types to count</td><td>\(\epsilon\) = 0.15</td></tr>
+<tr><td>\(\mathcal{R}, \mathcal{R}'\)</td><td>the recipe, and the wider one</td><td></td></tr>
+<tr><td>\(D, M\)</td><td>distance to the prompt; match (0–1)</td><td></td></tr>
+<tr><td>\(\mu,\ \delta\)</td><td>weight of a broken limit; gap that counts as about right</td><td>4, 0.15</td></tr>
+<tr><td>\(h,\ h_{\setminus A},\ h_0\)</td><td>the judge's "not good" chance; the same without the prompt's axes; its usual level</td><td>\(h_0\) = the median over rolls</td></tr>
+<tr><td>\(\beta,\ h_{\max}\)</td><td>taste penalty weight; the gate's bar</td><td>0.5, 0.7</td></tr>
+<tr><td>\(f_i, f\)</td><td>lineage \(i\)'s score; the full score</td><td></td></tr>
+<tr><td>\(\theta_M,\ \theta_{\text{promise}}\)</td><td>the match a result needs; the match a lineage needs after its warm-up</td><td>0.6, 0.3</td></tr>
+<tr><td>\(\phi_n,\ \underline{\theta}_n\)</td><td>normalizing map; floor for a log setting at 0</td><td></td></tr>
+<tr><td>\(\mathcal{A}(x),\ S,\ \rho\)</td><td>audible unlocked settings; the ones that move; the chance each moves</td><td>\(\rho\) = 0.5</td></tr>
+<tr><td>\(\sigma,\ \omega_n,\ \nu\)</td><td>step size (normalized); a setting's share of it; the share for your edits</td><td>\(\nu\) = 0.4</td></tr>
+<tr><td>\(\pi_{\max},\ \sigma^\ast\)</td><td>a choice's highest switch chance; the step below which choices never switch</td><td>0.2, 0.3</td></tr>
+<tr><td>\(N_{\text{redraw}}\)</td><td>redraws before a child counts as changing nothing</td><td>20</td></tr>
+<tr><td>\(L_R, L_C, L_U\)</td><td>recipe, Chaos and your-patch lineages</td><td>9, 3, 0 or 1</td></tr>
+<tr><td>\(\mathcal{C}, \mathcal{U}\)</td><td>the Chaos lineages; your patch's lineage</td><td></td></tr>
+<tr><td>\(c\)</td><td>children per lineage per round</td><td>5</td></tr>
+<tr><td>\(\sigma_0,\ \sigma_{\max},\ \gamma\)</td><td>starting step; largest step; one-in-five factor</td><td>0.1, 0.4, 1.3</td></tr>
+<tr><td>\(p_i,\ \kappa_i,\ \eta,\ \kappa_{\max}\)</td><td>share of children improving; stall count; smallest gain that counts; stalls allowed</td><td>\(\eta\) = 0.01, \(\kappa_{\max}\) = 2</td></tr>
+<tr><td>\(r_i,\ W,\ G\)</td><td>a lineage's age; warm-up for recipe rolls; rounds before the judges count for Chaos</td><td>3, 2</td></tr>
+<tr><td>\(H_i,\ b_i\)</td><td>a lineage's history; its best sound</td><td></td></tr>
+<tr><td>\(\mathcal{B},\ \mathcal{X},\ \mathcal{X}^{\text{pass}}\)</td><td>archive of retired bests; candidates; those that pass</td><td></td></tr>
+<tr><td>\(R_{\max}, R'_{\max}\)</td><td>round caps for the search and the wider run</td><td>6, 3</td></tr>
+</tbody></table>
+<p class="small mute">Two choices here are open to change: when the judges start counting for Chaos, a failing lineage falls back to its best sound that passes rather than restarting; and your own patch's lineage never restarts. The ideas doc's road (docs/ideas.md, "Describe a sound") has the rest of the plan.</p>
+</div></section>
+</body></html>
