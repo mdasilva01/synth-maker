@@ -1,0 +1,328 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+
+\newtheorem{proposition}{Proposition}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\Unif}{\operatorname{Unif}}
+\newcommand{\Bern}{\operatorname{Bernoulli}}
+\newcommand{\clip}{\operatorname{clip}}
+\newcommand{\round}{\operatorname{round}}
+
+\title{The mathematics of Nudge}
+\author{Foliage}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\noindent This note describes exactly what one press of Nudge does
+(\texttt{src/lib/randomizer/nudgePatch.js}), what many presses add up to, why
+long runs drift, and a proposed change. The app calls
+\texttt{nudgePatch(patch, \char`\{ amount: 0.6 \char`\})}. Measured figures come from the
+small drift test in \texttt{data/nudge/small/}: 10 sounds, 5 chains each,
+500 presses.
+
+\section{One press}
+
+\subsection{Parameters}
+\begin{itemize}
+  \item $a \in [0,1]$: the \emph{amount}. Values outside are clamped into it.
+    The app uses $a = 0.6$.
+  \item $s = 0.5$: the \emph{share}, the probability that a given setting moves on a press.
+  \item Locks: a locked group or setting is skipped entirely.
+\end{itemize}
+
+\subsection{Coordinates}
+Each movable setting $i$ has a current value $v_i$, a range
+$[\ell_i, h_i]$ (from \texttt{src/lib/ranges.js}), and a \emph{scale} with a
+\emph{reach} $r_i$. It is convenient to work in \emph{reach units}:
+\begin{equation}
+  y_i =
+  \begin{cases}
+    \dfrac{\log_2 v_i}{k_i}, & \text{octave settings (reach } k_i \text{ octaves)},\\[2ex]
+    \dfrac{v_i}{c_i}, & \text{span settings (reach } c_i \text{ in the setting's units)}.
+  \end{cases}
+\end{equation}
+In these coordinates every setting takes steps of the same size.
+
+\subsection{The step}
+On each press, independently for each unlocked movable setting $i$, draw
+\begin{equation}
+  B_i \sim \Bern(s), \qquad X_i \sim \Unif[-a, a],
+\end{equation}
+independent of each other and of every other setting. (In the code,
+$X_i = (2u-1)a$ with $u \sim \Unif[0,1]$.) The proposed new value is
+\begin{equation}
+  \tilde v_i =
+  \begin{cases}
+    v_i \cdot 2^{\,k_i B_i X_i}, & \text{octave settings},\\
+    v_i + c_i B_i X_i, & \text{span settings},
+  \end{cases}
+  \qquad\text{equivalently}\qquad
+  \tilde y_i = y_i + B_i X_i .
+\end{equation}
+An octave setting at $v_i = 0$ stays at $0$, because $0 \cdot 2^x = 0$.
+
+The stored value is then rounded and clamped into range:
+\begin{equation}
+  v_i' = \clip\!\big(\round_i(\tilde v_i),\; \ell_i,\; h_i\big),
+  \qquad \clip(x,\ell,h) = \min(h, \max(\ell, x)),
+\end{equation}
+where $\round_i$ rounds to a whole number for resonances, key tracking,
+cutoffs, detune and unison spread, and to 3 decimal places otherwise. Route
+depths are rounded to 2 decimals and clamped to $\pm$ their target's range.
+A route depth can never change sign, because it moves multiplicatively.
+
+\paragraph{Example.} Filter cutoff has $k = 1.5$. At $a = 0.6$ one press
+moves it by at most $0.9$ octaves either way. With $X = 0.4$, a cutoff of
+$1000$\,Hz becomes $1000 \cdot 2^{1.5 \cdot 0.4} = 1000 \cdot 2^{0.6}
+\approx 1516$\,Hz.
+
+\subsection{The reaches}
+\begin{center}
+\begin{tabular}{>{\raggedright}p{0.62\linewidth} l}
+\toprule
+Settings & Reach \\
+\midrule
+\multicolumn{2}{l}{\emph{Octave settings} ($k_i$, octaves)} \\
+attack, filter cutoff & $1.5$ \\
+decay, release, filter 2 cutoff, noise level, noise colour, tone cutoff & $1.2$ \\
+glide, noise decay, free LFO rate (held in $[0.02, 80]$\,Hz) & $1$ \\
+reverb decay, oscillator level, FM depth, object decay, object level, route depth & $0.8$ \\
+\midrule
+\multicolumn{2}{l}{\emph{Span settings} ($c_i$, the setting's units)} \\
+filter key tracking & $30$\,\% \\
+filter resonance & $25$\,\% \\
+filter 2, noise and tone resonance & $20$\,\% \\
+oscillator detune; unison spread & $15$ cents \\
+chorus depth & $6$\,ms \\
+filter vowel & $1.2$ \\
+sync ratio & $0.8$ \\
+oscillator pan & $0.4$ \\
+sustain, both drives, crush, ring mod, OTT depth, skew, table position & $0.3$ \\
+delay feedback & $0.25$ \\
+object hardness & $0.25$ \\
+chorus mix, delay mix, reverb mix & $0.2$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+Some oscillator settings move only when they are in use: pan only if it is
+not $0$, unison spread only with more than one voice, FM depth only in FM
+mode, sync ratio only in sync mode, and table position only on a wavetable.
+
+\subsection{Choice switches}
+For $a > \tfrac12$, each switch check succeeds with probability
+\begin{equation}
+  p_{\mathrm{sw}}(a) = 0.4\,\big(a - \tfrac12\big)^{+},
+  \qquad p_{\mathrm{sw}}(0.6) = 0.04,\quad p_{\mathrm{sw}}(0.9) = 0.16,\quad p_{\mathrm{sw}}(1) = 0.2 .
+\end{equation}
+There is one check per press for the distortion type, and one per enabled
+oscillator whose wave is one of the $m = 4$ plain waves. The new value is
+drawn uniformly from all options, the current one included. So the
+probability of an actual change is
+\begin{equation}
+  p_{\mathrm{sw}}(a)\cdot\frac{m-1}{m}:\qquad
+  \text{wave: } 0.03 \text{ at } a = 0.6;\qquad
+  \text{distortion } (m = 5)\text{: } 0.032 \text{ at } a = 0.6 .
+\end{equation}
+Nothing is ever switched on or off, and nothing is added or removed. The app
+merges the result into the sound as one undo step.
+
+\section{What presses add up to}
+
+\subsection{One press}
+Away from the range ends (so ignoring clamping and rounding), the change in
+reach units is $\Delta y = BX$, with
+\begin{equation}
+  \E[\Delta y] = s\,\E[X] = 0, \qquad
+  \Var(\Delta y) = s\,\E[X^2] = \frac{s\,a^2}{3},
+\end{equation}
+so one press has standard deviation $\sigma_1 = a\sqrt{s/3} \approx 0.408\,a$
+in reach units.
+
+\subsection{Many presses}
+The presses are independent and identically distributed, so after $n$ presses
+\begin{equation}
+  y^{(n)} - y^{(0)} = \sum_{t=1}^{n} B_t X_t, \qquad
+  \E\big[y^{(n)} - y^{(0)}\big] = 0, \qquad
+  \sigma_n = a\sqrt{\frac{n\,s}{3}} ,
+\end{equation}
+and by the central limit theorem the typical distance moved is
+\begin{equation}
+  \E\,\big|y^{(n)} - y^{(0)}\big| \approx \sigma_n\sqrt{2/\pi} \approx 0.80\,\sigma_n .
+\end{equation}
+In the setting's own units, multiply by $r_i$ (octaves or units). For filter
+cutoff at $a = 0.6$, $\sigma_1 = 1.5 \times 0.6 \times 0.408 \approx
+0.37$ octaves, $\sigma_{10} \approx 1.2$ and $\sigma_{100} \approx 3.7$.
+The whole range ($80$\,Hz to $20$\,kHz) is only $\log_2(250) \approx 8.0$
+octaves. The drift test measured this $\sqrt{n}$ growth: the median change
+divided by $\sqrt n$ stayed nearly constant until about 100 presses at
+$a = 0.6$.
+
+\subsection{Octave settings in plain units}
+An octave step has mean $0$ in octaves, but not in Hz or seconds. Because
+$2^x$ is convex,
+\begin{equation}
+  \E\!\left[\frac{v'}{v}\right] = (1-s) + s\,\E\big[2^{kX}\big]
+  = (1-s) + s\,\frac{\sinh(ka\ln 2)}{ka\ln 2} \;\ge\; 1 .
+\end{equation}
+For filter cutoff at $a = 0.6$ this is about $1.033$: the \emph{mean} in Hz
+creeps up about $3\%$ a press, while the \emph{median} stays put.
+
+\section{Why long runs drift}
+
+\subsection{The range ends}
+Clamping breaks the zero mean near the ends of the range. Let $h = a$ be the
+half-width of a step in reach units, and let $d \in [0, h]$ be the distance
+above the bottom end. Then
+\begin{equation}
+  \E[\Delta y \mid d] = s\cdot\frac{1}{2h}\int_{-h}^{h}\max(x, -d)\,dx
+  = s\,\frac{(h-d)^2}{4h} \;>\; 0 \quad (d < h),
+\end{equation}
+which is largest, $s\,h/4$, exactly at the end. The top end is the mirror
+image. So within one step of either end, the average step points inward.
+
+\subsection{Forgetting the start}
+Even with zero-mean steps, the walk forgets its starting point. On an interval
+of length $L$ (in reach units), the time to spread across it is of order
+\begin{equation}
+  n_{\mathrm{mix}} \sim \left(\frac{L}{\sigma_1}\right)^{2} = \frac{3L^2}{s\,a^2}.
+\end{equation}
+For example:
+\begin{itemize}
+  \item A mix with range $[0,1]$ and $c = 0.3$ has $L = 3.3$. At $a = 0.6$ that gives
+    $n_{\mathrm{mix}} \approx 185$ presses.
+  \item Filter cutoff has $L = 8.0/1.5 \approx 5.3$. At $a = 0.6$ that gives
+    $n_{\mathrm{mix}} \approx 470$ presses.
+\end{itemize}
+After that, where a setting sits no longer depends on where it started.
+
+\begin{proposition}[Long-run spread]
+Let $f$ be the density of a step, which is symmetric: $f(x) = f(-x)$. Make the
+ends \emph{reflect}: a step that would end at $-x$ ends at $x$, and likewise at
+the top. Then the transition density $K(y,z)$ is symmetric,
+$K(y,z) = K(z,y)$, so the uniform distribution on the range satisfies detailed
+balance and is stationary. With \emph{clamping}, as now, the interior moves are
+the same, but mass that would leave is placed exactly on the ends. The
+long-run spread is then close to uniform, with extra weight at the two ends.
+\end{proposition}
+
+\begin{proof}[Sketch]
+With reflection at $0$, $K(y,z) = f(z-y) + f(-z-y)$, and both terms are
+symmetric in $(y,z)$ because $f$ is even. The same holds at the top end. A
+symmetric kernel gives $\int K(y,z)\,dy = \int K(z,y)\,dy = 1$, so the
+uniform density is preserved.
+\end{proof}
+
+\noindent So the drift is not a bias in the step. It is regression toward the
+\emph{middle of the slider}, from wherever Randomize happened to start the
+sound. Randomize rolls many settings low: $23\%$ of all settings start in the
+bottom tenth of their slider. So effect amounts drift up. The measurements
+match. Here is the average change after 500 presses, grouped by starting
+position on the slider:
+\begin{center}
+\begin{tabular}{lcccccc}
+\toprule
+Started at & $0$--$0.1$ & $0.1$--$0.3$ & $0.3$--$0.5$ & $0.5$--$0.7$ & $0.7$--$0.9$ & $0.9$--$1$ \\
+\midrule
+$a = 0.3$ & $+0.34$ & $+0.21$ & $+0.04$ & $-0.05$ & $-0.12$ & $-0.18$ \\
+$a = 0.6$ & $+0.40$ & $+0.24$ & $+0.05$ & $-0.10$ & $-0.24$ & $-0.32$ \\
+$a = 0.9$ & $+0.40$ & $+0.28$ & $+0.04$ & $-0.10$ & $-0.28$ & $-0.43$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+After 500 presses at $a = 0.6$, the share of settings in each fifth of the
+slider was $0.23$, $0.16$, $0.20$, $0.18$ and $0.23$: roughly uniform, with extra
+weight at the ends, as the proposition says.
+
+\subsection{The zero trap}
+An octave setting whose stored value rounds to $0$ (below $0.0005$ at 3
+decimals) can never move again, since $0\cdot 2^x = 0$. It takes a run of
+downward steps to get there. This was seen only at $a = 0.9$: noise level got
+stuck at $0$ in 13 of 50 chains within 500 presses.
+
+\section{Proposed: a walk with Randomize as its long-run target}
+
+The step itself stays as it is: the same coin $B$, the same $X \sim \Unif[-a,a]$
+and the same reaches. Two things change.
+
+\paragraph{1. Reflect instead of clamp.} With $\tilde y = y + BX$ on
+$[y_\ell, y_h]$:
+\begin{equation}
+  y' =
+  \begin{cases}
+    2y_\ell - \tilde y, & \tilde y < y_\ell,\\
+    2y_h - \tilde y, & \tilde y > y_h,\\
+    \tilde y, & \text{otherwise}.
+  \end{cases}
+\end{equation}
+This makes the proposal symmetric and removes the extra weight at the ends. On
+its own, it makes the long-run spread exactly uniform.
+
+\paragraph{2. Accept or reject (Metropolis).} Let $\pi_{T,i}$ be the density,
+in reach units, of setting $i$ over Randomize's rolls for the sound's Type $T$.
+It can be estimated by rolling a few thousand sounds per Type in Node and
+smoothing:
+\begin{equation}
+  \hat\pi_{T,i} = (1-\varepsilon)\,\mathrm{KDE}_{T,i} + \varepsilon\,\Unif[y_\ell, y_h],
+  \qquad \varepsilon \text{ small},
+\end{equation}
+so that no value is impossible. Keep the proposed value with probability
+\begin{equation}
+  \alpha_i = \min\!\left(1,\; \frac{\hat\pi_{T,i}(y_i')}{\hat\pi_{T,i}(y_i)}\right),
+\end{equation}
+and otherwise leave the setting where it was. Because the proposal is
+symmetric, this satisfies detailed balance,
+\begin{equation}
+  \hat\pi(y)\,K(y,y')\,\alpha(y\to y') = \hat\pi(y')\,K(y',y)\,\alpha(y'\to y),
+\end{equation}
+so in the long run setting $i$ is spread like $\hat\pi_{T,i}$, Randomize's
+own spread for that Type. The walk can still reach any value, but effects that
+Randomize keeps subtle stay subtle on average. Each setting is accepted on its
+own, so the target is the product of the marginals. Randomize's correlations
+between settings are not kept.
+
+\paragraph{3. On/off hops for $a > 1$.} Let $a \in [0, 2]$:
+\begin{itemize}
+  \item number steps use $\min(a, 1)$;
+  \item choice switches use $p_{\mathrm{sw}}(\min(a,1))$;
+  \item with probability
+    \begin{equation}
+      q(a) = \beta\,(a-1)^{+},
+    \end{equation}
+    a press also proposes a \emph{hop}: pick one switchable part $j$ (an
+    oscillator, the noise, filter 2, each effect, an LFO with its route)
+    uniformly from \emph{all} of them, on or off, and propose flipping it.
+\end{itemize}
+Picking among all parts, not just the ones that are off, makes the proposal
+symmetric. Let $\rho_{T,j}$ be the share of Randomize's rolls of Type $T$ that
+have part $j$ on. Accepting with
+\begin{equation}
+  \alpha_{\mathrm{on}} = \min\!\left(1, \frac{\rho_{T,j}}{1-\rho_{T,j}}\right),
+  \qquad
+  \alpha_{\mathrm{off}} = \min\!\left(1, \frac{1-\rho_{T,j}}{\rho_{T,j}}\right)
+\end{equation}
+gives part $j$ a long-run on-probability of $\rho_{T,j}$. So a long walk
+turns delay on about as often as Randomize itself does, and never piles up
+with everything on.
+
+\paragraph{Open question: how gently a part comes in.} For a hop to feel like
+a nudge, a part that is switched on should start quietly: a low mix, a quiet
+layer, a shallow route. Forcing a quiet starting level changes the move, so it
+needs its own correction to keep the long-run target exact. The first step is
+to measure, by rendering, how large each kind of hop sounds, and to aim for
+about one press's worth of change (about $0.2$ on the drift test's combined
+scale at $a = 0.6$).
+
+\end{document}

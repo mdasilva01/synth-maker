@@ -776,7 +776,7 @@ export const explanations = {
   nudge: {
     title: "Nudge",
     short: "Moves the sound a little: its settings shift around where they are, so it's the same sound, slightly different. Press again to keep going; Undo steps back.",
-    interacts: "Keeps the Type, the layers, the filter types and every route; locked groups and settings stay as they are.",
+    interacts: "Keeps the Type, the layers, the filter types and every route; now and then an oscillator's wave or the distortion type switches. Locked groups and settings stay as they are.",
   },
   chaos: {
     title: "Chaos",

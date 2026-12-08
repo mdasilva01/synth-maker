@@ -159,6 +159,7 @@ The idea: type something random and specific, like "a grumbling forest avalanche
   - **Negation makes a limit, not a target:** "not bright" → brightness at most 0.4; "not too bright" → at most 0.6. A limit costs nothing while it's met.
   - **Objective:** render the patch, measure it, and score *f(x) = −distance to the goals − a penalty if the taste judge flags it harsh*. Distance is the importance-weighted sum of squared gaps on the axes that have goals, plus a penalty for each broken limit. The taste penalty keeps results musical.
   - **Optimizer:** an evolution strategy, as in CTAG. It starts from `rollPatch` rolls within the recipe's Types and Characters (close to begin with, and always playable). Nudge (`nudgePatch`) is the mutation step. Each round keeps the best and nudges them again, with smaller rounds until the score stops improving.
+    - **Idea: grow the step when the search is stuck.** If a few rounds in a row find nothing better, raise Nudge's step size (ε, the normal step's SD as a share of each slider; 0.03 by default) so the search can get out of a local spot, then shrink it again once scores improve. This is step-size adaptation in evolution strategies (e.g. the 1/5th success rule).
   - **Three results from different niches** (different Types or readings), not the top three, which would be near-copies. A prompt with several readings ("a forest that grumbles", "something grumbling in a forest", "woody creaks") shows each, and your pick settles which you meant. The next search varies your pick.
   - **Cost:** each guess is one render, 0.15–0.5 s, so 8 rounds of 20 is 160 renders, about 25–80 s. The start matters most, and the best sound so far plays while it searches.
   - **Later, your picks:** a small model learns your taste from every choice and joins the objective. It's the only judge that can know a favourite: the taste judge scores the presets (every Keeper) no better than ordinary rolls.
@@ -216,6 +217,42 @@ The idea: type something random and specific, like "a grumbling forest avalanche
   10. **The Describe UI:** a prompt box; the best sound so far plays after round 1; then pick one of three.
   11. **Learning from your picks:** the third judge.
 
+## Nudge as a walk
+
+A redesign of Nudge (`nudgePatch`) that replaces its rules with one operation. The design is written out in `docs/nudge/nudge-walk.tex` (PDF beside it). The current method's math and the drift test that led here are in `docs/nudge/nudge-math.tex` and `data/nudge/`.
+
+### Why
+
+The drift test (10 sounds, 500 presses each, at three amounts) found what the current rules do over time:
+
+- Every setting's step averages zero, but settings still drift toward the middle of their sliders. A walk forgets where it started, and the range ends push inward. Randomize rolls effects low, so effects grow heavier the longer you nudge.
+- Settings pile up at the range ends, because steps past an end are clamped.
+- A setting at 0 that moves in octaves can never leave it (the zero trap). Noise level got stuck at 0 in 13 of 50 chains at amount 0.9.
+- About 40 settings each have a hand-set reach, and choice switches have their own rule. Nothing can switch on or off.
+
+### The idea
+
+A sound is a point in a box. Each press moves every free coordinate a small normal step, bounces off the walls, and reads the sound back out.
+
+- **Every setting has a hidden position in [0, 1]**, through one map `g` (linear, log, or log with a floor at 0). Whole numbers are rounded when read out. Categories will be read through an ordering of their options.
+- **A press:** each unlocked coordinate whose section is on moves with a 50% chance, by ε·Z (Z a standard normal draw), and bounces off the walls by the leftover distance.
+- **Switching on and off is part of the same walk.** Every part (oscillators, noise, object, filters, effects, LFOs, envelopes) has a presence coordinate on [−d, 1]. Presence is its mix, level, amount or depth, oriented so that 0 is where the part has no effect. The part is on exactly when that coordinate is above 0, so it always comes in and goes out silently. The off stretch walks more slowly (c·ε). Parts that are off keep walking in the background. The big section switches never change.
+- **Randomize, Chaos and loading a sound restart the walk:** on parts start at their current values, and off parts start at −d. The hidden positions live in the undo history, not in the sound file.
+- **ε is a dial,** on a log scale from 0.01 to 0.09, with 0.03 by default.
+- **Each part has its own d,** set from how often Randomize uses it for the Type (ρ). Its average number of presses to appear is T = T₀(1 − ρ)/ρ, and d = c·ε₀·√(T/2). Doubling the dial makes parts appear about 4× as often. Parts Randomize never uses never appear.
+
+### Open questions
+
+- **Each part's "no effect" value.** It's clear for mixes and levels. It's unclear for band-pass, formant and comb filters, and for LFOs and envelopes, which act through their routes. Alternative: a hidden dry/wet mix on every part. That needs an engine change, and blending a filtered copy with the dry signal can cancel some frequencies.
+- **Category orderings,** or a graph of which options sound close, measured with the renderer. These include which targets a newly switched-on LFO or envelope routes to.
+- **Tuning by ear and by test:** c (0.5 to start), T₀ (30 presses to start), and the dial's range.
+
+### Possible build order
+
+1. Settle each part's "no effect" value, and draft the category orderings.
+2. Build the walk in Node beside `nudgePatch`, and run it through the drift test (`data/nudge/`). Check how far a sound moves per press, how soon parts appear, whether they come in silently, and the taste judge over long walks. Tune c, T₀ and the dial.
+3. Put it in the app: the dial, the hidden positions in the undo history, and the restarts on Randomize, Chaos and loading a sound.
+
 ## Sound fixes to listen for
 
 Left open by the sound check-up, and things to try by ear:
@@ -228,7 +265,7 @@ Left open by the sound check-up, and things to try by ear:
 - Watch for smear (reverb + vibrato + detune) on leads.
 - The new bongo is untested.
 - Chaos wasn't part of the check-up.
-- Is Nudge's amount (0.3) the right size?
+- ~~Is Nudge's amount (0.3) the right size?~~ The drift test (`data/nudge/`) found 0.3 barely audible per press; the app now uses 0.6, and Nudge is being redesigned as a walk (see "Nudge as a walk" above).
 
 ## Smaller ideas and to-dos
 

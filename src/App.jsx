@@ -610,7 +610,7 @@ function App() {
   // applied the same way. The sound keeps playing into it, so the change is heard.
   function nudgeParameters() {
     checkpoint();
-    setPatch(nudgePatch(patch, { amount: 0.3, isLocked }));
+    setPatch(nudgePatch(patch, { amount: 0.6, isLocked }));
   }
 
   function getAudioContext() {

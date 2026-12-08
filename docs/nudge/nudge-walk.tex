@@ -1,0 +1,198 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\N}{\mathcal{N}}
+\newcommand{\Bern}{\operatorname{Bernoulli}}
+\newcommand{\round}{\operatorname{round}}
+
+\title{Nudge as a walk: the proposed design}
+\author{Foliage}
+\date{December 2026 \quad (draft for discussion; replaces the rules in \texttt{nudge-math.pdf})}
+
+\begin{document}
+\maketitle
+
+\noindent \textbf{Idea.} A sound is a point in a box. Each press of Nudge
+moves every free coordinate a small normal step, bounces off the walls, and
+reads the sound back out. Switching parts on and off is not a separate rule.
+Each part has a \emph{presence} coordinate whose interval reaches below $0$,
+and the part is on exactly when its presence is above $0$.
+
+\section{State}
+
+\begin{definition}[Coordinates]
+Every setting $i$ that Nudge may move has a hidden coordinate $u_i \in I_i$:
+\begin{itemize}
+  \item For an ordinary setting, $I_i = [0, 1]$.
+  \item For a part $j$'s presence (its mix, level, amount or depth), $I_j = [-d_j, 1]$.
+    The part is \emph{on} if and only if $u_j > 0$.
+\end{itemize}
+Parts are every component that has an on/off switch: each oscillator, noise,
+the object, both filters, drive, crush, ring mod, chorus, delay, reverb, OTT,
+and each LFO and envelope. The big section switches (Sources, Shaping,
+Effects) are not coordinates and never change.
+\end{definition}
+
+\begin{definition}[Reading a setting out]
+Each setting has a range $[\ell_i, h_i]$ and a map $g_i : [\ell_i, h_i] \to [0,1]$, of one of three kinds:
+\begin{equation}
+  g_i(v) =
+  \begin{cases}
+    \dfrac{v - \ell_i}{h_i - \ell_i} & \text{linear (mixes, amounts, resonance, sustain, signed settings)},\\[2.2ex]
+    \dfrac{\log(v/\ell_i)}{\log(h_i/\ell_i)} & \text{log (frequencies, times; } \ell_i > 0),\\[2.2ex]
+    \dfrac{\log(\max(v,f_i)/f_i)}{\log(h_i/f_i)} & \text{log with floor } f_i = h_i/1000 \text{ (log settings with } \ell_i = 0).
+  \end{cases}
+\end{equation}
+Each map is increasing and invertible. For the floored map, we set $g_i^{-1}(0) = 0$.
+The setting's value is
+\begin{equation}
+  v_i =
+  \begin{cases}
+    g_i^{-1}(u_i) & \text{continuous},\\
+    \round\big(g_i^{-1}(u_i)\big) & \text{whole-number (bit depth, unison, \dots)},\\
+    g_i^{-1}\big(\max(u_i, 0)\big), \ \text{part on iff } u_i > 0 & \text{presence}.
+  \end{cases}
+\end{equation}
+A presence coordinate is oriented so that $0$ is the part's \emph{identity}:
+the value at which it has no effect (mix $0$, level $0$, depth $0$; for a
+filter, its cutoff fully open in the direction it cuts). So a part always
+switches on, and off, at the point where it changes nothing.
+\end{definition}
+
+\noindent Categories without numbers (wave, distortion type, filter type,
+LFO shape) will be read out through an ordering of their options. That is set
+aside for now (Section~\ref{sec:open}).
+
+\section{One press}
+
+Let $F$ be the set of \emph{free} coordinates: those not locked and whose
+section switch is on. A coordinate is free whether or not its own part is on,
+so the settings of a part that is off keep walking, silently. Each press:
+\begin{enumerate}
+  \item \textbf{Step.} For each $i \in F$, independently,
+  \begin{equation}
+    \tilde u_i = u_i + M_i\,\sigma_i(u_i)\,Z_i, \qquad
+    M_i \sim \Bern\!\big(\tfrac12\big),\quad Z_i \sim \N(0,1),
+  \end{equation}
+  \begin{equation}
+    \sigma_i(u) =
+    \begin{cases}
+      \varepsilon & u \ge 0,\\
+      c\,\varepsilon & u < 0 \quad\text{(the off stretch walks slower, } 0 < c < 1).
+    \end{cases}
+  \end{equation}
+  The speed is taken at the starting point $u_i$.
+
+  \item \textbf{Bounce.} Reflect into $I_i = [a_i, 1]$, which has length $L_i = 1 - a_i$:
+  \begin{equation}
+    u_i' = a_i + \big(L_i - \big|\,(\tilde u_i - a_i) \bmod 2L_i \;-\; L_i\,\big|\big).
+  \end{equation}
+  A step that would end a distance $x$ past a wall ends a distance $x$ inside it.
+
+  \item \textbf{Read out.} Set every changed setting to $v_i$ from its $u_i'$.
+\end{enumerate}
+That is the whole operation: one masked normal draw, a reflection and a read-out.
+
+\section{Starting points}
+When a sound is made (Randomize, Chaos or loading a sound), the walk restarts:
+\begin{equation}
+  u_i \leftarrow g_i(v_i) \ \text{for every setting and every part that is on}, \qquad
+  u_j \leftarrow -d_j \ \text{for every part that is off}.
+\end{equation}
+The coordinates $u$ are kept in the undo history with the sound, so Undo
+restores the walk as well. They are not saved in the sound file.
+
+\section{Parameters}
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Symbol & Meaning & Start \\
+\midrule
+$\varepsilon$ & step size: the user's dial, on a log scale & $0.03$ (dial $0.01$--$0.09$) \\
+$\tfrac12$ & chance that a free coordinate moves on a press & fixed \\
+$c$ & speed of the off stretch, relative to $\varepsilon$ & $0.5$ \\
+$T_0$ & average presses before a part used half the time appears & $30$ \\
+$d_j$ & length of part $j$'s off stretch & from $T_j$, below \\
+\bottomrule
+\end{tabular}
+\end{center}
+Each part's length $d_j$ comes from how often Randomize uses it. Let
+$\rho_{T,j}$ be the share of Randomize rolls of Type $T$ that have part $j$ on.
+Then
+\begin{equation}
+  T_j = T_0\,\frac{1-\rho_{T,j}}{\rho_{T,j}}, \qquad
+  d_j = c\,\varepsilon_0\sqrt{T_j/2},
+\end{equation}
+where $\varepsilon_0 = 0.03$ is the dial's default. Parts Randomize never uses
+($\rho = 0$) never appear. The $d_j$ are fixed at $\varepsilon_0$, so turning
+the dial changes how often parts appear as well as how far settings move
+(\S\ref{sec:props}).
+
+\section{What it does}\label{sec:props}
+
+\paragraph{One press.} Inside an interval, a free coordinate's step has mean $0$ and variance $\tfrac12\varepsilon^2$. The average move is
+\[
+  \E|\Delta u| = \tfrac12\,\varepsilon\sqrt{2/\pi} \approx 0.40\,\varepsilon,
+\]
+which is $1.2\%$ of the slider at $\varepsilon = 0.03$.
+
+\paragraph{Many presses.} After $n$ presses, the standard deviation is $\varepsilon\sqrt{n/2}$, until the walls are felt.
+
+\paragraph{A part appearing.} A part that starts at $-d_j$ walks the off
+stretch at variance $\tfrac12 c^2\varepsilon^2$ per press. On average it first
+crosses $0$ after
+\begin{equation}
+  \E[\text{presses until on}] = \frac{d_j^2}{\tfrac12 c^2 \varepsilon^2}
+  = T_j\left(\frac{\varepsilon_0}{\varepsilon}\right)^{2}.
+\end{equation}
+So doubling the dial makes parts appear about four times as often. The
+spread is wide: many parts appear well before $T_j$, a few much later. With
+about ten parts off, something appears far sooner than any one $T_j$.
+
+\paragraph{Parts come and go silently.} A part switches on and off only where
+its presence is $0$, its identity. Repeated crossings near $0$ make no sound.
+
+\paragraph{The long run.} A reflected walk with speed $\sigma(u)$ settles,
+approximately, to a density proportional to $1/\sigma(u)^2$. So in the long
+run a part is on for about
+\begin{equation}
+  \frac{1}{1 + d_j/c^2}
+\end{equation}
+of the time. Settings forget where they started after about $1/\varepsilon^2$
+presses, which is about $1{,}100$ at $\varepsilon = 0.03$. That is longer than
+anyone presses a button, so in use only the appearance times $T_j$ are felt.
+The long-run balance matters only for long automated searches.
+
+\section{Open}\label{sec:open}
+\begin{enumerate}
+  \item \textbf{Categories.} An ordering, or a measured graph, for each choice
+    without numbers, read out from a coordinate in $[0,1]$ so that it walks
+    like everything else.
+  \item \textbf{Each part's identity.} Which setting is a part's presence, and
+    which end is its identity:
+    \begin{itemize}
+      \item Filters need a direction to open in. That is unclear for band-pass,
+        formant and comb.
+      \item Envelopes and LFOs act through their routes, so their presence is a depth.
+    \end{itemize}
+    One alternative removes the question for every part: give each part a
+    hidden dry/wet mix. That is an engine change, and blending a filtered copy
+    with the dry signal can cause phase cancellation.
+  \item \textbf{Modulators that are off.} An LFO or envelope that switches on
+    needs targets for its routes. That is part of the category question.
+  \item \textbf{Values to tune by ear:} $c$, $T_0$, and the dial's range.
+  \item \textbf{Logged in \texttt{docs/ideas.md}:} raise $\varepsilon$ during a
+    search that has stopped finding better sounds.
+\end{enumerate}
+
+\end{document}
