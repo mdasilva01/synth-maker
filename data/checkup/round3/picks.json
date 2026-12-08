@@ -1,0 +1,3288 @@
+[
+ {
+  "id": "r3:lead:3001",
+  "type": "lead",
+  "categories": {
+   "type": "lead",
+   "character": "bright",
+   "motion": "pulse",
+   "quality": "balanced"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 5,
+  "new_rank": 8,
+  "of": 30,
+  "old_score": -0.26402089189671424,
+  "new_score": 0.45656096935272217
+ },
+ {
+  "id": "r3:lead:3004",
+  "type": "lead",
+  "categories": {
+   "type": "lead",
+   "character": "dreamy",
+   "motion": "pulse",
+   "quality": "balanced"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 13,
+  "new_rank": 28,
+  "of": 30,
+  "old_score": -0.36803533894896545,
+  "new_score": -0.5396217703819275
+ },
+ {
+  "id": "r3:lead:3010",
+  "type": "lead",
+  "categories": {
+   "type": "lead",
+   "character": "neutral",
+   "motion": "still",
+   "quality": "clean"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 8,
+  "new_rank": 3,
+  "of": 30,
+  "old_score": -0.3148529675919131,
+  "new_score": 0.6789020895957947
+ },
+ {
+  "id": "r3:lead:3012",
+  "type": "lead",
+  "categories": {
+   "type": "lead",
+   "character": "neutral",
+   "motion": "still",
+   "quality": "balanced"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 30,
+  "new_rank": 24,
+  "of": 30,
+  "old_score": -0.975841185744641,
+  "new_score": -0.1952977180480957
+ },
+ {
+  "id": "r3:lead:3017",
+  "type": "lead",
+  "categories": {
+   "type": "lead",
+   "character": "hollow",
+   "motion": "vibrato",
+   "quality": "industrial"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 26,
+  "new_rank": 30,
+  "of": 30,
+  "old_score": -0.7621517727505971,
+  "new_score": -1.9849820137023926
+ },
+ {
+  "id": "r3:lead:3018",
+  "type": "lead",
+  "categories": {
+   "type": "lead",
+   "character": "metallic",
+   "motion": "subtle",
+   "quality": "clean"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 10,
+  "new_rank": 2,
+  "of": 30,
+  "old_score": -0.3397477714015934,
+  "new_score": 0.7040809392929077
+ },
+ {
+  "id": "r3:lead:3019",
+  "type": "lead",
+  "categories": {
+   "type": "lead",
+   "character": "hollow",
+   "motion": "still",
+   "quality": "industrial"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 27,
+  "new_rank": 29,
+  "of": 30,
+  "old_score": -0.7801582641407016,
+  "new_score": -0.9620335102081299
+ },
+ {
+  "id": "r3:lead:3021",
+  "type": "lead",
+  "categories": {
+   "type": "lead",
+   "character": "dark",
+   "motion": "pulse",
+   "quality": "clean"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 1,
+  "new_rank": 7,
+  "of": 30,
+  "old_score": -0.1844873354561715,
+  "new_score": 0.46594464778900146
+ },
+ {
+  "id": "r3:lead:3024",
+  "type": "lead",
+  "categories": {
+   "type": "lead",
+   "character": "bright",
+   "motion": "still",
+   "quality": "industrial"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 21,
+  "new_rank": 11,
+  "of": 30,
+  "old_score": -0.5345496212787435,
+  "new_score": 0.34497982263565063
+ },
+ {
+  "id": "r3:lead:3026",
+  "type": "lead",
+  "categories": {
+   "type": "lead",
+   "character": "metallic",
+   "motion": "still",
+   "quality": "balanced"
+  },
+  "roles": [
+   "old top",
+   "new top"
+  ],
+  "old_rank": 2,
+  "new_rank": 1,
+  "of": 30,
+  "old_score": -0.1913451748642192,
+  "new_score": 0.8158089518547058
+ },
+ {
+  "id": "r3:lead:3028",
+  "type": "lead",
+  "categories": {
+   "type": "lead",
+   "character": "thick",
+   "motion": "still",
+   "quality": "balanced"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 3,
+  "new_rank": 9,
+  "of": 30,
+  "old_score": -0.24528196004597008,
+  "new_score": 0.43640246987342834
+ },
+ {
+  "id": "r3:pad:3102",
+  "type": "pad",
+  "categories": {
+   "type": "pad",
+   "character": "metallic",
+   "motion": "vibrato",
+   "quality": "balanced"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 30,
+  "new_rank": 26,
+  "of": 30,
+  "old_score": -0.677325202695706,
+  "new_score": -0.429648756980896
+ },
+ {
+  "id": "r3:pad:3103",
+  "type": "pad",
+  "categories": {
+   "type": "pad",
+   "character": "thick",
+   "motion": "still",
+   "quality": "industrial"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 23,
+  "new_rank": 9,
+  "of": 30,
+  "old_score": -0.3378202728201136,
+  "new_score": 0.2843272089958191
+ },
+ {
+  "id": "r3:pad:3107",
+  "type": "pad",
+  "categories": {
+   "type": "pad",
+   "character": "metallic",
+   "motion": "vibrato",
+   "quality": "industrial"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 28,
+  "new_rank": 28,
+  "of": 30,
+  "old_score": -0.5309420660494563,
+  "new_score": -0.6169438362121582
+ },
+ {
+  "id": "r3:pad:3108",
+  "type": "pad",
+  "categories": {
+   "type": "pad",
+   "character": "thick",
+   "motion": "still",
+   "quality": "industrial"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 10,
+  "new_rank": 1,
+  "of": 30,
+  "old_score": -0.18134155083222733,
+  "new_score": 0.6983038783073425
+ },
+ {
+  "id": "r3:pad:3110",
+  "type": "pad",
+  "categories": {
+   "type": "pad",
+   "character": "thick",
+   "motion": "pulse",
+   "quality": "clean"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 12,
+  "new_rank": 8,
+  "of": 30,
+  "old_score": -0.19488219734847023,
+  "new_score": 0.3292870819568634
+ },
+ {
+  "id": "r3:pad:3114",
+  "type": "pad",
+  "categories": {
+   "type": "pad",
+   "character": "hollow",
+   "motion": "subtle",
+   "quality": "industrial"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 29,
+  "new_rank": 30,
+  "of": 30,
+  "old_score": -0.6167773475713768,
+  "new_score": -1.8833258152008057
+ },
+ {
+  "id": "r3:pad:3117",
+  "type": "pad",
+  "categories": {
+   "type": "pad",
+   "character": "thick",
+   "motion": "pulse",
+   "quality": "balanced"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 13,
+  "new_rank": 23,
+  "of": 30,
+  "old_score": -0.20964046336362926,
+  "new_score": -0.29539600014686584
+ },
+ {
+  "id": "r3:pad:3119",
+  "type": "pad",
+  "categories": {
+   "type": "pad",
+   "character": "bright",
+   "motion": "chaotic",
+   "quality": "balanced"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 14,
+  "new_rank": 2,
+  "of": 30,
+  "old_score": -0.22407033322012843,
+  "new_score": 0.619433581829071
+ },
+ {
+  "id": "r3:pad:3122",
+  "type": "pad",
+  "categories": {
+   "type": "pad",
+   "character": "warm",
+   "motion": "wobble",
+   "quality": "clean"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 2,
+  "new_rank": 6,
+  "of": 30,
+  "old_score": -0.09142954867510723,
+  "new_score": 0.36302125453948975
+ },
+ {
+  "id": "r3:pad:3126",
+  "type": "pad",
+  "categories": {
+   "type": "pad",
+   "character": "neutral",
+   "motion": "subtle",
+   "quality": "clean"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 5,
+  "new_rank": 3,
+  "of": 30,
+  "old_score": -0.11459881422651767,
+  "new_score": 0.5106610059738159
+ },
+ {
+  "id": "r3:pad:3128",
+  "type": "pad",
+  "categories": {
+   "type": "pad",
+   "character": "bright",
+   "motion": "pulse",
+   "quality": "industrial"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 1,
+  "new_rank": 18,
+  "of": 30,
+  "old_score": -0.06559355941064487,
+  "new_score": 0.060521990060806274
+ },
+ {
+  "id": "r3:pad:3130",
+  "type": "pad",
+  "categories": {
+   "type": "pad",
+   "character": "bright",
+   "motion": "vibrato",
+   "quality": "clean"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 3,
+  "new_rank": 7,
+  "of": 30,
+  "old_score": -0.10027498052459267,
+  "new_score": 0.33355873823165894
+ },
+ {
+  "id": "r3:bass:3202",
+  "type": "bass",
+  "categories": {
+   "type": "bass",
+   "character": "bright",
+   "motion": "still",
+   "quality": "clean"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 3,
+  "new_rank": 13,
+  "of": 30,
+  "old_score": -0.24810173876667993,
+  "new_score": 0.13189083337783813
+ },
+ {
+  "id": "r3:bass:3204",
+  "type": "bass",
+  "categories": {
+   "type": "bass",
+   "character": "dreamy",
+   "motion": "still",
+   "quality": "clean"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 1,
+  "new_rank": 5,
+  "of": 30,
+  "old_score": -0.23172269731238873,
+  "new_score": 0.4047158360481262
+ },
+ {
+  "id": "r3:bass:3206",
+  "type": "bass",
+  "categories": {
+   "type": "bass",
+   "character": "warm",
+   "motion": "pulse",
+   "quality": "balanced"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 26,
+  "new_rank": 26,
+  "of": 30,
+  "old_score": -0.6323430043862482,
+  "new_score": -0.6036789417266846
+ },
+ {
+  "id": "r3:bass:3208",
+  "type": "bass",
+  "categories": {
+   "type": "bass",
+   "character": "gritty",
+   "motion": "pulse",
+   "quality": "clean"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 7,
+  "new_rank": 3,
+  "of": 30,
+  "old_score": -0.35671085751795595,
+  "new_score": 0.5090001821517944
+ },
+ {
+  "id": "r3:bass:3210",
+  "type": "bass",
+  "categories": {
+   "type": "bass",
+   "character": "warm",
+   "motion": "wobble",
+   "quality": "industrial"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 23,
+  "new_rank": 29,
+  "of": 30,
+  "old_score": -0.5646005534334503,
+  "new_score": -0.686167299747467
+ },
+ {
+  "id": "r3:bass:3217",
+  "type": "bass",
+  "categories": {
+   "type": "bass",
+   "character": "hollow",
+   "motion": "wobble",
+   "quality": "industrial"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 28,
+  "new_rank": 30,
+  "of": 30,
+  "old_score": -0.6839996128917941,
+  "new_score": -0.7873880863189697
+ },
+ {
+  "id": "r3:bass:3220",
+  "type": "bass",
+  "categories": {
+   "type": "bass",
+   "character": "metallic",
+   "motion": "pulse",
+   "quality": "balanced"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 29,
+  "new_rank": 27,
+  "of": 30,
+  "old_score": -0.6919687225223646,
+  "new_score": -0.6107852458953857
+ },
+ {
+  "id": "r3:bass:3222",
+  "type": "bass",
+  "categories": {
+   "type": "bass",
+   "character": "hollow",
+   "motion": "wobble",
+   "quality": "industrial"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 17,
+  "new_rank": 1,
+  "of": 30,
+  "old_score": -0.5004920941948954,
+  "new_score": 0.7670367360115051
+ },
+ {
+  "id": "r3:bass:3227",
+  "type": "bass",
+  "categories": {
+   "type": "bass",
+   "character": "thick",
+   "motion": "subtle",
+   "quality": "clean"
+  },
+  "roles": [
+   "old top",
+   "new top"
+  ],
+  "old_rank": 2,
+  "new_rank": 2,
+  "of": 30,
+  "old_score": -0.24671248206422822,
+  "new_score": 0.6804690361022949
+ },
+ {
+  "id": "r3:bass:3229",
+  "type": "bass",
+  "categories": {
+   "type": "bass",
+   "character": "hollow",
+   "motion": "chaotic",
+   "quality": "balanced"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 21,
+  "new_rank": 20,
+  "of": 30,
+  "old_score": -0.5304972272475132,
+  "new_score": -0.132790207862854
+ },
+ {
+  "id": "r3:bass:3230",
+  "type": "bass",
+  "categories": {
+   "type": "bass",
+   "character": "bright",
+   "motion": "pulse",
+   "quality": "industrial"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 30,
+  "new_rank": 28,
+  "of": 30,
+  "old_score": -0.743969867020098,
+  "new_score": -0.6694542169570923
+ },
+ {
+  "id": "r3:pluck:3304",
+  "type": "pluck",
+  "categories": {
+   "type": "pluck",
+   "character": "dark",
+   "motion": "vibrato",
+   "quality": "clean"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 9,
+  "new_rank": 7,
+  "of": 30,
+  "old_score": -0.4010745345426272,
+  "new_score": 0.41809791326522827
+ },
+ {
+  "id": "r3:pluck:3308",
+  "type": "pluck",
+  "categories": {
+   "type": "pluck",
+   "character": "glassy",
+   "motion": "still",
+   "quality": "clean"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 12,
+  "new_rank": 24,
+  "of": 30,
+  "old_score": -0.4613398153480754,
+  "new_score": -0.2959909737110138
+ },
+ {
+  "id": "r3:pluck:3309",
+  "type": "pluck",
+  "categories": {
+   "type": "pluck",
+   "character": "neutral",
+   "motion": "still",
+   "quality": "industrial"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 26,
+  "new_rank": 29,
+  "of": 30,
+  "old_score": -0.733314203024635,
+  "new_score": -0.9231435060501099
+ },
+ {
+  "id": "r3:pluck:3310",
+  "type": "pluck",
+  "categories": {
+   "type": "pluck",
+   "character": "gritty",
+   "motion": "pulse",
+   "quality": "balanced"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 3,
+  "new_rank": 18,
+  "of": 30,
+  "old_score": -0.31408488794424977,
+  "new_score": -0.004168778657913208
+ },
+ {
+  "id": "r3:pluck:3312",
+  "type": "pluck",
+  "categories": {
+   "type": "pluck",
+   "character": "dark",
+   "motion": "subtle",
+   "quality": "clean"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 4,
+  "new_rank": 2,
+  "of": 30,
+  "old_score": -0.33792958320464883,
+  "new_score": 0.49315816164016724
+ },
+ {
+  "id": "r3:pluck:3314",
+  "type": "pluck",
+  "categories": {
+   "type": "pluck",
+   "character": "bright",
+   "motion": "subtle",
+   "quality": "clean"
+  },
+  "roles": [
+   "old top",
+   "new top"
+  ],
+  "old_rank": 2,
+  "new_rank": 1,
+  "of": 30,
+  "old_score": -0.25711543281347,
+  "new_score": 0.6847448348999023
+ },
+ {
+  "id": "r3:pluck:3316",
+  "type": "pluck",
+  "categories": {
+   "type": "pluck",
+   "character": "bright",
+   "motion": "wobble",
+   "quality": "clean"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 1,
+  "new_rank": 11,
+  "of": 30,
+  "old_score": -0.24178437928599517,
+  "new_score": 0.3476911783218384
+ },
+ {
+  "id": "r3:pluck:3322",
+  "type": "pluck",
+  "categories": {
+   "type": "pluck",
+   "character": "hollow",
+   "motion": "chaotic",
+   "quality": "balanced"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 30,
+  "new_rank": 30,
+  "of": 30,
+  "old_score": -0.7864167616548174,
+  "new_score": -0.9378821849822998
+ },
+ {
+  "id": "r3:pluck:3323",
+  "type": "pluck",
+  "categories": {
+   "type": "pluck",
+   "character": "metallic",
+   "motion": "still",
+   "quality": "balanced"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 28,
+  "new_rank": 27,
+  "of": 30,
+  "old_score": -0.7586200407536827,
+  "new_score": -0.6077578067779541
+ },
+ {
+  "id": "r3:pluck:3327",
+  "type": "pluck",
+  "categories": {
+   "type": "pluck",
+   "character": "bright",
+   "motion": "still",
+   "quality": "industrial"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 29,
+  "new_rank": 19,
+  "of": 30,
+  "old_score": -0.7646345416118396,
+  "new_score": -0.03728959709405899
+ },
+ {
+  "id": "r3:pluck:3328",
+  "type": "pluck",
+  "categories": {
+   "type": "pluck",
+   "character": "buzzy",
+   "motion": "wobble",
+   "quality": "balanced"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 6,
+  "new_rank": 3,
+  "of": 30,
+  "old_score": -0.35185769166611064,
+  "new_score": 0.4737982749938965
+ },
+ {
+  "id": "r3:kick:3403",
+  "type": "kick",
+  "categories": {
+   "type": "kick",
+   "character": "bright",
+   "motion": "vibrato",
+   "quality": "clean"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 3,
+  "new_rank": 14,
+  "of": 30,
+  "old_score": -0.10333231743700863,
+  "new_score": 0.13896813988685608
+ },
+ {
+  "id": "r3:kick:3405",
+  "type": "kick",
+  "categories": {
+   "type": "kick",
+   "character": "gritty",
+   "motion": "still",
+   "quality": "balanced"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 25,
+  "new_rank": 26,
+  "of": 30,
+  "old_score": -0.28718227213412434,
+  "new_score": -0.7173200249671936
+ },
+ {
+  "id": "r3:kick:3407",
+  "type": "kick",
+  "categories": {
+   "type": "kick",
+   "character": "glassy",
+   "motion": "vibrato",
+   "quality": "balanced"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 19,
+  "new_rank": 18,
+  "of": 30,
+  "old_score": -0.22541088356823188,
+  "new_score": 0.01827210560441017
+ },
+ {
+  "id": "r3:kick:3410",
+  "type": "kick",
+  "categories": {
+   "type": "kick",
+   "character": "thick",
+   "motion": "chaotic",
+   "quality": "balanced"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 16,
+  "new_rank": 2,
+  "of": 30,
+  "old_score": -0.18109253066204326,
+  "new_score": 0.5965240001678467
+ },
+ {
+  "id": "r3:kick:3412",
+  "type": "kick",
+  "categories": {
+   "type": "kick",
+   "character": "bright",
+   "motion": "subtle",
+   "quality": "clean"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 2,
+  "new_rank": 10,
+  "of": 30,
+  "old_score": -0.09294243291094122,
+  "new_score": 0.208839550614357
+ },
+ {
+  "id": "r3:kick:3413",
+  "type": "kick",
+  "categories": {
+   "type": "kick",
+   "character": "bright",
+   "motion": "wobble",
+   "quality": "clean"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 1,
+  "new_rank": 20,
+  "of": 30,
+  "old_score": -0.08985973632453945,
+  "new_score": -0.06492150574922562
+ },
+ {
+  "id": "r3:kick:3414",
+  "type": "kick",
+  "categories": {
+   "type": "kick",
+   "character": "dark",
+   "motion": "pulse",
+   "quality": "balanced"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 12,
+  "new_rank": 3,
+  "of": 30,
+  "old_score": -0.1398682615088191,
+  "new_score": 0.5948752760887146
+ },
+ {
+  "id": "r3:kick:3417",
+  "type": "kick",
+  "categories": {
+   "type": "kick",
+   "character": "metallic",
+   "motion": "vibrato",
+   "quality": "balanced"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 24,
+  "new_rank": 23,
+  "of": 30,
+  "old_score": -0.28599290538808136,
+  "new_score": -0.1372726410627365
+ },
+ {
+  "id": "r3:kick:3419",
+  "type": "kick",
+  "categories": {
+   "type": "kick",
+   "character": "metallic",
+   "motion": "pulse",
+   "quality": "industrial"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 22,
+  "new_rank": 11,
+  "of": 30,
+  "old_score": -0.25739736709116084,
+  "new_score": 0.17202842235565186
+ },
+ {
+  "id": "r3:kick:3422",
+  "type": "kick",
+  "categories": {
+   "type": "kick",
+   "character": "glassy",
+   "motion": "wobble",
+   "quality": "industrial"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 23,
+  "new_rank": 30,
+  "of": 30,
+  "old_score": -0.27080850344007446,
+  "new_score": -1.040968418121338
+ },
+ {
+  "id": "r3:kick:3423",
+  "type": "kick",
+  "categories": {
+   "type": "kick",
+   "character": "gritty",
+   "motion": "chaotic",
+   "quality": "industrial"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 30,
+  "new_rank": 28,
+  "of": 30,
+  "old_score": -0.892112139115908,
+  "new_score": -0.8111637234687805
+ },
+ {
+  "id": "r3:kick:3427",
+  "type": "kick",
+  "categories": {
+   "type": "kick",
+   "character": "gritty",
+   "motion": "subtle",
+   "quality": "clean"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 8,
+  "new_rank": 1,
+  "of": 30,
+  "old_score": -0.12672279939293116,
+  "new_score": 0.6889236569404602
+ },
+ {
+  "id": "r3:snare:3501",
+  "type": "snare",
+  "categories": {
+   "type": "snare",
+   "character": "bright",
+   "motion": "wobble",
+   "quality": "industrial"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 28,
+  "new_rank": 25,
+  "of": 30,
+  "old_score": -0.6490786996063835,
+  "new_score": -0.6266641020774841
+ },
+ {
+  "id": "r3:snare:3503",
+  "type": "snare",
+  "categories": {
+   "type": "snare",
+   "character": "gritty",
+   "motion": "pulse",
+   "quality": "clean"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 11,
+  "new_rank": 21,
+  "of": 30,
+  "old_score": -0.24633647701330152,
+  "new_score": -0.24264678359031677
+ },
+ {
+  "id": "r3:snare:3507",
+  "type": "snare",
+  "categories": {
+   "type": "snare",
+   "character": "gritty",
+   "motion": "wobble",
+   "quality": "clean"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 30,
+  "new_rank": 29,
+  "of": 30,
+  "old_score": -0.8188986269212561,
+  "new_score": -0.9685008525848389
+ },
+ {
+  "id": "r3:snare:3508",
+  "type": "snare",
+  "categories": {
+   "type": "snare",
+   "character": "neutral",
+   "motion": "vibrato",
+   "quality": "clean"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 27,
+  "new_rank": 23,
+  "of": 30,
+  "old_score": -0.6269949173442629,
+  "new_score": -0.498202919960022
+ },
+ {
+  "id": "r3:snare:3509",
+  "type": "snare",
+  "categories": {
+   "type": "snare",
+   "character": "buzzy",
+   "motion": "wobble",
+   "quality": "clean"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 21,
+  "new_rank": 30,
+  "of": 30,
+  "old_score": -0.4959421597091477,
+  "new_score": -1.2765750885009766
+ },
+ {
+  "id": "r3:snare:3512",
+  "type": "snare",
+  "categories": {
+   "type": "snare",
+   "character": "glassy",
+   "motion": "vibrato",
+   "quality": "balanced"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 13,
+  "new_rank": 1,
+  "of": 30,
+  "old_score": -0.2704311143856582,
+  "new_score": 1.4338171482086182
+ },
+ {
+  "id": "r3:snare:3518",
+  "type": "snare",
+  "categories": {
+   "type": "snare",
+   "character": "warm",
+   "motion": "pulse",
+   "quality": "clean"
+  },
+  "roles": [
+   "old top",
+   "new top"
+  ],
+  "old_rank": 1,
+  "new_rank": 3,
+  "of": 30,
+  "old_score": -0.05012848661199319,
+  "new_score": 0.8977242112159729
+ },
+ {
+  "id": "r3:snare:3519",
+  "type": "snare",
+  "categories": {
+   "type": "snare",
+   "character": "warm",
+   "motion": "still",
+   "quality": "industrial"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 6,
+  "new_rank": 2,
+  "of": 30,
+  "old_score": -0.151687729590733,
+  "new_score": 1.3151800632476807
+ },
+ {
+  "id": "r3:snare:3521",
+  "type": "snare",
+  "categories": {
+   "type": "snare",
+   "character": "dark",
+   "motion": "wobble",
+   "quality": "balanced"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 2,
+  "new_rank": 17,
+  "of": 30,
+  "old_score": -0.06755367412829953,
+  "new_score": -0.05230390653014183
+ },
+ {
+  "id": "r3:snare:3526",
+  "type": "snare",
+  "categories": {
+   "type": "snare",
+   "character": "metallic",
+   "motion": "vibrato",
+   "quality": "clean"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 29,
+  "new_rank": 28,
+  "of": 30,
+  "old_score": -0.7476214045640621,
+  "new_score": -0.8341773748397827
+ },
+ {
+  "id": "r3:snare:3527",
+  "type": "snare",
+  "categories": {
+   "type": "snare",
+   "character": "dark",
+   "motion": "pulse",
+   "quality": "balanced"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 3,
+  "new_rank": 8,
+  "of": 30,
+  "old_score": -0.07669025194098539,
+  "new_score": 0.36136120557785034
+ },
+ {
+  "id": "r3:clap:3602",
+  "type": "clap",
+  "categories": {
+   "type": "clap",
+   "character": "warm",
+   "motion": "subtle",
+   "quality": "clean"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 3,
+  "new_rank": 13,
+  "of": 30,
+  "old_score": -0.0985776273157401,
+  "new_score": 0.14082174003124237
+ },
+ {
+  "id": "r3:clap:3606",
+  "type": "clap",
+  "categories": {
+   "type": "clap",
+   "character": "warm",
+   "motion": "chaotic",
+   "quality": "industrial"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 1,
+  "new_rank": 4,
+  "of": 30,
+  "old_score": -0.06330424823621005,
+  "new_score": 0.6229264140129089
+ },
+ {
+  "id": "r3:clap:3612",
+  "type": "clap",
+  "categories": {
+   "type": "clap",
+   "character": "gritty",
+   "motion": "still",
+   "quality": "clean"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 24,
+  "new_rank": 19,
+  "of": 30,
+  "old_score": -0.41290200099163077,
+  "new_score": -0.13992470502853394
+ },
+ {
+  "id": "r3:clap:3613",
+  "type": "clap",
+  "categories": {
+   "type": "clap",
+   "character": "neutral",
+   "motion": "still",
+   "quality": "balanced"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 21,
+  "new_rank": 20,
+  "of": 30,
+  "old_score": -0.3332486403221664,
+  "new_score": -0.14332491159439087
+ },
+ {
+  "id": "r3:clap:3616",
+  "type": "clap",
+  "categories": {
+   "type": "clap",
+   "character": "warm",
+   "motion": "still",
+   "quality": "balanced"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 20,
+  "new_rank": 17,
+  "of": 30,
+  "old_score": -0.32755102133243325,
+  "new_score": -0.03755147010087967
+ },
+ {
+  "id": "r3:clap:3619",
+  "type": "clap",
+  "categories": {
+   "type": "clap",
+   "character": "neutral",
+   "motion": "wobble",
+   "quality": "clean"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 28,
+  "new_rank": 30,
+  "of": 30,
+  "old_score": -0.7089786473489972,
+  "new_score": -1.0955166816711426
+ },
+ {
+  "id": "r3:clap:3620",
+  "type": "clap",
+  "categories": {
+   "type": "clap",
+   "character": "dark",
+   "motion": "wobble",
+   "quality": "clean"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 30,
+  "new_rank": 26,
+  "of": 30,
+  "old_score": -0.7960400557893806,
+  "new_score": -0.7013331651687622
+ },
+ {
+  "id": "r3:clap:3626",
+  "type": "clap",
+  "categories": {
+   "type": "clap",
+   "character": "metallic",
+   "motion": "pulse",
+   "quality": "industrial"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 7,
+  "new_rank": 2,
+  "of": 30,
+  "old_score": -0.13686451198038158,
+  "new_score": 0.8424039483070374
+ },
+ {
+  "id": "r3:clap:3627",
+  "type": "clap",
+  "categories": {
+   "type": "clap",
+   "character": "glassy",
+   "motion": "still",
+   "quality": "clean"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 29,
+  "new_rank": 27,
+  "of": 30,
+  "old_score": -0.7415469449282404,
+  "new_score": -0.7441743016242981
+ },
+ {
+  "id": "r3:clap:3629",
+  "type": "clap",
+  "categories": {
+   "type": "clap",
+   "character": "dark",
+   "motion": "still",
+   "quality": "industrial"
+  },
+  "roles": [
+   "old top",
+   "new top"
+  ],
+  "old_rank": 2,
+  "new_rank": 1,
+  "of": 30,
+  "old_score": -0.09470307711450623,
+  "new_score": 1.3732950687408447
+ },
+ {
+  "id": "r3:clap:3630",
+  "type": "clap",
+  "categories": {
+   "type": "clap",
+   "character": "glassy",
+   "motion": "pulse",
+   "quality": "industrial"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 14,
+  "new_rank": 3,
+  "of": 30,
+  "old_score": -0.2455682871752495,
+  "new_score": 0.7411049604415894
+ },
+ {
+  "id": "r3:hat:3701",
+  "type": "hat",
+  "categories": {
+   "type": "hat",
+   "character": "bright",
+   "motion": "pulse",
+   "quality": "industrial"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 28,
+  "new_rank": 6,
+  "of": 30,
+  "old_score": -0.9020803520019491,
+  "new_score": 0.4534105360507965
+ },
+ {
+  "id": "r3:hat:3709",
+  "type": "hat",
+  "categories": {
+   "type": "hat",
+   "character": "dreamy",
+   "motion": "vibrato",
+   "quality": "industrial"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 8,
+  "new_rank": 1,
+  "of": 30,
+  "old_score": -0.5292014509027189,
+  "new_score": 1.273577332496643
+ },
+ {
+  "id": "r3:hat:3714",
+  "type": "hat",
+  "categories": {
+   "type": "hat",
+   "character": "dark",
+   "motion": "wobble",
+   "quality": "industrial"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 1,
+  "new_rank": 13,
+  "of": 30,
+  "old_score": -0.2200408576226597,
+  "new_score": -9.991228580474854e-05
+ },
+ {
+  "id": "r3:hat:3716",
+  "type": "hat",
+  "categories": {
+   "type": "hat",
+   "character": "buzzy",
+   "motion": "subtle",
+   "quality": "industrial"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 6,
+  "new_rank": 3,
+  "of": 30,
+  "old_score": -0.4993399858225109,
+  "new_score": 0.984292209148407
+ },
+ {
+  "id": "r3:hat:3717",
+  "type": "hat",
+  "categories": {
+   "type": "hat",
+   "character": "glassy",
+   "motion": "wobble",
+   "quality": "industrial"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 30,
+  "new_rank": 28,
+  "of": 30,
+  "old_score": -0.9814924047727851,
+  "new_score": -0.7339503169059753
+ },
+ {
+  "id": "r3:hat:3721",
+  "type": "hat",
+  "categories": {
+   "type": "hat",
+   "character": "bright",
+   "motion": "chaotic",
+   "quality": "balanced"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 25,
+  "new_rank": 29,
+  "of": 30,
+  "old_score": -0.818337490104711,
+  "new_score": -0.8331021070480347
+ },
+ {
+  "id": "r3:hat:3722",
+  "type": "hat",
+  "categories": {
+   "type": "hat",
+   "character": "neutral",
+   "motion": "still",
+   "quality": "clean"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 13,
+  "new_rank": 26,
+  "of": 30,
+  "old_score": -0.6455551202153056,
+  "new_score": -0.6408352851867676
+ },
+ {
+  "id": "r3:hat:3724",
+  "type": "hat",
+  "categories": {
+   "type": "hat",
+   "character": "warm",
+   "motion": "subtle",
+   "quality": "industrial"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 2,
+  "new_rank": 8,
+  "of": 30,
+  "old_score": -0.22578758575413774,
+  "new_score": 0.23117759823799133
+ },
+ {
+  "id": "r3:hat:3726",
+  "type": "hat",
+  "categories": {
+   "type": "hat",
+   "character": "gritty",
+   "motion": "vibrato",
+   "quality": "clean"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 27,
+  "new_rank": 18,
+  "of": 30,
+  "old_score": -0.8422570310659645,
+  "new_score": -0.13827607035636902
+ },
+ {
+  "id": "r3:hat:3728",
+  "type": "hat",
+  "categories": {
+   "type": "hat",
+   "character": "dreamy",
+   "motion": "chaotic",
+   "quality": "industrial"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 10,
+  "new_rank": 2,
+  "of": 30,
+  "old_score": -0.6280442967346855,
+  "new_score": 1.1774461269378662
+ },
+ {
+  "id": "r3:hat:3729",
+  "type": "hat",
+  "categories": {
+   "type": "hat",
+   "character": "dark",
+   "motion": "vibrato",
+   "quality": "balanced"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 3,
+  "new_rank": 25,
+  "of": 30,
+  "old_score": -0.2487574118449807,
+  "new_score": -0.6342411637306213
+ },
+ {
+  "id": "r3:hat:3730",
+  "type": "hat",
+  "categories": {
+   "type": "hat",
+   "character": "hollow",
+   "motion": "subtle",
+   "quality": "industrial"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 26,
+  "new_rank": 23,
+  "of": 30,
+  "old_score": -0.8221195303209702,
+  "new_score": -0.34849345684051514
+ },
+ {
+  "id": "r3:cymbal:3801",
+  "type": "cymbal",
+  "categories": {
+   "type": "cymbal",
+   "character": "dark",
+   "motion": "pulse",
+   "quality": "balanced"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 3,
+  "new_rank": 10,
+  "of": 30,
+  "old_score": -0.0007862123137902427,
+  "new_score": 0.23172487318515778
+ },
+ {
+  "id": "r3:cymbal:3802",
+  "type": "cymbal",
+  "categories": {
+   "type": "cymbal",
+   "character": "bright",
+   "motion": "still",
+   "quality": "industrial"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 24,
+  "new_rank": 27,
+  "of": 30,
+  "old_score": -0.0620501633577108,
+  "new_score": -0.720745325088501
+ },
+ {
+  "id": "r3:cymbal:3809",
+  "type": "cymbal",
+  "categories": {
+   "type": "cymbal",
+   "character": "bright",
+   "motion": "pulse",
+   "quality": "clean"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 28,
+  "new_rank": 26,
+  "of": 30,
+  "old_score": -0.23524405631270845,
+  "new_score": -0.5937902927398682
+ },
+ {
+  "id": "r3:cymbal:3810",
+  "type": "cymbal",
+  "categories": {
+   "type": "cymbal",
+   "character": "thick",
+   "motion": "still",
+   "quality": "balanced"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 17,
+  "new_rank": 20,
+  "of": 30,
+  "old_score": -0.014406658859062834,
+  "new_score": -0.2614149749279022
+ },
+ {
+  "id": "r3:cymbal:3812",
+  "type": "cymbal",
+  "categories": {
+   "type": "cymbal",
+   "character": "gritty",
+   "motion": "still",
+   "quality": "industrial"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 5,
+  "new_rank": 11,
+  "of": 30,
+  "old_score": -0.001929882437517763,
+  "new_score": 0.21249622106552124
+ },
+ {
+  "id": "r3:cymbal:3817",
+  "type": "cymbal",
+  "categories": {
+   "type": "cymbal",
+   "character": "gritty",
+   "motion": "subtle",
+   "quality": "balanced"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 23,
+  "new_rank": 13,
+  "of": 30,
+  "old_score": -0.05495881403588944,
+  "new_score": 0.002385854721069336
+ },
+ {
+  "id": "r3:cymbal:3818",
+  "type": "cymbal",
+  "categories": {
+   "type": "cymbal",
+   "character": "dark",
+   "motion": "vibrato",
+   "quality": "clean"
+  },
+  "roles": [
+   "old top",
+   "new top"
+  ],
+  "old_rank": 1,
+  "new_rank": 1,
+  "of": 30,
+  "old_score": -0.00030793615891217473,
+  "new_score": 0.9699591398239136
+ },
+ {
+  "id": "r3:cymbal:3820",
+  "type": "cymbal",
+  "categories": {
+   "type": "cymbal",
+   "character": "neutral",
+   "motion": "pulse",
+   "quality": "industrial"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 7,
+  "new_rank": 2,
+  "of": 30,
+  "old_score": -0.0023654059278734197,
+  "new_score": 0.8546435832977295
+ },
+ {
+  "id": "r3:cymbal:3824",
+  "type": "cymbal",
+  "categories": {
+   "type": "cymbal",
+   "character": "bright",
+   "motion": "vibrato",
+   "quality": "balanced"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 29,
+  "new_rank": 28,
+  "of": 30,
+  "old_score": -0.3222448095432563,
+  "new_score": -0.8197012543678284
+ },
+ {
+  "id": "r3:cymbal:3827",
+  "type": "cymbal",
+  "categories": {
+   "type": "cymbal",
+   "character": "dark",
+   "motion": "vibrato",
+   "quality": "industrial"
+  },
+  "roles": [
+   "old top",
+   "new top"
+  ],
+  "old_rank": 2,
+  "new_rank": 3,
+  "of": 30,
+  "old_score": -0.00032945474527599583,
+  "new_score": 0.7601341605186462
+ },
+ {
+  "id": "r3:tom:3901",
+  "type": "tom",
+  "categories": {
+   "type": "tom",
+   "character": "dark",
+   "motion": "chaotic",
+   "quality": "clean"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": null,
+  "new_rank": 18,
+  "of": 30,
+  "old_score": null,
+  "new_score": -0.12739557027816772
+ },
+ {
+  "id": "r3:tom:3904",
+  "type": "tom",
+  "categories": {
+   "type": "tom",
+   "character": "dreamy",
+   "motion": "wobble",
+   "quality": "balanced"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": null,
+  "new_rank": 2,
+  "of": 30,
+  "old_score": null,
+  "new_score": 0.5356797575950623
+ },
+ {
+  "id": "r3:tom:3907",
+  "type": "tom",
+  "categories": {
+   "type": "tom",
+   "character": "dark",
+   "motion": "still",
+   "quality": "balanced"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": null,
+  "new_rank": 8,
+  "of": 30,
+  "old_score": null,
+  "new_score": 0.3505750298500061
+ },
+ {
+  "id": "r3:tom:3908",
+  "type": "tom",
+  "categories": {
+   "type": "tom",
+   "character": "neutral",
+   "motion": "pulse",
+   "quality": "clean"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": null,
+  "new_rank": 13,
+  "of": 30,
+  "old_score": null,
+  "new_score": 0.13887859880924225
+ },
+ {
+  "id": "r3:tom:3909",
+  "type": "tom",
+  "categories": {
+   "type": "tom",
+   "character": "dark",
+   "motion": "wobble",
+   "quality": "industrial"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": null,
+  "new_rank": 29,
+  "of": 30,
+  "old_score": null,
+  "new_score": -0.6908609867095947
+ },
+ {
+  "id": "r3:tom:3911",
+  "type": "tom",
+  "categories": {
+   "type": "tom",
+   "character": "dark",
+   "motion": "pulse",
+   "quality": "industrial"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": null,
+  "new_rank": 30,
+  "of": 30,
+  "old_score": null,
+  "new_score": -0.8868751525878906
+ },
+ {
+  "id": "r3:tom:3915",
+  "type": "tom",
+  "categories": {
+   "type": "tom",
+   "character": "buzzy",
+   "motion": "subtle",
+   "quality": "industrial"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": null,
+  "new_rank": 28,
+  "of": 30,
+  "old_score": null,
+  "new_score": -0.6331452131271362
+ },
+ {
+  "id": "r3:tom:3921",
+  "type": "tom",
+  "categories": {
+   "type": "tom",
+   "character": "hollow",
+   "motion": "pulse",
+   "quality": "clean"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": null,
+  "new_rank": 1,
+  "of": 30,
+  "old_score": null,
+  "new_score": 0.7258765697479248
+ },
+ {
+  "id": "r3:tom:3926",
+  "type": "tom",
+  "categories": {
+   "type": "tom",
+   "character": "dark",
+   "motion": "vibrato",
+   "quality": "balanced"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": null,
+  "new_rank": 22,
+  "of": 30,
+  "old_score": null,
+  "new_score": -0.3345540165901184
+ },
+ {
+  "id": "r3:tom:3928",
+  "type": "tom",
+  "categories": {
+   "type": "tom",
+   "character": "thick",
+   "motion": "pulse",
+   "quality": "clean"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": null,
+  "new_rank": 7,
+  "of": 30,
+  "old_score": null,
+  "new_score": 0.3529868423938751
+ },
+ {
+  "id": "r3:tom:3929",
+  "type": "tom",
+  "categories": {
+   "type": "tom",
+   "character": "dreamy",
+   "motion": "vibrato",
+   "quality": "balanced"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": null,
+  "new_rank": 3,
+  "of": 30,
+  "old_score": null,
+  "new_score": 0.4416294991970062
+ },
+ {
+  "id": "r3:tom:3930",
+  "type": "tom",
+  "categories": {
+   "type": "tom",
+   "character": "warm",
+   "motion": "chaotic",
+   "quality": "industrial"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": null,
+  "new_rank": 23,
+  "of": 30,
+  "old_score": null,
+  "new_score": -0.3382949233055115
+ },
+ {
+  "id": "r3:rim:4004",
+  "type": "rim",
+  "categories": {
+   "type": "rim",
+   "character": "warm",
+   "motion": "vibrato",
+   "quality": "industrial"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": null,
+  "new_rank": 5,
+  "of": 30,
+  "old_score": null,
+  "new_score": 0.3711363971233368
+ },
+ {
+  "id": "r3:rim:4006",
+  "type": "rim",
+  "categories": {
+   "type": "rim",
+   "character": "bright",
+   "motion": "vibrato",
+   "quality": "clean"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": null,
+  "new_rank": 11,
+  "of": 30,
+  "old_score": null,
+  "new_score": 0.21550127863883972
+ },
+ {
+  "id": "r3:rim:4007",
+  "type": "rim",
+  "categories": {
+   "type": "rim",
+   "character": "thick",
+   "motion": "vibrato",
+   "quality": "industrial"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": null,
+  "new_rank": 1,
+  "of": 30,
+  "old_score": null,
+  "new_score": 1.6087726354599
+ },
+ {
+  "id": "r3:rim:4015",
+  "type": "rim",
+  "categories": {
+   "type": "rim",
+   "character": "hollow",
+   "motion": "pulse",
+   "quality": "balanced"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": null,
+  "new_rank": 7,
+  "of": 30,
+  "old_score": null,
+  "new_score": 0.25095605850219727
+ },
+ {
+  "id": "r3:rim:4018",
+  "type": "rim",
+  "categories": {
+   "type": "rim",
+   "character": "gritty",
+   "motion": "vibrato",
+   "quality": "balanced"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": null,
+  "new_rank": 28,
+  "of": 30,
+  "old_score": null,
+  "new_score": -0.7454078793525696
+ },
+ {
+  "id": "r3:rim:4019",
+  "type": "rim",
+  "categories": {
+   "type": "rim",
+   "character": "thick",
+   "motion": "pulse",
+   "quality": "industrial"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": null,
+  "new_rank": 3,
+  "of": 30,
+  "old_score": null,
+  "new_score": 0.9060218930244446
+ },
+ {
+  "id": "r3:rim:4022",
+  "type": "rim",
+  "categories": {
+   "type": "rim",
+   "character": "gritty",
+   "motion": "still",
+   "quality": "industrial"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": null,
+  "new_rank": 25,
+  "of": 30,
+  "old_score": null,
+  "new_score": -0.6525968313217163
+ },
+ {
+  "id": "r3:rim:4023",
+  "type": "rim",
+  "categories": {
+   "type": "rim",
+   "character": "thick",
+   "motion": "subtle",
+   "quality": "clean"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": null,
+  "new_rank": 20,
+  "of": 30,
+  "old_score": null,
+  "new_score": -0.10797323286533356
+ },
+ {
+  "id": "r3:rim:4025",
+  "type": "rim",
+  "categories": {
+   "type": "rim",
+   "character": "thick",
+   "motion": "pulse",
+   "quality": "balanced"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": null,
+  "new_rank": 17,
+  "of": 30,
+  "old_score": null,
+  "new_score": 0.050737857818603516
+ },
+ {
+  "id": "r3:rim:4027",
+  "type": "rim",
+  "categories": {
+   "type": "rim",
+   "character": "metallic",
+   "motion": "vibrato",
+   "quality": "clean"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": null,
+  "new_rank": 30,
+  "of": 30,
+  "old_score": null,
+  "new_score": -2.1662397384643555
+ },
+ {
+  "id": "r3:rim:4028",
+  "type": "rim",
+  "categories": {
+   "type": "rim",
+   "character": "buzzy",
+   "motion": "chaotic",
+   "quality": "clean"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": null,
+  "new_rank": 2,
+  "of": 30,
+  "old_score": null,
+  "new_score": 1.1485685110092163
+ },
+ {
+  "id": "r3:rim:4029",
+  "type": "rim",
+  "categories": {
+   "type": "rim",
+   "character": "dreamy",
+   "motion": "vibrato",
+   "quality": "clean"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": null,
+  "new_rank": 29,
+  "of": 30,
+  "old_score": null,
+  "new_score": -0.9263594746589661
+ },
+ {
+  "id": "r3:perc:4103",
+  "type": "perc",
+  "categories": {
+   "type": "perc",
+   "character": "neutral",
+   "motion": "wobble",
+   "quality": "industrial"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 15,
+  "new_rank": 20,
+  "of": 30,
+  "old_score": -0.24874190891549278,
+  "new_score": -0.3975202441215515
+ },
+ {
+  "id": "r3:perc:4104",
+  "type": "perc",
+  "categories": {
+   "type": "perc",
+   "character": "buzzy",
+   "motion": "vibrato",
+   "quality": "balanced"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 24,
+  "new_rank": 16,
+  "of": 30,
+  "old_score": -0.2964362263288669,
+  "new_score": -0.08322888612747192
+ },
+ {
+  "id": "r3:perc:4108",
+  "type": "perc",
+  "categories": {
+   "type": "perc",
+   "character": "gritty",
+   "motion": "wobble",
+   "quality": "clean"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 1,
+  "new_rank": 14,
+  "of": 30,
+  "old_score": -0.16110147894563717,
+  "new_score": 0.1570638120174408
+ },
+ {
+  "id": "r3:perc:4109",
+  "type": "perc",
+  "categories": {
+   "type": "perc",
+   "character": "dark",
+   "motion": "subtle",
+   "quality": "industrial"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 7,
+  "new_rank": 2,
+  "of": 30,
+  "old_score": -0.20505076377189668,
+  "new_score": 1.1197314262390137
+ },
+ {
+  "id": "r3:perc:4110",
+  "type": "perc",
+  "categories": {
+   "type": "perc",
+   "character": "hollow",
+   "motion": "vibrato",
+   "quality": "balanced"
+  },
+  "roles": [
+   "old top",
+   "new top"
+  ],
+  "old_rank": 3,
+  "new_rank": 1,
+  "of": 30,
+  "old_score": -0.20199960787575474,
+  "new_score": 1.1411616802215576
+ },
+ {
+  "id": "r3:perc:4112",
+  "type": "perc",
+  "categories": {
+   "type": "perc",
+   "character": "gritty",
+   "motion": "still",
+   "quality": "clean"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 4,
+  "new_rank": 18,
+  "of": 30,
+  "old_score": -0.2024754234552259,
+  "new_score": -0.21954932808876038
+ },
+ {
+  "id": "r3:perc:4114",
+  "type": "perc",
+  "categories": {
+   "type": "perc",
+   "character": "glassy",
+   "motion": "still",
+   "quality": "clean"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 29,
+  "new_rank": 25,
+  "of": 30,
+  "old_score": -0.3884024890773154,
+  "new_score": -0.6955301761627197
+ },
+ {
+  "id": "r3:perc:4115",
+  "type": "perc",
+  "categories": {
+   "type": "perc",
+   "character": "glassy",
+   "motion": "wobble",
+   "quality": "industrial"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 30,
+  "new_rank": 29,
+  "of": 30,
+  "old_score": -0.482112958391704,
+  "new_score": -1.2520021200180054
+ },
+ {
+  "id": "r3:perc:4120",
+  "type": "perc",
+  "categories": {
+   "type": "perc",
+   "character": "warm",
+   "motion": "pulse",
+   "quality": "clean"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 2,
+  "new_rank": 9,
+  "of": 30,
+  "old_score": -0.174162356362134,
+  "new_score": 0.5363759994506836
+ },
+ {
+  "id": "r3:perc:4121",
+  "type": "perc",
+  "categories": {
+   "type": "perc",
+   "character": "gritty",
+   "motion": "chaotic",
+   "quality": "industrial"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 9,
+  "new_rank": 3,
+  "of": 30,
+  "old_score": -0.22225651602809163,
+  "new_score": 1.0640376806259155
+ },
+ {
+  "id": "r3:perc:4126",
+  "type": "perc",
+  "categories": {
+   "type": "perc",
+   "character": "bright",
+   "motion": "still",
+   "quality": "clean"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 22,
+  "new_rank": 30,
+  "of": 30,
+  "old_score": -0.2735081212743477,
+  "new_score": -1.5519880056381226
+ },
+ {
+  "id": "r3:riser:4205",
+  "type": "riser",
+  "categories": {
+   "type": "riser",
+   "character": "gritty",
+   "motion": "still",
+   "quality": "industrial"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 30,
+  "new_rank": 28,
+  "of": 30,
+  "old_score": -0.9681961912028918,
+  "new_score": -1.0690727233886719
+ },
+ {
+  "id": "r3:riser:4207",
+  "type": "riser",
+  "categories": {
+   "type": "riser",
+   "character": "bright",
+   "motion": "still",
+   "quality": "industrial"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 4,
+  "new_rank": 2,
+  "of": 30,
+  "old_score": -0.07586386054081133,
+  "new_score": 1.1485332250595093
+ },
+ {
+  "id": "r3:riser:4209",
+  "type": "riser",
+  "categories": {
+   "type": "riser",
+   "character": "warm",
+   "motion": "chaotic",
+   "quality": "balanced"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 15,
+  "new_rank": 12,
+  "of": 30,
+  "old_score": -0.14708887170900214,
+  "new_score": 0.2854679226875305
+ },
+ {
+  "id": "r3:riser:4210",
+  "type": "riser",
+  "categories": {
+   "type": "riser",
+   "character": "hollow",
+   "motion": "still",
+   "quality": "clean"
+  },
+  "roles": [
+   "old top",
+   "new top"
+  ],
+  "old_rank": 1,
+  "new_rank": 1,
+  "of": 30,
+  "old_score": -0.049905713704583965,
+  "new_score": 1.2329516410827637
+ },
+ {
+  "id": "r3:riser:4213",
+  "type": "riser",
+  "categories": {
+   "type": "riser",
+   "character": "hollow",
+   "motion": "vibrato",
+   "quality": "balanced"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 12,
+  "new_rank": 3,
+  "of": 30,
+  "old_score": -0.14052376409799275,
+  "new_score": 1.1036536693572998
+ },
+ {
+  "id": "r3:riser:4216",
+  "type": "riser",
+  "categories": {
+   "type": "riser",
+   "character": "thick",
+   "motion": "still",
+   "quality": "clean"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 25,
+  "new_rank": 30,
+  "of": 30,
+  "old_score": -0.6481368621907156,
+  "new_score": -2.1510419845581055
+ },
+ {
+  "id": "r3:riser:4217",
+  "type": "riser",
+  "categories": {
+   "type": "riser",
+   "character": "buzzy",
+   "motion": "still",
+   "quality": "balanced"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 23,
+  "new_rank": 15,
+  "of": 30,
+  "old_score": -0.46568872981270304,
+  "new_score": 0.15107673406600952
+ },
+ {
+  "id": "r3:riser:4220",
+  "type": "riser",
+  "categories": {
+   "type": "riser",
+   "character": "glassy",
+   "motion": "still",
+   "quality": "balanced"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 19,
+  "new_rank": 18,
+  "of": 30,
+  "old_score": -0.3277302485699969,
+  "new_score": -0.054713279008865356
+ },
+ {
+  "id": "r3:riser:4222",
+  "type": "riser",
+  "categories": {
+   "type": "riser",
+   "character": "metallic",
+   "motion": "wobble",
+   "quality": "industrial"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 3,
+  "new_rank": 4,
+  "of": 30,
+  "old_score": -0.06266336875178302,
+  "new_score": 0.9724061489105225
+ },
+ {
+  "id": "r3:riser:4227",
+  "type": "riser",
+  "categories": {
+   "type": "riser",
+   "character": "thick",
+   "motion": "chaotic",
+   "quality": "balanced"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 2,
+  "new_rank": 6,
+  "of": 30,
+  "old_score": -0.055782938645252564,
+  "new_score": 0.5967276692390442
+ },
+ {
+  "id": "r3:riser:4228",
+  "type": "riser",
+  "categories": {
+   "type": "riser",
+   "character": "neutral",
+   "motion": "vibrato",
+   "quality": "industrial"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 28,
+  "new_rank": 29,
+  "of": 30,
+  "old_score": -0.9446057759537866,
+  "new_score": -1.3261703252792358
+ },
+ {
+  "id": "r3:downlifter:4307",
+  "type": "downlifter",
+  "categories": {
+   "type": "downlifter",
+   "character": "glassy",
+   "motion": "vibrato",
+   "quality": "industrial"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 28,
+  "new_rank": 27,
+  "of": 30,
+  "old_score": -0.14377965658547637,
+  "new_score": -1.3049826622009277
+ },
+ {
+  "id": "r3:downlifter:4308",
+  "type": "downlifter",
+  "categories": {
+   "type": "downlifter",
+   "character": "buzzy",
+   "motion": "chaotic",
+   "quality": "balanced"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 20,
+  "new_rank": 2,
+  "of": 30,
+  "old_score": -0.03886398734057392,
+  "new_score": 0.7784290313720703
+ },
+ {
+  "id": "r3:downlifter:4309",
+  "type": "downlifter",
+  "categories": {
+   "type": "downlifter",
+   "character": "hollow",
+   "motion": "still",
+   "quality": "clean"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 17,
+  "new_rank": 3,
+  "of": 30,
+  "old_score": -0.030987836851992336,
+  "new_score": 0.697714626789093
+ },
+ {
+  "id": "r3:downlifter:4311",
+  "type": "downlifter",
+  "categories": {
+   "type": "downlifter",
+   "character": "dreamy",
+   "motion": "still",
+   "quality": "clean"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 13,
+  "new_rank": 12,
+  "of": 30,
+  "old_score": -0.026239539649572007,
+  "new_score": 0.2424967736005783
+ },
+ {
+  "id": "r3:downlifter:4317",
+  "type": "downlifter",
+  "categories": {
+   "type": "downlifter",
+   "character": "thick",
+   "motion": "chaotic",
+   "quality": "clean"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 1,
+  "new_rank": 19,
+  "of": 30,
+  "old_score": -0.005683893657759402,
+  "new_score": 0.04700405150651932
+ },
+ {
+  "id": "r3:downlifter:4318",
+  "type": "downlifter",
+  "categories": {
+   "type": "downlifter",
+   "character": "bright",
+   "motion": "chaotic",
+   "quality": "balanced"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 30,
+  "new_rank": 30,
+  "of": 30,
+  "old_score": -0.3824689079455894,
+  "new_score": -1.648296594619751
+ },
+ {
+  "id": "r3:downlifter:4320",
+  "type": "downlifter",
+  "categories": {
+   "type": "downlifter",
+   "character": "neutral",
+   "motion": "still",
+   "quality": "clean"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 16,
+  "new_rank": 24,
+  "of": 30,
+  "old_score": -0.029541528091827574,
+  "new_score": -0.22808654606342316
+ },
+ {
+  "id": "r3:downlifter:4322",
+  "type": "downlifter",
+  "categories": {
+   "type": "downlifter",
+   "character": "metallic",
+   "motion": "subtle",
+   "quality": "balanced"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 7,
+  "new_rank": 15,
+  "of": 30,
+  "old_score": -0.017554702758495726,
+  "new_score": 0.1858052909374237
+ },
+ {
+  "id": "r3:downlifter:4323",
+  "type": "downlifter",
+  "categories": {
+   "type": "downlifter",
+   "character": "warm",
+   "motion": "pulse",
+   "quality": "industrial"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 12,
+  "new_rank": 1,
+  "of": 30,
+  "old_score": -0.022570407421613432,
+  "new_score": 1.2867506742477417
+ },
+ {
+  "id": "r3:downlifter:4324",
+  "type": "downlifter",
+  "categories": {
+   "type": "downlifter",
+   "character": "buzzy",
+   "motion": "chaotic",
+   "quality": "industrial"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 29,
+  "new_rank": 28,
+  "of": 30,
+  "old_score": -0.28831183286450346,
+  "new_score": -1.3115935325622559
+ },
+ {
+  "id": "r3:downlifter:4325",
+  "type": "downlifter",
+  "categories": {
+   "type": "downlifter",
+   "character": "bright",
+   "motion": "pulse",
+   "quality": "clean"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 3,
+  "new_rank": 16,
+  "of": 30,
+  "old_score": -0.009002834489742737,
+  "new_score": 0.14758515357971191
+ },
+ {
+  "id": "r3:downlifter:4326",
+  "type": "downlifter",
+  "categories": {
+   "type": "downlifter",
+   "character": "dark",
+   "motion": "wobble",
+   "quality": "clean"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 2,
+  "new_rank": 21,
+  "of": 30,
+  "old_score": -0.008440128617595279,
+  "new_score": 0.021492615342140198
+ },
+ {
+  "id": "r3:zap:4407",
+  "type": "zap",
+  "categories": {
+   "type": "zap",
+   "character": "dreamy",
+   "motion": "wobble",
+   "quality": "clean"
+  },
+  "roles": [
+   "old top",
+   "new top"
+  ],
+  "old_rank": 1,
+  "new_rank": 3,
+  "of": 30,
+  "old_score": -0.04344162981977127,
+  "new_score": 0.8643872737884521
+ },
+ {
+  "id": "r3:zap:4410",
+  "type": "zap",
+  "categories": {
+   "type": "zap",
+   "character": "metallic",
+   "motion": "wobble",
+   "quality": "industrial"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 29,
+  "new_rank": 28,
+  "of": 30,
+  "old_score": -0.5079604682277481,
+  "new_score": -1.1241254806518555
+ },
+ {
+  "id": "r3:zap:4411",
+  "type": "zap",
+  "categories": {
+   "type": "zap",
+   "character": "metallic",
+   "motion": "still",
+   "quality": "balanced"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 2,
+  "new_rank": 8,
+  "of": 30,
+  "old_score": -0.0643432874925203,
+  "new_score": 0.4495411813259125
+ },
+ {
+  "id": "r3:zap:4412",
+  "type": "zap",
+  "categories": {
+   "type": "zap",
+   "character": "gritty",
+   "motion": "chaotic",
+   "quality": "clean"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 30,
+  "new_rank": 26,
+  "of": 30,
+  "old_score": -0.6661080175770325,
+  "new_score": -0.7356554269790649
+ },
+ {
+  "id": "r3:zap:4413",
+  "type": "zap",
+  "categories": {
+   "type": "zap",
+   "character": "dreamy",
+   "motion": "subtle",
+   "quality": "industrial"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 11,
+  "new_rank": 2,
+  "of": 30,
+  "old_score": -0.10418606916698592,
+  "new_score": 0.866485595703125
+ },
+ {
+  "id": "r3:zap:4414",
+  "type": "zap",
+  "categories": {
+   "type": "zap",
+   "character": "neutral",
+   "motion": "wobble",
+   "quality": "industrial"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 9,
+  "new_rank": 1,
+  "of": 30,
+  "old_score": -0.09056544557063541,
+  "new_score": 0.8769774436950684
+ },
+ {
+  "id": "r3:zap:4417",
+  "type": "zap",
+  "categories": {
+   "type": "zap",
+   "character": "warm",
+   "motion": "still",
+   "quality": "balanced"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 21,
+  "new_rank": 18,
+  "of": 30,
+  "old_score": -0.22308438096258573,
+  "new_score": 0.07793806493282318
+ },
+ {
+  "id": "r3:zap:4422",
+  "type": "zap",
+  "categories": {
+   "type": "zap",
+   "character": "neutral",
+   "motion": "wobble",
+   "quality": "clean"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 3,
+  "new_rank": 14,
+  "of": 30,
+  "old_score": -0.06492189836604235,
+  "new_score": 0.14096954464912415
+ },
+ {
+  "id": "r3:zap:4423",
+  "type": "zap",
+  "categories": {
+   "type": "zap",
+   "character": "dreamy",
+   "motion": "pulse",
+   "quality": "clean"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 14,
+  "new_rank": 10,
+  "of": 30,
+  "old_score": -0.133780291788251,
+  "new_score": 0.34760066866874695
+ },
+ {
+  "id": "r3:zap:4429",
+  "type": "zap",
+  "categories": {
+   "type": "zap",
+   "character": "hollow",
+   "motion": "pulse",
+   "quality": "industrial"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 27,
+  "new_rank": 16,
+  "of": 30,
+  "old_score": -0.4342975217696561,
+  "new_score": 0.08914786577224731
+ },
+ {
+  "id": "r3:zap:4430",
+  "type": "zap",
+  "categories": {
+   "type": "zap",
+   "character": "bright",
+   "motion": "vibrato",
+   "quality": "clean"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 24,
+  "new_rank": 29,
+  "of": 30,
+  "old_score": -0.2862832216073644,
+  "new_score": -1.51908540725708
+ },
+ {
+  "id": "r3:drone:4501",
+  "type": "drone",
+  "categories": {
+   "type": "drone",
+   "character": "metallic",
+   "motion": "wobble",
+   "quality": "clean"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 4,
+  "new_rank": 15,
+  "of": 30,
+  "old_score": -0.06957413778236568,
+  "new_score": 0.10244209319353104
+ },
+ {
+  "id": "r3:drone:4503",
+  "type": "drone",
+  "categories": {
+   "type": "drone",
+   "character": "buzzy",
+   "motion": "chaotic",
+   "quality": "balanced"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 3,
+  "new_rank": 16,
+  "of": 30,
+  "old_score": -0.057569797255802066,
+  "new_score": 0.08569498360157013
+ },
+ {
+  "id": "r3:drone:4504",
+  "type": "drone",
+  "categories": {
+   "type": "drone",
+   "character": "gritty",
+   "motion": "wobble",
+   "quality": "clean"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 5,
+  "new_rank": 13,
+  "of": 30,
+  "old_score": -0.12714753455954356,
+  "new_score": 0.19397756457328796
+ },
+ {
+  "id": "r3:drone:4506",
+  "type": "drone",
+  "categories": {
+   "type": "drone",
+   "character": "neutral",
+   "motion": "chaotic",
+   "quality": "industrial"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 8,
+  "new_rank": 3,
+  "of": 30,
+  "old_score": -0.15407399737872415,
+  "new_score": 0.8810340762138367
+ },
+ {
+  "id": "r3:drone:4508",
+  "type": "drone",
+  "categories": {
+   "type": "drone",
+   "character": "neutral",
+   "motion": "pulse",
+   "quality": "industrial"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 30,
+  "new_rank": 27,
+  "of": 30,
+  "old_score": -0.9680489866913471,
+  "new_score": -0.8036476373672485
+ },
+ {
+  "id": "r3:drone:4509",
+  "type": "drone",
+  "categories": {
+   "type": "drone",
+   "character": "warm",
+   "motion": "still",
+   "quality": "balanced"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 6,
+  "new_rank": 2,
+  "of": 30,
+  "old_score": -0.15033013844895537,
+  "new_score": 0.8946486115455627
+ },
+ {
+  "id": "r3:drone:4510",
+  "type": "drone",
+  "categories": {
+   "type": "drone",
+   "character": "metallic",
+   "motion": "wobble",
+   "quality": "industrial"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 29,
+  "new_rank": 25,
+  "of": 30,
+  "old_score": -0.9623189732987955,
+  "new_score": -0.6349921226501465
+ },
+ {
+  "id": "r3:drone:4512",
+  "type": "drone",
+  "categories": {
+   "type": "drone",
+   "character": "hollow",
+   "motion": "wobble",
+   "quality": "balanced"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 2,
+  "new_rank": 10,
+  "of": 30,
+  "old_score": -0.05564898081576326,
+  "new_score": 0.32988297939300537
+ },
+ {
+  "id": "r3:drone:4517",
+  "type": "drone",
+  "categories": {
+   "type": "drone",
+   "character": "thick",
+   "motion": "still",
+   "quality": "clean"
+  },
+  "roles": [
+   "old top"
+  ],
+  "old_rank": 1,
+  "new_rank": 17,
+  "of": 30,
+  "old_score": -0.05505004079440772,
+  "new_score": 0.010461363941431046
+ },
+ {
+  "id": "r3:drone:4520",
+  "type": "drone",
+  "categories": {
+   "type": "drone",
+   "character": "glassy",
+   "motion": "pulse",
+   "quality": "industrial"
+  },
+  "roles": [
+   "new top"
+  ],
+  "old_rank": 7,
+  "new_rank": 1,
+  "of": 30,
+  "old_score": -0.1510077271387667,
+  "new_score": 1.099022388458252
+ },
+ {
+  "id": "r3:drone:4525",
+  "type": "drone",
+  "categories": {
+   "type": "drone",
+   "character": "gritty",
+   "motion": "vibrato",
+   "quality": "industrial"
+  },
+  "roles": [
+   "bottom"
+  ],
+  "old_rank": 28,
+  "new_rank": 24,
+  "of": 30,
+  "old_score": -0.9535640775226297,
+  "new_score": -0.3865765929222107
+ },
+ {
+  "id": "r3:drone:4529",
+  "type": "drone",
+  "categories": {
+   "type": "drone",
+   "character": "gritty",
+   "motion": "vibrato",
+   "quality": "industrial"
+  },
+  "roles": [
+   "random"
+  ],
+  "old_rank": 17,
+  "new_rank": 11,
+  "of": 30,
+  "old_score": -0.259405551552181,
+  "new_score": 0.2384413778781891
+ }
+]

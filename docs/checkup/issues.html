@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foliage check-up · recurring issues</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredericka+the+Great&family=Inter:wght@400;500;650&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#06140d;--bg2:#0b1e14;--line:rgba(226,236,214,.14);--ink:#eef3e6;--mute:rgba(226,236,214,.66);--good:#8fdc8a;--ok:#d5a369;--bad:#e2683a}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink)}body{font:15px/1.55 Inter,ui-sans-serif,system-ui,sans-serif}
+h1,h2{font-family:"Fredericka the Great",Inter,serif;font-weight:400;line-height:1.1;margin:0 0 .4em}h1{font-size:clamp(28px,4.2vw,46px)}h2{font-size:clamp(23px,3vw,32px)}
+h3{font-size:17px;margin:0 0 .3em;font-weight:650}p{margin:0 0 .7em;max-width:80ch}li{margin-bottom:.35em;max-width:85ch}
+.band{padding:clamp(26px,4vw,54px) max(5vw,16px)}.band+.band{border-top:1px solid var(--line)}.alt{background:var(--bg2)}.wrap{max-width:1100px;margin:0 auto}
+.mute{color:var(--mute)}.small{font-size:13px}code{font:12.5px ui-monospace,monospace;color:var(--ok)}
+.issue{display:grid;grid-template-columns:200px minmax(0,1fr);gap:8px 28px;padding:18px 0;border-top:1px solid var(--line)}
+.issue .count b{display:block;font-size:30px;font-weight:650;line-height:1}.issue .count span{font-size:13px;color:var(--mute)}
+.k{color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.05em;margin:.6em 0 .15em}
+.fix{border-left:2px solid var(--good);padding-left:10px}
+table{border-collapse:collapse;font-size:13px;width:100%}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}thead th{color:var(--mute);font-weight:500}
+.nav{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:14px;margin-top:14px}.nav a{color:var(--mute);text-decoration:none;border-bottom:1px solid var(--line)}
+@media (max-width:760px){.issue{grid-template-columns:1fr}}
+</style></head><body>
+
+<section class="band"><div class="wrap">
+<p class="mute small">Foliage · sound check-up · recurring issues · December 2026</p>
+<h1>What keeps going wrong, and why</h1>
+<p>Your tags and comments from all three rounds, traced to the settings and measures behind them. For each tag, the tagged sounds are compared with the untagged sounds of the same round and Type. Rounds 2 and 3 came after the randomizer fixes, so they're the current state (their counts are below); round 1 is used only as context. The causes are the strongest associations, checked against the randomizer's code. They're likely, not proven: the way to confirm one is to change it and listen.</p>
+<nav class="nav"><a href="#short">In short</a><a href="#changed">What changed</a><a href="#issues">Each issue</a><a href="#outliers">The outliers</a><a href="#comments">Your comments</a><a href="#categories">Categories you can't hear</a></nav>
+</div></section>
+
+<section class="band alt" id="short"><div class="wrap"><h2>In short</h2><ol>
+<li><b>The bandpass filter is the biggest single cause.</b> Pitched and FX sounds rolled with a bandpass were Bad 45% of the time (others 16%) and tagged Thin or Muddy 19% of the time (others 2%). Most come from Hollow, which forces a bandpass on every Type but bass, and from the riser's Wind variant.</li>
+<li><b>Thin and Muddy are the same problem.</b> Both have less body (120–500 Hz) and more 1–4 kHz than their Type: a boxy, honky middle. Muddy here doesn't mean too much bass.</li>
+<li><b>Industrial stacks too much.</b> It turns on drive in 91% of rolls, OTT in half, and crush and ring often; Harsh, Thin and Muddy all lean Industrial. The Tone filter is already lower for it, but OTT on the master comes after and brings the high end back.</li>
+<li><b>Clicks come from fast, stepped modulation of the filter.</b> Chaotic motion's LFO (2–12 Hz, up to 4 kHz deep) jumps the cutoff, which clicks most when the cutoff is low (drones, risers, kicks).</li>
+<li><b>Quiet sounds are peaky Clean ones.</b> Hats, bass and claps with no drive and a high crest end up about 1 SD quieter than their Type: the level calibration corrects only 80% of the gap and measures a gated level that flatters short, peaky sounds.</li>
+<li><b>Several categories barely change FX and drones</b> (your round 2 notes): Motion on drones and downlifters, Quality on drones, Glassy and Dreamy mostly adding reverb and delay.</li>
+</ol></div></section>
+
+<section class="band" id="changed"><div class="wrap"><h2>What changed, and did it work</h2>
+<p>The fixes, then round 3's 480 seeds rolled again with the new code and rendered the same way, compared with the rolls you rated. Shifts are in SDs of the rated rolls of the same Type. The judge is the round 3 "both, centred on categories" one, which scores a sound against what its categories ask for; higher is better.</p>
+<table><thead><tr><th>Fix</th><th>Where</th></tr></thead><tbody>
+<tr><td>Hollow forces its bandpass on half its rolls, not all. A bandpass on a pitched Type is broad (Q 0.7–2) and sits at 500–1800 Hz.</td><td><code>profiles.js</code>, <code>rollPatch.js</code></td></tr>
+<tr><td>A bass's main layer stays at octave −1.</td><td><code>profiles.js</code></td></tr>
+<tr><td>A filter LFO stays under 60% of the cutoff, at its lowest point after any sweep (drums and FX: checked after Character changes the cutoff).</td><td><code>rollPatch.js</code></td></tr>
+<tr><td>OTT is rarer and lighter the more drive, crush and ring a sound has; Industrial's OTT chance drops from 0.55 to 0.45 and its depth tops out at 0.75. A bass with OTT stays dry.</td><td><code>rollPatch.js</code>, <code>profiles.js</code></td></tr>
+<tr><td>Calibration levels each sound by its loudest 400 ms window (momentary loudness) instead of a gated average. Held sounds read the same; short hits read quieter and get more lift.</td><td><code>loudness.js</code>, <code>render.js</code></td></tr>
+<tr><td>Noise Wash (riser, downlifter), Wind and Shimmer drones get a tonal body; Noise Wash and Wind use a lowpass, with the noise keeping its own band.</td><td><code>fxPatches.js</code></td></tr>
+<tr><td>Rims and closed hats ring longer.</td><td><code>drumPatches.js</code></td></tr>
+<tr><td>Pitch bends into the note on leads and plucks are a small scoop (0.5–3 semitones). Extra LFOs keep to the Motion LFO's kind of beat.</td><td><code>shapes.js</code>, <code>rollPatch.js</code></td></tr>
+</tbody></table>
+<p class="k">The risky settings, in 480 rolls</p>
+<table><thead><tr><th>Setting</th><th>Before</th><th>After</th></tr></thead><tbody>
+<tr><td>Narrow bandpass (Q over 3)</td><td>30</td><td>13 <span class="mute">(all in rim, hat, cymbal and Zap recipes, where they belong)</span></td></tr>
+<tr><td>Bass with its main layer at −2</td><td>19</td><td>0</td></tr>
+<tr><td>Filter LFO deeper than the cutoff</td><td>30</td><td>12 <span class="mute">(all snares, which are kept as they were on purpose)</span></td></tr>
+<tr><td>OTT on top of heavy drive, crush and ring</td><td>38</td><td>29</td></tr>
+<tr><td>No oscillator at all</td><td>33</td><td>28 <span class="mute">(the rest are claps and noisy hats)</span></td></tr>
+</tbody></table>
+<p class="k">How the sounds moved</p>
+<ul>
+<li><b>Bass:</b> more 120–500 Hz (+0.1 to +0.2 SD), much smoother (roughness −0.6 SD), and steadier in level (spread 1.6 → 1.3 dB). The judge's score rises the most of any pitched Type (+0.27; 17 sounds better, 1 worse).</li>
+<li><b>Drones, risers, downlifters:</b> fuller and darker (drones +0.7 SD of 120–250 Hz, risers +0.9; 2–4 kHz and the high share down about 0.5 SD), and less rough. The judge rises +0.5 to +0.6 for drones and risers, +0.24 for downlifters.</li>
+<li><b>Hats and rims:</b> about 0.5–1 dB louder and less peaky (crest −0.2 to −0.4 SD), fewer clicks. Judge +0.1 and +0.2.</li>
+<li><b>Level across Types:</b> hats, rims, claps and snares came up 0.2–0.9 dB and leads and plucks went down about 0.8 dB (you never tagged those Quiet), so the gap between Types narrows a little. The change is modest: hats still sit about 1 dB under pitched sounds.</li>
+<li><b>Leads, pads, plucks:</b> little change on average (judge within ±0.06). Their fixes are aimed at specific rolls (Hollow, pitch bends, LFO beats), so the average barely moves.</li>
+</ul>
+<p class="small mute">Unchanged Types (kick, snare, clap, cymbal, tom, perc, Zap) move by about ±0.2 SD between renders from the random noise alone, so smaller shifts above are noise. The judge is a filter, not a picker (round 3), so its gains say the sounds look more like what you rated well, not that you'd like them. Only another by-ear round can say that. Made with <code>scripts/round3_fix.py</code>.</p>
+</div></section>
+
+<section class="band alt" id="issues"><div class="wrap"><h2>Each issue</h2>
+
+<div class="issue"><div class="count"><b>25</b><span>Thin, rounds 2–3 (18 Bad). Round 1: 49.</span></div><div>
+<h3>Thin</h3>
+<p class="k">Where</p><p>Lead 7, then pluck, drone, downlifter, riser (3 each), clap, cymbal. Industrial 14 of 25; Hollow 8.</p>
+<p class="k">What sets them apart</p><p>A bandpass filter (17 of 25) instead of a lowpass, with more resonance; the riser's Wind variant and the downlifter's Noise Wash. They measure brighter, rougher, with much more 2–8 kHz.</p>
+<p class="k">Why</p><p>Hollow forces a bandpass (<code>src/lib/randomizer/profiles.js:266</code>, <code>forceFilter</code>), capped at 2.8 kHz and with extra resonance (<code>resonanceAdd: 3.2</code>). A resonant bandpass removes the body and leaves a narrow, nasal band. Wind is resonant noise with only a low sine under it (<code>src/lib/fxPatches.js:316</code>).</p>
+<p class="k">To try</p><p class="fix">Give Hollow a bandpass only sometimes, or a wider one with less resonance, or a parallel dry path that keeps the body. Give Wind and Noise Wash a tonal layer.</p>
+</div></div>
+
+<div class="issue"><div class="count"><b>22</b><span>Muddy, rounds 2–3 (13 Bad). Round 1: 13.</span></div><div>
+<h3>Muddy</h3>
+<p class="k">Where</p><p>Bass 5, lead, pluck and drone 4 each. Industrial 12 of 22.</p>
+<p class="k">What sets them apart</p><p>Again a bandpass (10 of 22), bandpass noise, fewer oscillators, more resonance and the Swarm density. They have <i>less</i> 120–500 Hz and more 1–4 kHz.</p>
+<p class="k">Why</p><p>What you hear as muddy is a congested, boxy middle with nothing under it, not too much low end. It's the thin sound's other half: the same filter, heard as clogged instead of weak.</p>
+<p class="k">To try</p><p class="fix">The same fixes as Thin. Also cap bandpass resonance on Industrial, where it stacks with drive.</p>
+</div></div>
+
+<div class="issue"><div class="count"><b>17</b><span>Harsh, rounds 2–3 (10 Bad). Round 1: 51, before the fixes.</span></div><div>
+<h3>Harsh</h3>
+<p class="k">Where</p><p>Pluck 7, lead 4, hat 3. Industrial 11 of 17.</p>
+<p class="k">What sets them apart</p><p>More drive, OTT and FM index; louder, with more late high end and a longer ring-out. The hat's Open variant.</p>
+<p class="k">Why</p><p>Industrial (<code>src/lib/randomizer/profiles.js:71</code>) turns on drive in 91% of rolls, OTT in 55%, and crush and ring often. Its Tone filter is lowered (median 5.6 kHz against Clean's 8 kHz), but OTT sits on the master after it and lifts the quiet high end back up. Your round 2 note says the same: Industrial "relied on distortion without cutting the piercing high end".</p>
+<p class="k">To try</p><p class="fix">Less OTT on Industrial, or a lower OTT depth when drive or crush is on. Or let Tone come after OTT for Industrial.</p>
+</div></div>
+
+<div class="issue"><div class="count"><b>19</b><span>Clicks, rounds 2–3 (8 Bad). Round 1: 14.</span></div><div>
+<h3>Clicks</h3>
+<p class="k">Where</p><p>Drone 6, riser 6, kick 5. Chaotic motion most; a whole Chaotic riser row in round 2.</p>
+<p class="k">What sets them apart</p><p>LFOs routed to the filter cutoff in Hz, at a faster rate, with a low cutoff and a dark Tone; a short noise decay. Large jumps in level and spectrum while held.</p>
+<p class="k">Why</p><p>Chaotic (<code>src/lib/randomizer/profiles.js:329</code>) runs 2–12 Hz and moves the filter up to 4 kHz, often with stepped shapes. A step jumps the cutoff instantly; at a low cutoff that jump is a click.</p>
+<p class="k">To try</p><p class="fix">Smooth stepped LFO shapes when they move the filter or level (a few ms of glide between steps), and limit Chaotic's filter depth when the cutoff is low.</p>
+</div></div>
+
+<div class="issue"><div class="count"><b>21</b><span>Quiet, rounds 2–3 (8 Bad). Round 1: 28, mostly hats.</span></div><div>
+<h3>Quiet</h3>
+<p class="k">Where</p><p>Hat 6, bass 5, clap 3, tom and rim 2. Clean 13 of 21.</p>
+<p class="k">What sets them apart</p><p>No drive, a high crest (peaky), less body; about 1 SD quieter than their Type after calibration.</p>
+<p class="k">Why</p><p>Calibration (<code>src/audio/loudness.js:11–13</code>) corrects only 80% of the gap to its target, and it measures one note's level over the samples above a gate. A short, peaky sound reads louder than it sounds, so it gets too little boost.</p>
+<p class="k">To try</p><p class="fix">Calibrate on a perceived loudness (short-term LUFS over the whole note) rather than a gated level, or at full strength for drums.</p>
+</div></div>
+
+<div class="issue"><div class="count"><b>11</b><span>Too short, rounds 2–3. Almost all rims.</span></div><div>
+<h3>Too short</h3>
+<p class="k">What sets them apart</p><p>Rim (9 of 11): a short decay and release, the Stick variant, no drive.</p>
+<p class="k">To try</p><p class="fix">Raise the rim's shortest decay, mainly for Stick.</p>
+</div></div>
+</div></section>
+
+<section class="band" id="outliers"><div class="wrap"><h2>The outliers</h2>
+<p>Tagged sounds that the causes above don't explain (no bandpass for Thin and Muddy, not Clean for Quiet, not Chaotic for Clicks, not Industrial for Harsh, not a rim for Short). 35 sounds; most fall into a few more patterns.</p>
+<table><thead><tr><th>Pattern</th><th>Sounds</th><th>What's in the patch</th></tr></thead><tbody>
+<tr><td>Noise with nothing under it</td><td>Thin ×5: three Noise Wash downlifters, two claps</td><td>No oscillator at all. The downlifters are bandpassed noise only; the claps are noise through a highpass at 320–650 Hz with no body layer. <span class="fix">Done for Noise Wash: a sine and a triangle under the noise. Claps left: every clap uses that highpass, so the data can't say whether it's the cause.</span></td></tr>
+<tr><td>Very resonant filters</td><td>Thin, Muddy and Harsh ×6: leads, plucks, a bass, hats</td><td>Lowpass resonance 25–43 (a whistling peak) on leads, plucks and a bass; hat bandpasses at 38–40 that leave a thin, quiet ping. Worse with FM or sync, which feed the peak. <span class="mute">Left alone: across all rated pitched sounds, resonance over 25% raises the Bad rate only from 17% to 22%.</span></td></tr>
+<tr><td>Too many voices</td><td>Thin and Muddy: lead 3012 (7 oscillators, 20 voices of unison)</td><td>Swarm density stacking every oscillator with heavy unison; the detuned voices smear into a blur with a resonant peak on top. <span class="mute">Left alone: sounds with 15 or more voices were Bad no more often than the rest (16% vs 21%).</span></td></tr>
+<tr><td>Basses with a hole at 120–250 Hz</td><td>Muddy and Quiet ×3 basses</td><td>Oscillators at octave −2 and −1 only, with 5–6 voices of unison, and a low cutoff or Tone at 1 kHz: sub and some low-mid, nothing in between. 1.2–1.6 SD less 120–250 Hz than other basses. <span class="fix">Done: across all rated basses, a main layer at −2 (C1 at the check-up's C3) was Bad 34% of the time, at −1 5%. The main layer now stays at −1. The Tone filter turned out not to matter (Bad 18% either side of 2 kHz).</span></td></tr>
+<tr><td>Industrial in disguise</td><td>Thin and Muddy ×3, Harsh ×1</td><td>Non-Industrial rolls that still stack drive, OTT, ring and crush (lead Dark 104 has drive with OTT; plucks with ring mod and chorus). <span class="fix">Done with Industrial's fix, which goes by the grit, not the Quality.</span></td></tr>
+<tr><td>Shimmer drone</td><td>Muddy ×1</td><td>The Shimmer variant's octave-up voices, with crush, ring and OTT, put 5 SD more energy above 4 kHz than other drones. <span class="fix">Done differently: Shimmer was Bad 33% of the time and had nothing on the note itself, so it gets a sine there.</span></td></tr>
+<tr><td>Hats</td><td>Short ×2, Quiet ×1, Harsh ×2</td><td>Closed and Tick hats decay in 37–52 ms through a narrow bandpass (Short, Quiet). Open hats with FM square and ring mod at 8.6 kHz are a metallic clang (Harsh). <span class="fix">Done: closed hats decay over 50–110 ms, ticks over 35–60 ms. Ring mod stays: every hat has it, so the data can't single it out.</span></td></tr>
+<tr><td>Kick "clicks"</td><td>Clicks ×5 kicks, 4 of them Good</td><td>No LFO on the filter: the click is the attack itself (a 6 ms attack with a pitch drop), which you rated Good ("this column is plucky"). Not a fault; left alone.</td></tr>
+</tbody></table>
+</div></section>
+
+<section class="band alt" id="comments"><div class="wrap"><h2>Your comments: fix or leave</h2>
+<p>Every comment from rounds 2 and 3 that points at a problem, with what's behind it and what was done. A fix was made only where the rest of the ratings back the comment up; one sound alone isn't enough.</p>
+<table><thead><tr><th>You said</th><th>What's behind it</th><th>Done</th></tr></thead><tbody>
+<tr><td>"weird rhythm" (Bass, round 3) · "moves weirdly" (Lead, round 2)</td><td>Several LFOs on different beats: one on a triplet, the others straight (the lead has four). They cross each other, so the pattern never settles. Pitched sounds with mixed straight and triplet LFOs were Bad 22% of the time and Good 19%; with one beat, Bad 15% and Good 31%.</td><td><span class="fix">Fixed: extra LFOs keep to the Motion LFO's kind of beat (all triplet or all straight) and drop dotted beats.</span></td></tr>
+<tr><td>"feels like it starts with a pew" (Lead, round 3)</td><td>An envelope bends the pitch 13 semitones into every note. Across all ratings, plucks with a pitch bend of 4–9 semitones were Bad 40% of the time, 9 and up 67% (with none, 6%); leads with 4–9, 50%. Basses with a big bend did well (5 of 6 Good).</td><td><span class="fix">Fixed: on leads and plucks the bend is a small scoop (0.5–3 semitones); basses keep their dives.</span></td></tr>
+<tr><td>"heavy reverb after" · "reverb after sounds a little strange" (Bass, round 2)</td><td>OTT lifts a reverb's tail up toward the note. Basses with reverb and OTT were Bad 30% and Good 5%; with reverb alone, Bad 7%.</td><td><span class="fix">Fixed: a bass with OTT stays dry.</span></td></tr>
+<tr><td>"too deep" (Bass, round 2)</td><td>A sine two octaves down, C1 at the check-up's C3.</td><td><span class="fix">Fixed with the bass octave fix (above).</span></td></tr>
+<tr><td>"pure noise" (Downlifter, round 3) · "worse wind riser" (Riser, round 2) · "very light and airy" (Drone, round 2)</td><td>Noise Wash (no oscillator at all on downlifters, a whisper of sine on risers) and Wind (a narrow bandpass over everything). Noise Wash was Bad 55% of the time on downlifters and 45% on risers.</td><td><span class="fix">Fixed: Noise Wash and Wind get a sine and triangle body under a lowpass; the noise keeps its own band.</span></td></tr>
+<tr><td>"sounds like garbage" (Lead) · "high frequencies" (Pluck), both Hollow, round 2</td><td>Hollow's narrow bandpass.</td><td><span class="fix">Fixed with the bandpass fix.</span></td></tr>
+<tr><td>"a little too hissy" (Pluck, round 2, rated Good)</td><td>Industrial drive with FM, then OTT bringing the top back: 6.6 SD more high end than other plucks.</td><td><span class="fix">Fixed with the OTT fix.</span></td></tr>
+<tr><td>"too distant" (Lead, round 3)</td><td>Dreamy's chorus, delay and reverb, and Pulse's gate cutting the level by 87% on the off-steps: 4 SD quieter than other leads.</td><td><span class="fix">Partly fixed by the new calibration: this sound comes out 1.5 dB louder.</span> <span class="mute">Dreamy leaning on reverb and delay is one of the category notes below.</span></td></tr>
+<tr><td>"might be too low" (Drone, round 2)</td><td>The Dark Rumble variant: squares two octaves down under a 235 Hz lowpass.</td><td><span class="mute">Left: it's meant to be a rumble, and Dark Rumble drones were Bad only 12% of the time.</span></td></tr>
+<tr><td>"noisy" (Rim, round 3, rated OK)</td><td>A woodblock through Industrial's crush, drive and OTT.</td><td><span class="mute">Left: that's Industrial doing its job, and you rated it OK.</span></td></tr>
+<tr><td>"lame" · "limp" (Risers, round 2)</td><td>The Sine Sweep variant on Clean and Dark: one sine and a quiet triangle rising, nothing else.</td><td><span class="mute">Left: Sine Sweep was the riser rated Good most often (52%); these two were its plainest rolls.</span></td></tr>
+<tr><td>"feels like the movement occurs separate from the main sound source" (Lead, round 2)</td><td>An LFO moving the wavetable position of one layer of five, behind Hollow's narrow bandpass.</td><td><span class="mute">Left: the bandpass fix takes out most of what was wrong; a moving layer among still ones is a choice.</span></td></tr>
+<tr><td>"this column is plucky" · "buzz kick" (Kicks tagged Clicks, round 2)</td><td>The attack itself, on kicks you rated Good.</td><td><span class="mute">Left: not a fault.</span></td></tr>
+<tr><td>"alien-like" (Drone, Good) and the round 2 praise ("awesome motion", "horn bass", "motorcycle"…)</td><td>Recipes worth keeping.</td><td><span class="mute">Left.</span></td></tr>
+</tbody></table>
+<p class="small mute">Not tackled here: the bigger notes about categories (below). They need each Category's recipe rethought rather than a tweak.</p>
+</div></section>
+
+<section class="band" id="categories"><div class="wrap"><h2>Categories you can't hear</h2>
+<p>These notes are from round 1 (December 6, before the fixes in commit e3b9260), so they may be out of date. Round 2 is the only check: there, the same seed was rolled with each option of a category. Below is how much a category changes a sound (same seed, different option) compared with how much the seed does (same option, different seed), from the measures. Near 1, the category matters as much as the seed; near 0, you can't hear it. Pitched Types and most drums sit at 0.6–1.0.</p>
+<table><thead><tr><th>Round 1 note</th><th>In round 2's sounds</th></tr></thead><tbody>
+<tr><td>Motion on drones ("why is it the same as still") and downlifters ("does this ever do anything")</td><td><b>Still true.</b> Motion: drones 0.41, downlifters 0.31, risers 0.37. Character on downlifters is 0.34 (your "everything sounds so similar row to row").</td></tr>
+<tr><td>Quality on drones ("clean and balanced dont differ much")</td><td><b>Still true.</b> Quality: drones 0.40, downlifters 0.41, risers 0.53.</td></tr>
+<tr><td>Risers "basic and unlayered"</td><td>Partly: Character 0.53 and Quality 0.53 on risers, the lowest of the non-FX after drones.</td></tr>
+<tr><td>Glassy and Dreamy "cop out" with reverb and delay</td><td>Not measured here (reverb barely moves these measures). Your round 3 "too distant" lead was Dreamy, so it may still hold.</td></tr>
+<tr><td>Snares: too much noise at the back; snares "all sound the same"</td><td>Snares are deliberately kept as they were (Motion 0.33, Quality 0.56). Round 2 had no snare notes.</td></tr>
+<tr><td>Claps hissy; cymbals more like industrial noise; percs and cymbals don't vary row to row</td><td>Claps and cymbals vary well by Character and Quality (0.77–1.23). Cymbal Motion is 0.32 on purpose: cymbals skip the LFO. Your round 2 "identical across rows" on Motion cymbals is that, as designed.</td></tr>
+</tbody></table>
+<p class="small mute">Made from data/checkup/scripts/issues.py (round3/issues.json), the round 2 renders, and the randomizer's code.</p>
+</div></section>
+</body></html>

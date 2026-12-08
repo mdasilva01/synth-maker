@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sound check-up · round 3</title>
+<style>
+  :root { color-scheme: dark; --bg: #06140d; --bg2: #0b1e14; --line: rgba(226,236,214,.14); --ink: #eef3e6; --mute: rgba(226,236,214,.62); --good: #8fdc8a; --ok: #d5a369; --bad: #e2683a; --sky: #6ea4d4; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 Inter, ui-sans-serif, system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 17px; margin: 0; font-weight: 650; }
+  header .grow { flex: 1; }
+  .mute { color: var(--mute); }
+  .small { font-size: 13px; }
+  button { font: inherit; color: var(--ink); background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: var(--mute); }
+  button.on { border-color: var(--ink); background: rgba(255,255,255,.1); }
+  .layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: calc(100vh - 54px); }
+  nav { border-right: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 4px; }
+  nav button { display: flex; justify-content: space-between; text-align: left; border-color: transparent; background: none; }
+  nav button.current { border-color: var(--line); background: var(--bg2); }
+  nav button.done span:last-child { color: var(--good); }
+  main { padding: 22px clamp(16px, 4vw, 48px); max-width: 860px; }
+  .type-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; }
+  .type-head h2 { margin: 0; font-size: 24px; font-weight: 650; }
+  .card { border: 1px solid var(--line); border-radius: 12px; padding: 18px; background: var(--bg2); }
+  .cats { font-size: 18px; margin: 4px 0 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+  .play { font-size: 16px; padding: 8px 18px; }
+  .rate button { min-width: 88px; }
+  .rate button.good.on { border-color: var(--good); color: var(--good); }
+  .rate button.ok.on { border-color: var(--ok); color: var(--ok); }
+  .rate button.bad.on { border-color: var(--bad); color: var(--bad); }
+  .tags button { font-size: 13px; padding: 3px 9px; }
+  textarea { width: 100%; min-height: 54px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; }
+  .strip { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0; }
+  .strip button { width: 38px; padding: 6px 0; }
+  .strip button.good { border-color: var(--good); }
+  .strip button.ok { border-color: var(--ok); }
+  .strip button.bad { border-color: var(--bad); }
+  .strip button.current { background: rgba(255,255,255,.14); }
+  .fav { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
+  .fav .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .fav .chip { display: inline-flex; gap: 4px; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 3px; }
+  .fav .chip.chosen { border-color: var(--good); }
+  .fav .chip button { padding: 3px 8px; border: none; }
+  kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--mute); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Sound check-up · round 3</h1>
+  <span id="progress" class="mute small"></span>
+  <span class="grow"></span>
+  <span id="memory" class="mute small"></span>
+  <button id="export">Download ratings (JSON)</button>
+</header>
+<div class="layout">
+  <nav id="types"></nav>
+  <main id="main"><p class="mute">Loading…</p></main>
+</div>
+<script type="module">
+  // Round 3, the blind by-ear test (data/checkup/scripts/round3_pick.py picks
+  // the sounds; nothing here says which judge picked which). Rate each sound
+  // outright, no quota: Good, OK or Bad. After a Type, pick its favourite.
+  // Sounds render when played, at most 8 kept, each dropped 10 s after last use.
+  import { renderPatch } from "/src/audio/batch.js";
+  import { readPatch } from "/src/lib/patchFile.js";
+  import { typePhrase } from "/src/lib/phrases.js";
+  import { characterOptions, motionOptions, qualityOptions, synthTypeOptions } from "/src/lib/patchDefaults.js";
+
+  const keyShift = -7; // an octave down, rooted on C3, as in round 2
+  const storageKey = "foliage-checkup-3";
+  const ratingsList = [["good", "Good", "g"], ["ok", "OK", "o"], ["bad", "Bad", "b"]];
+  const tagList = [["notType", "Not its Type"], ["weakAxis", "Doesn't fit its categories"], ["quiet", "Too quiet"], ["loud", "Too loud"], ["harsh", "Harsh"], ["muddy", "Muddy"], ["thin", "Thin"], ["clicks", "Clicks"], ["long", "Too long"], ["short", "Too short"], ["great", "Keeper"]];
+  const label = (options, id) => options.find((o) => o.id === id)?.label ?? id;
+
+  const set = await (await fetch("/data/checkup/round3/set.json")).json();
+  const total = set.reduce((n, t) => n + t.sounds.length, 0);
+  const state = Object.assign({ ratings: {}, favourites: {} }, JSON.parse(localStorage.getItem(storageKey) || "{}"));
+  const save = () => localStorage.setItem(storageKey, JSON.stringify(state));
+  let typeIndex = 0;
+  let soundIndex = 0;
+  const firstOpen = set.findIndex((t) => t.sounds.some((s) => !state.ratings[s.id]?.rating));
+  if (firstOpen >= 0) {
+    typeIndex = firstOpen;
+    soundIndex = Math.max(0, set[typeIndex].sounds.findIndex((s) => !state.ratings[s.id]?.rating));
+  }
+
+  // ---- player ---------------------------------------------------------------
+  const maxKept = 8;
+  const keepSeconds = 10;
+  const renders = new Map(); // id -> Promise<AudioBuffer>
+  const lastUsed = new Map();
+  const queue = [];
+  let pumping = false;
+  let playing = null; // { id, source }
+  let context = null;
+
+  async function pump() {
+    if (pumping) return;
+    pumping = true;
+    while (queue.length) {
+      const job = queue.shift();
+      try {
+        const phrase = typePhrase(job.type).map((e) => ({ ...e, keys: e.keys.map((k) => k + keyShift) }));
+        const { buffer } = await renderPatch(readPatch(job.sound.patch), { phrase });
+        job.resolve(buffer);
+      } catch (error) {
+        job.reject(error);
+        renders.delete(job.sound.id);
+      }
+    }
+    pumping = false;
+  }
+
+  function rendered(type, sound, first = false) {
+    lastUsed.set(sound.id, Date.now());
+    if (!renders.has(sound.id)) {
+      while (renders.size >= maxKept) {
+        const oldest = [...lastUsed.entries()].filter(([id]) => renders.has(id) && id !== playing?.id).sort((a, b) => a[1] - b[1])[0];
+        if (!oldest) break;
+        forget(oldest[0]);
+      }
+      renders.set(sound.id, new Promise((resolve, reject) => {
+        const job = { type, sound, resolve, reject };
+        first ? queue.unshift(job) : queue.push(job);
+        pump();
+      }));
+    }
+    return renders.get(sound.id);
+  }
+
+  function forget(id) {
+    renders.delete(id);
+    lastUsed.delete(id);
+  }
+
+  setInterval(() => {
+    const now = Date.now();
+    for (const [id, at] of lastUsed) if (id !== playing?.id && now - at > keepSeconds * 1000) forget(id);
+  }, 2000);
+
+  function stop() {
+    if (playing) {
+      try { playing.source.stop(); } catch {}
+      playing = null;
+    }
+  }
+
+  async function play(type, sound) {
+    stop();
+    context ??= new AudioContext();
+    await context.resume();
+    const buffer = await rendered(type, sound, true);
+    stop();
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(context.destination);
+    source.onended = () => {
+      lastUsed.set(sound.id, Date.now());
+      if (playing?.source === source) playing = null;
+      draw();
+    };
+    playing = { id: sound.id, source };
+    source.start();
+    draw();
+  }
+
+  // ---- page -----------------------------------------------------------------
+  const typeDone = (t) => t.sounds.filter((s) => state.ratings[s.id]?.rating).length;
+  const current = () => set[typeIndex].sounds[soundIndex];
+  const entry = (id) => (state.ratings[id] ??= { rating: null, tags: [], comment: "" });
+
+  function go(t, s) {
+    typeIndex = t;
+    soundIndex = s;
+    const type = set[typeIndex];
+    // Get this sound and the next one ready.
+    rendered(type.type, current(), true);
+    const next = type.sounds[soundIndex + 1];
+    if (next) rendered(type.type, next);
+    draw();
+  }
+
+  function step(delta) {
+    const sounds = set[typeIndex].sounds;
+    let s = soundIndex + delta;
+    let t = typeIndex;
+    if (s >= sounds.length) {
+      if (t + 1 >= set.length) return;
+      t += 1;
+      s = 0;
+    } else if (s < 0) {
+      if (t === 0) return;
+      t -= 1;
+      s = set[t].sounds.length - 1;
+    }
+    go(t, s);
+  }
+
+  function rate(rating) {
+    const e = entry(current().id);
+    e.rating = rating;
+    e.at = Date.now();
+    save();
+    const sounds = set[typeIndex].sounds;
+    // Next unrated sound of this Type, if any; else stay for the favourite.
+    const next = sounds.findIndex((s, i) => i > soundIndex && !state.ratings[s.id]?.rating);
+    if (next >= 0) go(typeIndex, next);
+    else draw();
+  }
+
+  function draw() {
+    const rated = Object.values(state.ratings).filter((r) => r.rating).length;
+    document.getElementById("progress").textContent = `${rated} of ${total} rated · ${Object.keys(state.favourites).length} of ${set.length} favourites`;
+    document.getElementById("types").innerHTML = set.map((t, i) => {
+      const done = typeDone(t);
+      const cls = [i === typeIndex ? "current" : "", done === t.sounds.length && state.favourites[t.type] ? "done" : ""].join(" ");
+      return `<button class="${cls}" data-type="${i}"><span>${label(synthTypeOptions, t.type)}</span><span class="mute small">${done}/${t.sounds.length}</span></button>`;
+    }).join("");
+    const type = set[typeIndex];
+    const sound = current();
+    const e = state.ratings[sound.id] ?? { rating: null, tags: [], comment: "" };
+    const c = sound.categories;
+    const allRated = typeDone(type) === type.sounds.length;
+    document.getElementById("main").innerHTML = `
+      <div class="type-head"><h2>${label(synthTypeOptions, type.type)}</h2><span class="mute">Type ${typeIndex + 1} of ${set.length} · sound ${soundIndex + 1} of ${type.sounds.length}</span></div>
+      <div class="card">
+        <div class="cats">${label(characterOptions, c.character)} · ${label(motionOptions, c.motion)} · ${label(qualityOptions, c.quality)}</div>
+        <div class="row"><button class="play" id="play">${playing?.id === sound.id ? "■ Stop" : "▶ Play"}</button><span class="mute small"><kbd>Space</kbd> play · <kbd>G</kbd> <kbd>O</kbd> <kbd>B</kbd> rate · <kbd>←</kbd> <kbd>→</kbd> move</span></div>
+        <div class="row rate">${ratingsList.map(([id, name]) => `<button class="${id} ${e.rating === id ? "on" : ""}" data-rate="${id}">${name}</button>`).join("")}</div>
+        <div class="row tags">${tagList.map(([id, name]) => `<button class="${e.tags.includes(id) ? "on" : ""}" data-tag="${id}">${name}</button>`).join("")}</div>
+        <textarea id="comment" placeholder="Comment on this sound (optional)">${(e.comment ?? "").replace(/</g, "&lt;")}</textarea>
+      </div>
+      <div class="strip">${type.sounds.map((s, i) => `<button class="${state.ratings[s.id]?.rating ?? ""} ${i === soundIndex ? "current" : ""}" data-sound="${i}">${i + 1}</button>`).join("")}</div>
+      ${allRated ? `<div class="fav"><p><b>Your favourite ${label(synthTypeOptions, type.type).toLowerCase()}?</b> <span class="mute small">Play any to compare, then choose one.</span></p>
+        <div class="chips">${type.sounds.map((s, i) => `<span class="chip ${state.favourites[type.type] === s.id ? "chosen" : ""}"><button data-favplay="${i}">${playing?.id === s.id ? "■" : "▶"} ${i + 1}</button><button data-fav="${s.id}">${state.favourites[type.type] === s.id ? "★" : "☆"}</button></span>`).join("")}</div></div>` : ""}
+    `;
+  }
+
+  document.addEventListener("click", (event) => {
+    const b = event.target.closest("button");
+    if (!b) return;
+    const type = set[typeIndex];
+    if (b.id === "play") playing?.id === current().id ? (stop(), draw()) : play(type.type, current());
+    else if (b.id === "export") exportRatings();
+    else if (b.dataset.type) go(Number(b.dataset.type), 0);
+    else if (b.dataset.sound) go(typeIndex, Number(b.dataset.sound));
+    else if (b.dataset.rate) rate(b.dataset.rate);
+    else if (b.dataset.tag) {
+      const e = entry(current().id);
+      e.tags = e.tags.includes(b.dataset.tag) ? e.tags.filter((t) => t !== b.dataset.tag) : [...e.tags, b.dataset.tag];
+      save();
+      draw();
+    } else if (b.dataset.favplay) {
+      const s = type.sounds[Number(b.dataset.favplay)];
+      playing?.id === s.id ? (stop(), draw()) : play(type.type, s);
+    } else if (b.dataset.fav) {
+      state.favourites[type.type] = b.dataset.fav;
+      save();
+      draw();
+    }
+  });
+
+  document.addEventListener("input", (event) => {
+    if (event.target.id === "comment") {
+      entry(current().id).comment = event.target.value;
+      save();
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.target.tagName === "TEXTAREA") return;
+    const key = event.key.toLowerCase();
+    const type = set[typeIndex];
+    if (key === " ") {
+      event.preventDefault();
+      playing?.id === current().id ? (stop(), draw()) : play(type.type, current());
+    } else if (key === "arrowright") step(1);
+    else if (key === "arrowleft") step(-1);
+    else {
+      const r = ratingsList.find(([, , k]) => k === key);
+      if (r) rate(r[0]);
+    }
+  });
+
+  function exportRatings() {
+    const sounds = set.flatMap((t) => t.sounds.map((s) => ({ id: s.id, type: t.type, categories: s.categories, ...(state.ratings[s.id] ?? {}) })))
+      .filter((s) => s.rating || s.tags?.length || s.comment);
+    const out = { kind: "foliage-checkup", round: 3, phraseRoot: "C3", exportedAt: new Date().toISOString(), total, rated: sounds.filter((s) => s.rating).length, favourites: state.favourites, sounds };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: "application/json" }));
+    const a = Object.assign(document.createElement("a"), { href: url, download: `foliage-checkup-3-${new Date().toISOString().slice(0, 10)}.json` });
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  // Page memory, where the browser reports it.
+  setInterval(() => {
+    if (performance.memory) document.getElementById("memory").textContent = `page memory ${Math.round(performance.memory.usedJSHeapSize / 1e6)} MB · ${renders.size} kept`;
+  }, 2000);
+
+  go(typeIndex, soundIndex);
+</script>
+</body>
+</html>

@@ -163,6 +163,19 @@ function pushDrum(shaped, { character: more, quality: q }, characterDrum) {
   };
 }
 
+// A filter LFO moves the cutoff in Hz, so one deeper than the cutoff swings
+// it through 0 Hz: the filter slams shut and reopens on every dip, a click
+// each cycle (most of the Clicks tags in the check-up). Kept to 60% of the
+// cutoff at its lowest (where a sweep closes it, at the sweep's end), it
+// still sweeps an octave and more. Snares, frozen, keep theirs.
+const filterLfoShare = 0.6;
+function capFilterLfo(recipe) {
+  if (recipe.frozen || recipe.lfo?.target !== "filter") return recipe;
+  const closing = Math.min(0, ...(recipe.sweep?.routes ?? []).filter((route) => route.target === "filter").map((route) => route.amount));
+  const lowest = recipe.filter.cutoff * 2 ** closing;
+  return { ...recipe, lfo: { ...recipe.lfo, depth: Math.round(Math.min(recipe.lfo.depth, lowest * filterLfoShare) * 100) / 100 } };
+}
+
 /**
  * Rolls a new sound.
  *
@@ -463,7 +476,7 @@ function roll(patch, { categories, isLocked, tempo, picks }) {
     const filterRoll = Math.random();
     const specialFilter = filterRoll < formantChance ? "formant" : filterRoll < formantChance + combChance ? "comb" : null;
     // Hollow's bandpass never on a bass, which it would leave thin.
-    const forced = type === "bass" ? null : characterProfile.forceFilter;
+    const forced = type === "bass" || !chance(characterProfile.forceFilterChance ?? 1) ? null : characterProfile.forceFilter;
     nextFilterType = specialFilter || pick(forced || typeProfile.filter);
     setFilterEnabled(chance(0.95));
     setFilterType(nextFilterType);
@@ -508,16 +521,22 @@ function roll(patch, { categories, isLocked, tempo, picks }) {
     setIfUnlocked(setRelease, clamp(rand(...typeProfile.release), 0.01, 2), "group-envelope");
   }
 
-  // Guard against piercing sounds: pitched types don't get a narrow
-  // bandpass up high (thin and whistly), and resonance shrinks as the
-  // cutoff rises, since a resonant peak at 5-10 kHz is where ears hurt.
-  const thinBandpass = nextFilterType === "bandpass";
+  // Guard against piercing sounds: resonance shrinks as the cutoff rises,
+  // since a resonant peak at 5-10 kHz is where ears hurt. A bandpass on a
+  // pitched type is a broad one in the low mids (Q 0.7-2, 500-1800 Hz):
+  // the narrow ones (Q 4-13, up to 2.8 kHz) cut the body and left sounds
+  // thin or honky (check-up rounds 2-3).
+  const broadBandpass = nextFilterType === "bandpass";
   const rolledCutoff = drum ? filterCutoff : randInt(Math.min(...scaledCutoff), Math.max(...scaledCutoff));
-  const nextCutoff = isLocked("group-filter") ? filterCutoff : thinBandpass ? Math.min(rolledCutoff, 2800) : rolledCutoff;
+  const nextCutoff = isLocked("group-filter") ? filterCutoff : broadBandpass ? randInt(500, 1800) : rolledCutoff;
   if (!drum) setIfUnlocked(setFilterCutoff, nextCutoff, "group-filter");
   // Resonance is rolled in the filter type's own units (the profiles' numbers
   // are), then set in % (lib/resonance.js).
-  const nativeResonance = drum ? 0 : clamp(rand(typeProfile.resonance[0], Math.min(typeProfile.resonance[1], quality.filterResonanceCap), 1) + characterProfile.resonanceAdd, 0.1, maxNativeResonanceAt(nextCutoff));
+  const nativeResonance = drum
+    ? 0
+    : broadBandpass
+      ? rand(0.7, 2, 2)
+      : clamp(rand(typeProfile.resonance[0], Math.min(typeProfile.resonance[1], quality.filterResonanceCap), 1) + characterProfile.resonanceAdd, 0.1, maxNativeResonanceAt(nextCutoff));
   if (!drum) setIfUnlocked(setFilterResonance, resonanceFromNative(nextFilterType, nativeResonance), "group-filter");
 
   const allowedMotionTargets = motionProfile.targets.filter((target) => typeProfile.lfoTargets.includes(target) || target === "off");
@@ -619,8 +638,21 @@ function roll(patch, { categories, isLocked, tempo, picks }) {
   setIfUnlocked(setChorusDivision, pick(["4/1", "2/1", "1/1", "1/2", "1/4"]), "group-chorus");
 
   if (!drum && !isLocked("group-ott")) {
-    setOttEnabled(chance(quality.ottChance));
-    setOttDepth(rand(0.3, quality.ottDepthMax, 2));
+    // OTT sits on the master, after the Tone filter, so it brings back the
+    // high end Tone took off the grit: the more drive, crush and ring, the
+    // rarer and lighter it is (Harsh, Thin and Muddy leaned on that stack in
+    // the check-up).
+    const gritShare = clamp(grit - 0.3, 0, 1);
+    const ottOn = chance(quality.ottChance * (1 - 0.6 * gritShare));
+    setOttEnabled(ottOn);
+    setOttDepth(rand(0.3, Math.max(0.35, quality.ottDepthMax * (1 - 0.5 * gritShare)), 2));
+    // OTT lifts a reverb's tail up to the note's level: on a bass that read
+    // as "heavy reverb after" (bass with both was Bad 30%, with reverb alone
+    // 7%), so a squashed bass stays dry.
+    if (ottOn && type === "bass" && !isLocked("group-reverb")) {
+      setReverbEnabled(false);
+      setReverbMix(0);
+    }
   }
 
   // Modulators follow the categories: the motion LFO rolled above, and up
@@ -639,9 +671,12 @@ function roll(patch, { categories, isLocked, tempo, picks }) {
         lengthScale: typeData.shaperLength ?? 1,
         activeChance: baseChance * [1, 0.7, 0.5][index],
         oneShotsOnly: motionProfile.oneShotsOnly ?? false,
+        triplet: nextTarget !== "off" && /T$/.test(rolledLfoDivision ?? ""),
       })
     );
-    let generated = modulationFromRoll({ lfoTarget: nextTarget, lfoRate: rolledLfoRate, lfoDepth: rolledLfoDepth, lfoShape: rolledLfoShape, lfoDivision: rolledLfoDivision, shapers: rolledShapers });
+    // As for drums (capFilterLfo): a filter LFO stays under the cutoff.
+    const lfoDepth = nextTarget === "filter" ? Math.min(rolledLfoDepth, Math.round(nextCutoff * filterLfoShare)) : rolledLfoDepth;
+    let generated = modulationFromRoll({ lfoTarget: nextTarget, lfoRate: rolledLfoRate, lfoDepth, lfoShape: rolledLfoShape, lfoDivision: rolledLfoDivision, shapers: rolledShapers });
     // The motion LFO (lfo1, made first when there is one) runs free for
     // vibrato and gentle drifts, at the speed rolled for it whatever the
     // tempo; pitch wobbles mostly restart with each note, and leads and
@@ -696,13 +731,9 @@ function roll(patch, { categories, isLocked, tempo, picks }) {
         ? {
             target: nextTarget,
             rate: slow ? typeData.lfoMax : rolledLfoRate,
-            // A filter LFO deeper than the cutoff shuts the filter on every
-            // dip (a chop that clicks); kept a little under it, it sweeps.
             // Drones take Motion deeper, or Subtle and Vibrato go unheard.
-            // (Snares, frozen, keep theirs as it was.)
-            depth: Math.round(
-              Math.min(rolledLfoDepth * (typeData.lfoDepthScale ?? 1), nextTarget === "filter" && !drum.frozen ? drum.filter.cutoff * 0.9 : Infinity) * 100
-            ) / 100,
+            // (capFilterLfo keeps a filter LFO under the final cutoff.)
+            depth: Math.round(rolledLfoDepth * (typeData.lfoDepthScale ?? 1) * 100) / 100,
             shape: rolledLfoShape,
             division: typeData.lfoMax && rolledLfoDivision ? "1/4" : rolledLfoDivision,
             free: nextTarget === "pitch" || motionProfile.freeRunning,
@@ -715,7 +746,7 @@ function roll(patch, { categories, isLocked, tempo, picks }) {
       delay: effectOn.delay,
       chorus: effectOn.chorus,
     });
-    applyDrumRecipe(drumMore ? pushDrum(shaped, drumMore, characterProfile.drum) : shaped, setters, isLocked);
+    applyDrumRecipe(capFilterLfo(drumMore ? pushDrum(shaped, drumMore, characterProfile.drum) : shaped), setters, isLocked);
   }
 
   // Something has to sound. The layers above (or the recipe) always give

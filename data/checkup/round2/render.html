@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Round 2 renders</title>
+<p id="status">Starting…</p>
+<script type="module">
+  // Renders and measures every rated round 2 sound, silently, and posts each
+  // to the collector (scripts/server.py round2). Resumes where it left off.
+  import { renderPatch } from "/src/audio/batch.js";
+  import { measureRender } from "/src/audio/measures.js";
+  import { readPatch } from "/src/lib/patchFile.js";
+  import { typePhrase } from "/src/lib/phrases.js";
+  // Round 2 played every phrase an octave down (7 scale steps), rooted on C3.
+  // ?jobs=jobs-round1.json&shift=0 renders round 1's sounds as they were heard.
+  const params = new URLSearchParams(location.search);
+  const checkupKeyShift = Number(params.get("shift") ?? -7);
+  const jobsFile = params.get("jobs") ?? "jobs.json";
+
+  const status = document.getElementById("status");
+  const jobs = await (await fetch(`/data/checkup/round2/${jobsFile}`)).json();
+  const done = new Set(await (await fetch("http://127.0.0.1:8787/")).json());
+  let count = done.size;
+  const errors = [];
+  for (const job of jobs) {
+    if (done.has(job.id)) continue;
+    try {
+      const started = performance.now();
+      const patch = readPatch(job.patch);
+      const phrase = typePhrase(job.type).map((e) => ({ ...e, keys: e.keys.map((k) => k + checkupKeyShift) }));
+      const result = await renderPatch(patch, { phrase });
+      const measures = measureRender(result);
+      await fetch("http://127.0.0.1:8787/", { method: "POST", body: JSON.stringify({ id: job.id, variant: "full", duration: result.duration, measures, elapsed: Math.round(performance.now() - started) }) });
+      count++;
+    } catch (e) {
+      errors.push(`${job.id}: ${e.message}`);
+    }
+    status.textContent = `${count} / ${jobs.length}${errors.length ? ` · ${errors.length} errors` : ""}`;
+  }
+  status.textContent += " · finished";
+  window.__errors = errors;
+</script>

@@ -87,8 +87,8 @@ export const qualityProfiles = {
     filterResonanceCap: Infinity,
     glideMax: 0.35,
     chorusDepthMax: 16,
-    ottChance: 0.55,
-    ottDepthMax: 0.9,
+    ottChance: 0.45,
+    ottDepthMax: 0.75,
     modulatorChance: 0.4,
     distortion: null,
     drum: { driveAdd: 0.2, distortion: ["hardClip", "fuzz", "asymmetric"], distortionChance: 0.6, crush: 0.35, ring: 0.3, noise: 1, tone: 0.7, ott: 0.55, ottDepth: [0.4, 0.85] },
@@ -144,7 +144,9 @@ export const typeProfiles = {
     shaperLength: 0.75, spreadChance: 0, keytrack: [0, 40], velocityFilter: 0.4,
     oscOn: [true, true, 0.46, false, false],
     waves: ["sine", "saw", "square", "triangle"],
-    octave: [[-2, -1], [-1, -1], [-1, 0], [-1, -1]],
+    // The main layer stays at -1: basses that sat at -2 (C1 for a C3 key)
+    // had no body and were Bad a third of the time (check-up rounds 2-3).
+    octave: [[-1, -1], [-1, -1], [-1, 0], [-1, -1]],
     gain: { min: [0.18, 0.08], max: [0.5], cleanMax: [0.34] },
     attack: [0.001, 0.05, 3], decay: [0.03, 0.32, 3], sustain: [0.2, 0.85, 2], release: [0.03, 0.36, 2],
     filter: ["lowpass"], cutoff: [180, 2800], resonance: [0.2, 6], envelope: [0, 4800],
@@ -261,9 +263,11 @@ export const characterProfiles = {
     drum: { drive: 0.25, distortion: ["hardClip", "fuzz", "asymmetric"], noise: 1.2, more: { drive: 0.12, crush: 0.45, distortion: ["fuzz", "hardClip"] } },
   },
   hollow: {
-    waves: ["square", "triangle", "saw"], cutoffScale: 0.78, toneScale: 0.72, driveAdd: 0.04, resonanceAdd: 3.2,
+    waves: ["square", "triangle", "saw"], cutoffScale: 0.78, toneScale: 0.72, driveAdd: 0.04, resonanceAdd: 1.6,
     effectBias: { chorus: -0.04, ring: 0.1, reverb: 0.08 }, distortion: ["foldback", "asymmetric", "softClip"],
-    forceFilter: ["bandpass"],
+    // A broad bandpass on half its rolls (rollPatch keeps it low and wide);
+    // forced on every roll, its narrow band left sounds thin or honky.
+    forceFilter: ["bandpass"], forceFilterChance: 0.5,
     extraLayers: 0, jaggedWaves: false, fmChance: 0.06, syncChance: 0.05, formantChance: 0.18, combChance: 0.03,
     filterDriveChance: 0.15, noiseMax: 0.018,
     drum: { filter: 0.8, resonance: 2.5, decay: 0.85, ring: 0.15, more: { resonance: 1.5, ring: 0.15 } },

@@ -5,3 +5,13 @@ __pycache__/
 # A render in progress (gzip it when done).
 renders/*.jsonl
 renders/*.log
+# The render page's job list (round2/render.html), made from ratings.json.gz.
+round2/jobs.json
+# Rebuilt by scripts/round2.py.
+round2/analysis.json
+round2/models.json
+round2/models-all.json
+round3/score.json
+round3/issues.json
+round3/rolls-*.json
+round3/fix.json

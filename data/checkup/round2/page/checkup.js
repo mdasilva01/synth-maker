@@ -21,11 +21,18 @@ import { seededRandom } from "./randomizer/rollKit.js";
 
 export const checkupRound = 2;
 
-const allTypes = synthTypeOptions.map((option) => option.id);
+// Each Type's phrase (lib/phrases.js) is played an octave down from round
+// 1's, rooted on C3 instead of C4: keys are scale steps, 7 to an octave.
+export const checkupKeyShift = -7;
+export const checkupPhraseRoot = "C3";
+
+// Impact is left out of round 2 altogether.
+const allTypes = synthTypeOptions.map((option) => option.id).filter((type) => type !== "impact");
 export const drumTypes = synthTypeOptions.filter((option) => option.group === "Drums").map((option) => option.id);
-// Motion only scales these drums' pitch drop (they never get an LFO), so
-// they'd all sound alike across Motions.
-const motionlessDrums = ["kick", "clap", "hat", "rim", "tom"];
+// The Motion pass leaves out every drum, and the Zap FX:
+// Motion barely changes a hit (round 2 first left out only the five drums
+// that never get an LFO).
+const motionless = [...drumTypes, "zap"];
 
 const axisOptions = { character: characterOptions, motion: motionOptions, quality: qualityOptions };
 
@@ -36,7 +43,7 @@ export const checkupPasses = [
     note: "Each column has its own Motion and Quality",
   },
   {
-    id: "motion", label: "Motion", axis: "motion", options: motionOptions, types: allTypes.filter((type) => !motionlessDrums.includes(type)), seedBase: 200,
+    id: "motion", label: "Motion", axis: "motion", options: motionOptions, types: allTypes.filter((type) => !motionless.includes(type)), seedBase: 200,
     note: "Each column has its own Character and Quality",
   },
   {
@@ -63,7 +70,8 @@ export const columnNumber = (passId, seed) => seed - passOf(passId).seedBase;
 export function columnChoices(passId, type, seed) {
   const pass = passOf(passId);
   const index = seed - pass.seedBase - 1;
-  const typeIndex = allTypes.indexOf(type);
+  // From the full Type list, so leaving a Type out doesn't reshuffle the rest.
+  const typeIndex = synthTypeOptions.findIndex((option) => option.id === type);
   const choices = {};
   for (const axis of ["character", "motion", "quality"]) {
     if (axis === pass.axis) continue;
@@ -258,6 +266,7 @@ export function buildCheckupExport(ratings, comments = []) {
   return {
     kind: "foliage-checkup",
     round: checkupRound,
+    phraseRoot: checkupPhraseRoot,
     exportedAt: new Date().toISOString(),
     total: checkupTotal(),
     rated: sounds.filter((sound) => sound.rating).length,

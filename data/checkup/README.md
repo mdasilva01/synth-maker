@@ -64,3 +64,53 @@ cd data/checkup/scripts
 python analysis.py && python gen_page.py
 python score.py before-fixes after-fixes && python compare.py
 ```
+
+## Round 2 (December 2026)
+
+A second check-up, on its own page (since removed from the app; its code is in
+`round2/page/`). Each column drew its own other two choices instead of holding
+them plain, each pass had its own seeds (101–105, 201–205, 301–305), drums got
+3 columns and everything else 5, and every phrase was played an octave down
+(rooted on C3). The Motion pass left out every drum and Zap. Rows were rated on
+a quota: 1 Good, 3 OK, 1 Bad of 5, and 1-1-1 of 3, so a rating says where a
+sound stands in its row, not how good it is outright.
+
+- **`round2/ratings.json.gz`**: the 1,157 rated sounds, each with the patch that
+  was heard. 119 (Zap, Impact, and the Motion and Quality drones) were rated
+  before an indexing bug was fixed; their patches are the re-rolled ones the
+  rating heard, marked `repatched`.
+- **`round2/export-raw.json.gz`**: the page's export as downloaded, untouched.
+- **`renders/round2.jsonl.gz`**: each rated sound rendered through the engine
+  (`src/audio/batch.js`) and measured (`src/audio/measures.js`), playing its
+  Type's phrase an octave down, as heard.
+- **`scripts/round2.py`** writes `round2/analysis.json`: within-row Good vs Bad
+  and passable vs Bad for every measure and setting, per Type, per group and
+  overall. It covers:
+  - sign-flip permutation tests with Benjamini–Hochberg; pooled results flip each pass of a Type as one unit;
+  - near-duplicates (sounds of one column that measure almost alike) counted as one sound;
+  - column consistency: whether one column won every row;
+  - tags against the measures they name.
+- **`scripts/round2_page.py`** builds the findings page, `docs/checkup/round2.html`.
+- **`scripts/models.py`** fits the rating models on both rounds and tests them on held-out passes and seeds, against the old judge and chance. It writes `round2/models.json` (six core measures) and, with `FEATS=all`, `round2/models-all.json`. **`scripts/models_page.py`** builds `docs/checkup/models.html`: a scoreboard, confusion tables and the kinds of misses.
+- **`round2/render.html`** renders again: start `server.py round2`, write
+  `round2/jobs.json` (each sound's `id`, `type` and `patch` from the ratings),
+  and open the page on the dev server (`/data/checkup/round2/render.html`).
+
+```bash
+cd data/checkup/scripts
+python round2.py && python round2_page.py
+python models.py && FEATS=all python models.py && python models_page.py
+```
+
+## Round 3: the by-ear test (December 2026)
+
+A blind test of the rating judges on fresh rolls. Rated outright (Good, OK or
+Bad, no quota), with a favourite picked per Type.
+
+- **`round3/roll.mjs`** rolls 30 fresh sounds per Type (no Impact), seeds 3001 and up, each with a random Character, Motion and Quality as a free Randomize would: `round3/rolls.json`.
+- **`renders/round3.jsonl.gz`**: every roll rendered and measured (`round2/render.html?jobs=../round3/rolls.json`, collector `server.py round3`).
+- **`scripts/round3_pick.py`** scores every roll with the old judge and the new one (`models.py`'s "both, centred on categories", fitted on all of rounds 1 and 2), and per Type picks each judge's top 3, the bottom 3 by both, and 3 at random. It writes `round3/picks.json` (who picked what, ranks, scores) and `round3/set.json` (the blind set the page plays: no roles).
+- **`round3/rate.html`** is the rating page, dev-only (not part of the app). Open `/data/checkup/round3/rate.html` on the dev server. Ratings stay in the browser's localStorage until downloaded.
+- **`round3/ratings.json.gz`**: your blind ratings, as downloaded. **`scripts/round3_score.py`** scores both judges against them and builds `docs/checkup/round3.html`.
+- **`scripts/issues.py`** traces each recurring tag (Thin, Muddy, Harsh, Clicks, Quiet, Short) to the settings and measures behind it, across all three rounds, and writes `round3/issues.json`. The write-up, with the causes checked against the randomizer's code, is `docs/checkup/issues.html`.
+- **`round3/roll.mjs fix`** rolls round 3's seeds again with the current code (`round3/rolls-fix.json`, ids `r3fix:…`), rendered to `renders/round3fix.jsonl` (`round2/render.html?jobs=../round3/rolls-fix.json`, collector `server.py round3fix`). **`scripts/round3_fix.py`** compares them with the rated rolls (risky settings, measure shifts, the new judge) and writes `round3/fix.json`; the results are in `docs/checkup/issues.html` under "What changed".

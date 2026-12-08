@@ -34,7 +34,6 @@ import {
   Box,
   MoreHorizontal,
   Heart,
-  ListChecks,
 } from "lucide-react";
 import "./App.css";
 import { usePatchHistory } from "./state/usePatchHistory.js";
@@ -2271,10 +2270,6 @@ function App() {
                     <Download size={14} />
                     {isExporting ? `Exporting… ${Math.round(exportProgress * 100)}%` : "Export for Logic"}
                   </button>
-                  <a className="export-button" href="checkup.html" target="_blank" rel="noopener" title="Rate Randomize's sounds, one choice at a time (opens in a new tab)">
-                    <ListChecks size={14} />
-                    Sound check-up
-                  </a>
                 </div>
               )}
               <input

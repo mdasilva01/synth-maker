@@ -373,11 +373,13 @@ const shaperTargets = {
   morph: { maxDepth: 100, step: 1 },
 };
 
-function depthFor(target, mode, quality) {
+function depthFor(target, mode, quality, type) {
   const intensity = { clean: 0.55, balanced: 0.8, industrial: 1.1 }[quality] ?? 0.8;
   const ranges = {
-    // Pitch loops stay shallow so chords don't clash; one-shots can dive.
-    pitch: mode === "once" ? [3, 14] : [0.2, 1],
+    // Pitch loops stay shallow so chords don't clash. One-shots dive on a
+    // bass; on a lead or pluck they're a small scoop into the note, since
+    // drops of 4 semitones and more (a laser "pew") were mostly rated Bad.
+    pitch: mode === "once" ? (type === "bass" ? [3, 14] : [0.5, 3]) : [0.2, 1],
     filter: [0.6, 3],
     amp: [45, 100],
     drive: [3, 12],
@@ -393,7 +395,10 @@ function depthFor(target, mode, quality) {
 // lengths stretched by `lengthScale` (the Type's `shaperLength`). With
 // `oneShotsOnly` (Still) it never loops: a type with no one-shot ideas
 // gets no shaper.
-export function rollShaper(slot, { type, quality, motionId, motionRate, lengthScale = 1, activeChance, oneShotsOnly = false }) {
+// `triplet`: the Motion LFO runs on a triplet beat, so synced shapers do too;
+// otherwise they keep to straight beats (a triplet against a straight LFO
+// made a rhythm that never settles: "weird rhythm", "moves weirdly").
+export function rollShaper(slot, { type, quality, motionId, motionRate, lengthScale = 1, activeChance, oneShotsOnly = false, triplet = false }) {
   if (Math.random() >= activeChance) return { ...slot, enabled: false };
 
   const ideas = (shaperIdeasByType[type] || shaperIdeasByType.lead).filter((option) => !oneShotsOnly || option.mode === "once");
@@ -408,7 +413,9 @@ export function rollShaper(slot, { type, quality, motionId, motionRate, lengthSc
   // slower sweeps sometimes do.
   const rhythmic = idea.target === "amp" || idea.target === "drive";
   const sync = idea.mode === "loop" && !growl && Math.random() < (rhythmic ? 0.85 : 0.5);
-  const division = rhythmic ? pick(["1/16", "1/8", "1/8T", "1/16T", "1/8"]) : pick(["1/4", "1/2", "1/1", "1/8", "1/4D"]);
+  const division = triplet
+    ? pick(rhythmic ? ["1/16T", "1/8T", "1/8T", "1/16T", "1/8T"] : ["1/4T", "1/4T", "1/8T", "1/4T", "1/8T"])
+    : pick(rhythmic ? ["1/16", "1/8", "1/16", "1/16", "1/8"] : ["1/4", "1/2", "1/1", "1/8", "1/4"]);
 
   return {
     ...slot,
@@ -419,7 +426,7 @@ export function rollShaper(slot, { type, quality, motionId, motionRate, lengthSc
     division,
     rate: Number(Math.min(80, Math.max(0.1, rate)).toFixed(2)),
     length: Number(Math.min(4, Math.max(0.02, baseLength * lengthScale)).toFixed(3)),
-    depth: depthFor(idea.target, idea.mode, quality),
+    depth: depthFor(idea.target, idea.mode, quality, type),
     shape: rollPresetShape(shapePresetFor(idea.target, idea.mode, quality), idea.mode),
   };
 }

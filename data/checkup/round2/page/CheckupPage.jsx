@@ -5,6 +5,7 @@ import {
   checkupPasses,
   checkupProgress,
   checkupRatings,
+  checkupKeyShift,
   checkupRound,
   checkupScope,
   checkupScopeLabel,
@@ -69,7 +70,8 @@ async function pump() {
   while (queue.length) {
     const job = queue.shift();
     try {
-      const { buffer } = await renderPatch(job.sound.patch, { phrase: typePhrase(job.sound.type) });
+      const phrase = typePhrase(job.sound.type).map((event) => ({ ...event, keys: event.keys.map((key) => key + checkupKeyShift) }));
+      const { buffer } = await renderPatch(job.sound.patch, { phrase });
       job.resolve(buffer);
     } catch (error) {
       renders.delete(job.sound.id);

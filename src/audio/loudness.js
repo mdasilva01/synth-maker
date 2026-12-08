@@ -63,6 +63,34 @@ export function measureLoudnessDb(buffer) {
   return measureGatedRmsDb({ numberOfChannels: channels.length, getChannelData: (c) => channels[c] });
 }
 
+// The level calibration levels by (render.js, weighting "k"): K-weighted
+// like measureLoudnessDb, but the loudest 400 ms window (momentary loudness,
+// BS.1770) instead of a gated average. On a held sound the two agree; a short
+// or peaky hit (a closed hat, a clap) reads quieter, as it sounds, so it gets
+// more of a lift. The gated average read such hits as loud as a held tone, and
+// in the check-up they came out about 1 SD quieter than their Type.
+export function measureMomentaryLoudnessDb(buffer, windowSeconds = 0.4) {
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => kWeight(buffer.getChannelData(c), buffer.sampleRate));
+  const length = channels[0]?.length ?? 0;
+  const window = Math.min(length, Math.round(windowSeconds * buffer.sampleRate));
+  if (window === 0) return null;
+  // Mean square across channels, per sample, then a sliding sum.
+  const power = new Float64Array(length);
+  channels.forEach((data) => {
+    for (let i = 0; i < length; i++) power[i] += (data[i] * data[i]) / channels.length;
+  });
+  let sum = 0;
+  for (let i = 0; i < window; i++) sum += power[i];
+  let loudest = sum;
+  for (let i = window; i < length; i++) {
+    sum += power[i] - power[i - window];
+    if (sum > loudest) loudest = sum;
+  }
+  const meanSquare = loudest / window;
+  if (meanSquare < 1e-10) return null;
+  return 10 * Math.log10(meanSquare);
+}
+
 export function measureGatedRmsDb(buffer) {
   let peak = 0;
 

@@ -222,7 +222,8 @@ function buildRecipe(type, mode) {
 
   if (type === "hat") {
     const variant = pick(["closed", "closed", "open", "noisy", "tick"]);
-    const decay = variant === "open" ? roll(0.25, 0.6) : variant === "tick" ? roll(0.025, 0.045) : roll(0.03, 0.09);
+    // Closed hats and ticks at 30-50 ms came out short and quiet.
+    const decay = variant === "open" ? roll(0.25, 0.6) : variant === "tick" ? roll(0.035, 0.06) : roll(0.05, 0.11);
     const noisy = variant === "noisy";
     return {
       // Square waves ring-modulated at an inharmonic ratio: the clangorous,
@@ -289,7 +290,9 @@ function buildRecipe(type, mode) {
       };
     }
     const stick = variant === "stick";
-    const decay = stick ? roll(0.012, 0.03) : roll(0.025, 0.06);
+    // Longer than they were (12-30 ms for a stick): rims were the Type you
+    // most often tagged Short.
+    const decay = stick ? roll(0.03, 0.055) : roll(0.04, 0.08);
     return {
       variant,
       oscillators: [layer({ type: "triangle", octave: stick ? 2 : 1, detune: roll(-40, 40, 0), gain: 0.45 }), layer({ type: "sine", octave: 2, detune: roll(-50, 50, 0), gain: 0.2 })],

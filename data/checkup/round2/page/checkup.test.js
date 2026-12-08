@@ -47,7 +47,7 @@ test("a sound is the same every time", () => {
 });
 
 test("the total and the export", () => {
-  assert.equal(checkupTotal(), 1290);
+  assert.equal(checkupTotal(), 1106);
   const id = "quality:kick:industrial:302";
   const out = buildCheckupExport({ [id]: { rating: "good", tags: ["great"], fingerprint: fingerprintOf(checkupSound("quality", "kick", "industrial", 302).patch) } }, [
     { id: "c1", scope: id, text: "nice", at: 0 },

@@ -44,13 +44,16 @@ function build(kind, grit) {
       reverbDecayFloor: 1.2,
     };
     if (variant === "noise") {
-      // A band of noise opening and climbing, a quiet sine under it.
+      // A band of noise opening and climbing, over a sine and a triangle
+      // climbing an octave with it (quieter, it came out as pure noise).
       return {
         ...base,
         variant: "noise wash",
-        oscillators: [layer({ type: "sine", octave: 0, gain: roll(0.04, 0.08, 2) })],
-        sweep: sweep([{ target: "filter", amount: roll(3.5, 4.5, 2) }, { target: "noiseColor", amount: roll(3.5, 4.5, 2) }]),
-        filter: { enabled: true, type: "bandpass", cutoff: logRoll(300, 600), resonance: roll(2, 4, 1) },
+        oscillators: [layer({ type: "sine", octave: 0, gain: roll(0.14, 0.2, 2) }), layer({ type: "triangle", octave: 1, gain: roll(0.04, 0.08, 2) })],
+        sweep: sweep([{ target: "filter", amount: roll(3.5, 4.5, 2) }, { target: "noiseColor", amount: roll(3.5, 4.5, 2) }, { target: "pitch", amount: 12 }]),
+        // The noise has its own band; the main filter is a lowpass, so the
+        // tones under it keep their body.
+        filter: { enabled: true, type: "lowpass", cutoff: logRoll(300, 600), resonance: roll(0.7, 2, 1) },
         noise: { enabled: true, level: roll(0.26, 0.3), filterType: "bandpass", color: logRoll(300, 600), resonance: roll(2, 4, 1), snap: "off", decay: 0 },
         drive: driveOf(0.02, 0.1),
         reverb: roll(0.3, 0.45, 2),
@@ -114,11 +117,13 @@ function build(kind, grit) {
       reverbDecayFloor: 1.5,
     };
     if (variant === "noise") {
+      // A wash of noise closing down over a sine falling an octave (with no
+      // tone under it, it came out as pure noise).
       return {
         ...base,
         variant: "noise wash",
-        oscillators: [],
-        sweep: { shape: drop, division: length, routes: [{ target: "filter", amount: -roll(3.5, 4.5, 2) }, { target: "noiseColor", amount: -roll(3, 4, 2) }] },
+        oscillators: [layer({ type: "sine", octave: 0, gain: roll(0.16, 0.24, 2) }), layer({ type: "triangle", octave: 1, gain: roll(0.04, 0.08, 2) })],
+        sweep: { shape: drop, division: length, routes: [{ target: "filter", amount: -roll(3.5, 4.5, 2) }, { target: "noiseColor", amount: -roll(3, 4, 2) }, { target: "pitch", amount: -12 }] },
         filter: { enabled: true, type: "lowpass", cutoff: logRoll(8000, 12000), resonance: roll(1, 2.5, 1) },
         noise: { enabled: true, level: roll(0.26, 0.3), filterType: "bandpass", color: logRoll(5000, 8000), resonance: roll(1, 2, 1), snap: "off", decay: 0 },
         drive: driveOf(0.02, 0.08),
@@ -314,13 +319,16 @@ function build(kind, grit) {
     };
   }
   if (variant === "wind") {
-    // Resonant noise sweeping like wind, a low sine for a floor.
+    // Resonant noise sweeping like wind, a low sine and a soft triangle for
+    // a floor. The noise has its own band; the main filter is a gentle
+    // lowpass, so the floor keeps its body (a narrow bandpass on everything
+    // left it thin).
     return {
       ...base,
       variant: "wind",
-      oscillators: [layer({ type: "sine", octave: -1, gain: roll(0.08, 0.14, 2) })],
+      oscillators: [layer({ type: "sine", octave: -1, gain: roll(0.14, 0.2, 2) }), layer({ type: "triangle", octave: 0, gain: roll(0.04, 0.08, 2) })],
       sweep: { shape: swell, division: length, routes: [{ target: "amp", amount: 100 }, { target: "noiseColor", amount: roll(1.5, 2.5, 2) }] },
-      filter: { enabled: true, type: "bandpass", cutoff: logRoll(600, 1600), resonance: roll(3, 6, 1) },
+      filter: { enabled: true, type: "lowpass", cutoff: logRoll(1500, 3000), resonance: roll(0.7, 1.5, 1) },
       noise: { enabled: true, level: roll(0.2, 0.28), filterType: "bandpass", color: logRoll(500, 1500), resonance: roll(4, 8, 1), snap: "off", decay: 0 },
       drive: { enabled: false, amount: 0, type: "softClip" },
       tone: logRoll(6000, 10000),
@@ -345,11 +353,14 @@ function build(kind, grit) {
     };
   }
   if (variant === "shimmer") {
-    // Saws an octave and two up, wide and bright, in a big room.
+    // Saws an octave and two up, wide and bright, in a big room, over a
+    // sine on the note (without it, Shimmer had no body and was the drone
+    // most often rated Bad).
     return {
       ...base,
       variant: "shimmer",
       oscillators: [
+        layer({ type: "sine", octave: 0, gain: roll(0.14, 0.2, 2) }),
         layer({ type: "saw", octave: 1, gain: roll(0.1, 0.16, 2), unison: Math.round(uniform(5, 8)), unisonSpread: Math.round(uniform(30, 55)) }),
         layer({ type: "triangle", octave: 2, gain: roll(0.05, 0.1, 2), unison: Math.round(uniform(2, 4)), unisonSpread: Math.round(uniform(20, 40)) }),
       ],

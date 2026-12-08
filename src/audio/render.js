@@ -9,7 +9,7 @@ import {
   voiceOutputGain,
 } from "./engine.js";
 import { loadWorklets } from "./worklets.js";
-import { calibrationMidiNotes, getCalibrationCorrectionDb, measureGatedRmsDb, measureLoudnessDb } from "./loudness.js";
+import { calibrationMidiNotes, getCalibrationCorrectionDb, measureGatedRmsDb, measureMomentaryLoudnessDb } from "./loudness.js";
 import { normalizeAudioBuffer } from "./wav.js";
 import { clamp } from "../lib/helpers.js";
 import { midiToFrequency } from "../lib/notes.js";
@@ -52,7 +52,7 @@ export async function renderSound(sound, { baseFrequency, durationSeconds = 2.5,
 }
 
 // Per-pitch loudness corrections for a sound (see getCalibratedGain).
-// `weighting: "k"` measures loudness as heard (see measureLoudnessDb);
+// `weighting: "k"` measures loudness as heard (see measureMomentaryLoudnessDb);
 // "rms" is the plain signal level. All four pitches render together in one
 // offline context, each through its own effects bus into its own pair of
 // channels: every offline context starts a worklet thread whose memory the
@@ -110,7 +110,7 @@ export async function measureSoundCalibration(sound, { leveler = true, weighting
     const pitch = new AudioBuffer({ length, numberOfChannels: 2, sampleRate });
     pitch.copyToChannel(rendered.getChannelData(index * 2), 0);
     pitch.copyToChannel(rendered.getChannelData(index * 2 + 1), 1);
-    const measured = weighting === "k" ? measureLoudnessDb(pitch) : measureGatedRmsDb(pitch);
+    const measured = weighting === "k" ? measureMomentaryLoudnessDb(pitch) : measureGatedRmsDb(pitch);
     // Rendered at the live output gain; read as if at unity, as before.
     return { midi, db: getCalibrationCorrectionDb(measured === null ? null : measured - 20 * Math.log10(voiceOutputGain)) };
   });
