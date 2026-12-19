@@ -1,0 +1,21 @@
+not in the vectors: downlifter, supersaw
+bee          sharpened: swarm 0.75, drone 0.15, buzzy 0.01
+             blend:     swarm 0.33, drone 0.16, sine 0.08, buzzy 0.07, sub drop 0.06, balanced 0.06
+angry bee    sharpened: swarm 0.78, drone 0.08, fuzz 0.02, buzzy 0.02, dark rumble 0.01
+             blend:     swarm 0.35, drone 0.12, sine 0.10, dark 0.08, fuzz 0.08, neutral 0.05
+mosquito     sharpened: swarm 0.41, metallic 0.09, noise wash 0.09, bass 0.06, pulse 0.04
+             blend:     swarm 0.27, metallic 0.11, bass 0.10, saw bed 0.09, noise wash 0.06, foldback 0.06
+buzzing      sharpened: buzzy 0.79, swarm 0.07, drone 0.04, fuzz 0.03, pulse 0.02
+             blend:     buzzy 0.23, swarm 0.15, piercing 0.11, drone 0.09, fuzz 0.07, pulse 0.07
+whine        sharpened: noise wash 0.26, fuzz 0.13, drone 0.11, dark rumble 0.07, vibrato 0.06
+             blend:     noise wash 0.14, drone 0.11, vibrato 0.11, fuzz 0.08, hollow 0.07, wobble 0.06
+siren        sharpened: noise wash 0.15, wind 0.10, piercing 0.08, dark rumble 0.07, soft clip 0.06
+             blend:     piercing 0.11, noise wash 0.10, wind 0.09, tape stop 0.08, triangle 0.08, dreamy 0.06
+thunder      sharpened: dark rumble 0.64, wind 0.07, noise wash 0.07, piercing 0.03, wobble 0.02
+             blend:     dark rumble 0.23, wind 0.15, piercing 0.11, saw 0.08, wobble 0.07, unison 0.07
+church bell  sharpened: square 0.28, hollow 0.14, glass 0.05, unison 0.05, noise wash 0.03
+             blend:     square 0.17, hollow 0.14, unison 0.10, still 0.10, glass 0.05, riser 0.05
+rain         sharpened: wind 0.86, noise wash 0.06, dark rumble 0.03, warm 0.01
+             blend:     wind 0.29, saw fall 0.12, warm 0.10, noise wash 0.10, dark rumble 0.08, thick 0.07
+grumbly      sharpened: buzzy 0.60, foldback 0.16, dreamy 0.09, wobble 0.02, warm 0.02
+             blend:     buzzy 0.22, foldback 0.19, dreamy 0.15, wobble 0.09, pluck 0.07, still 0.07

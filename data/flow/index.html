@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Flow test: Chaos to a word</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredericka+the+Great&family=Inter:wght@400;500;600;700&display=swap" />
+<style>
+  :root {
+    --bg: #06140d; --panel: rgba(13, 30, 20, 0.85); --panel-2: rgba(5, 16, 10, 0.6);
+    --border: rgba(212, 120, 56, 0.22); --text: #eef3e6; --muted: rgba(226, 236, 214, 0.58);
+    --accent: #d47838; --gold: #d5a369; --leaf: #7fb07a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: radial-gradient(circle at 30% 0%, #10281a, var(--bg) 60%) fixed; color: var(--text); font: 14px/1.45 Inter, system-ui, sans-serif; min-height: 100vh; }
+  main { max-width: 1520px; margin: 0 auto; padding: 28px 20px 60px; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; margin-bottom: 18px; }
+  h1 { font: 400 2rem "Fredericka the Great", serif; color: var(--accent); margin: 0 0 6px; }
+  .lede { color: var(--muted); max-width: 640px; margin: 0; }
+  .controls { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .controls label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); display: flex; gap: 8px; align-items: center; }
+  select { font: 500 0.85rem Inter, sans-serif; text-transform: none; letter-spacing: 0; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+  [hidden] { display: none !important; }
+  select:focus { outline: none; border-color: var(--accent); }
+  #status { color: var(--muted); font-size: 0.78rem; min-height: 1.2em; }
+  #status.busy::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--accent); animation: pulse 0.9s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.25; } }
+
+  .legend { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; color: var(--muted); font-size: 0.75rem; margin: 0 0 18px; padding: 10px 16px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px; }
+  .legend b { color: var(--text); font-weight: 600; }
+  .legend .scale { display: inline-block; width: 90px; height: 6px; border-radius: 99px; background: linear-gradient(90deg, #3d5244, var(--accent)); vertical-align: middle; margin: 0 6px; }
+
+  .group-title { font: 700 0.72rem Inter, sans-serif; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold); margin: 26px 0 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(70px + (var(--stops, 6) + 1) * 38px)), 1fr)); gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px 12px; transition: border-color 0.2s; }
+  .card:has(.is-playing) { border-color: rgba(212, 120, 56, 0.6); }
+  .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+  .card h2 { font: 600 1.15rem Inter, sans-serif; text-transform: capitalize; margin: 0; }
+  .score { font-size: 0.72rem; color: var(--muted); text-align: right; }
+  .shuffle { font: 600 0.7rem Inter, sans-serif; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; cursor: pointer; align-self: center; }
+  .shuffle:hover:not(:disabled) { border-color: var(--accent); }
+  .shuffle:disabled { opacity: 0.6; cursor: progress; }
+  .card-head .score { margin-left: auto; }
+  #tables .card { max-width: 860px; margin: 0 auto; }
+  #word, #type { font: 600 1.05rem Inter, sans-serif; text-transform: capitalize; }
+  #type { font-size: 0.9rem; }
+  .chip.type { border-color: var(--accent); }
+  .say { display: flex; gap: 8px; margin-bottom: 12px; }
+  .say input { flex: 1; font: 0.95rem Inter, sans-serif; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px; padding: 8px 16px; }
+  .say input:focus { outline: none; border-color: var(--accent); }
+  .say button { font: 600 0.8rem Inter, sans-serif; color: #fff; background: var(--accent); border: 0; border-radius: 999px; padding: 8px 18px; cursor: pointer; }
+  .say button:disabled { opacity: 0.6; cursor: progress; }
+  .mix { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+  .chip { font-size: 0.75rem; color: var(--muted); background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; text-transform: capitalize; }
+  .chip b { color: var(--text); font-weight: 600; }
+  .score strong { color: var(--accent); font-size: 0.95rem; }
+
+  /* The judge's P(word) at each stop, as a little climb. */
+  .climb { display: grid; grid-template-columns: 34px repeat(var(--stops, 6), 1fr) 1fr; gap: 6px; align-items: end; height: 44px; margin: 22px 0 4px; }
+  .climb .bar { position: relative; border-radius: 4px 4px 1px 1px; background: linear-gradient(180deg, var(--accent), rgba(212, 120, 56, 0.35)); min-height: 2px; }
+  .climb .bar.real { background: repeating-linear-gradient(135deg, rgba(127, 176, 122, 0.75) 0 4px, rgba(127, 176, 122, 0.35) 4px 8px); }
+  .climb .bar span { position: absolute; top: -15px; left: 0; right: 0; text-align: center; font-size: 0.62rem; color: var(--muted); }
+  .labels { display: grid; grid-template-columns: 34px repeat(var(--stops, 6), 1fr) 1fr; gap: 6px; font-size: 0.66rem; color: var(--muted); text-align: center; margin-bottom: 10px; }
+  .labels .real { color: var(--leaf); }
+
+  /* One row per Chaos roll: a track of stops from the roll to the word. */
+  .path { display: grid; grid-template-columns: 34px repeat(var(--stops, 6), 1fr) 1fr; gap: 6px; align-items: center; position: relative; padding: 3px 0; }
+  .path .roll { font-size: 0.7rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .path::before { content: ""; position: absolute; left: 50px; right: calc((100% - 34px) / (var(--stops, 6) + 1) + 18px); top: calc(50% - 7px); height: 2px; background: linear-gradient(90deg, rgba(226, 236, 214, 0.12), rgba(212, 120, 56, 0.5)); border-radius: 2px; z-index: 0; }
+  .cell { display: flex; flex-direction: column; align-items: center; gap: 2px; position: relative; z-index: 1; }
+  .p { font-size: 0.62rem; font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--gold) calc(var(--p) * 100%), rgba(226, 236, 214, 0.4)); font-weight: calc(400 + var(--p) * 300); }
+  .stop { position: relative; z-index: 1; justify-self: center; width: 30px; height: 30px; padding: 0; border-radius: 50%; cursor: pointer; font: 600 0.62rem Inter, sans-serif; color: #fff;
+    border: 1.5px solid color-mix(in srgb, var(--accent) calc(var(--t) * 100%), #50685a); background: color-mix(in srgb, #c4652a calc(var(--t) * 100%), #1c3326); transition: transform 0.12s, box-shadow 0.2s; }
+  .stop.past { border-style: dashed; border-color: var(--gold); background: color-mix(in srgb, #c4652a 70%, #6b3a12); }
+  .stop:hover { transform: scale(1.12); box-shadow: 0 0 0 4px rgba(212, 120, 56, 0.15); }
+  .stop.is-playing { transform: scale(1.15); border-color: var(--gold); box-shadow: 0 0 0 5px rgba(213, 163, 105, 0.25), 0 0 18px rgba(212, 120, 56, 0.6); animation: ring 1s ease-in-out infinite; }
+  .stop.is-loading { opacity: 0.55; }
+  .loading { min-height: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; margin-top: 6px; border: 1px dashed var(--border); border-radius: 12px; background: var(--panel-2); }
+  .loading .what { font-size: 0.9rem; color: var(--text); }
+  .loading .what b { color: var(--accent); text-transform: capitalize; }
+  .loading .bar-track { width: min(360px, 70%); height: 6px; border-radius: 3px; background: rgba(226, 236, 214, 0.1); overflow: hidden; }
+  .loading .bar-fill { width: 0; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--accent), var(--gold)); transition: width 0.3s; }
+  .loading .count { font-size: 0.72rem; color: var(--muted); }
+  .cell .p { white-space: nowrap; }
+  .stop.best { background: var(--gold); border: 2px solid #fff3; color: #2a1a08; box-shadow: 0 0 10px rgba(213, 163, 105, 0.5); }
+  @keyframes ring { 50% { box-shadow: 0 0 0 8px rgba(213, 163, 105, 0.08), 0 0 18px rgba(212, 120, 56, 0.4); } }
+  footer { margin-top: 34px; color: var(--muted); font-size: 0.72rem; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>From Chaos to a word</h1>
+      <p class="lede">Pick a type and a word: each row starts from one Chaos roll and walks toward it. Every setting moves, modulation included.
+      Stop early for something stranger; go the whole way for the word itself; keep going past it (dashed) for more of the word.</p>
+    </div>
+    <div class="controls">
+      <label>Run <select id="run"></select></label>
+      <div id="status" class="busy">Loading…</div>
+    </div>
+  </header>
+  <div class="legend">
+    <span><b>Circles</b> are stops along the walk: Chaos <span class="scale"></span> word. Click to play, again to stop.</span>
+    <span><b>Numbers</b> under each circle are the judge's score for that one sound. <b>Bars</b> are the average over 500 Chaos rolls; <span style="color: var(--leaf)">striped</span> is real Randomize rolls of it.</span>
+    <span><b>Shuffle</b> walks 50 brand-new Chaos rolls to the word, the judge scores each every 5% from 90% to 125%, and the 3 with the best spot anywhere in there stay (each circle still plays its own stop); <b>typing</b> a sentence does the same toward a weighted mix of all the words (scores: the judge's weighted average).</span>
+  </div>
+  <div id="tables"></div>
+  <footer>Every sound plays the audit's phrase: a quick run, a held note, a held chord.</footer>
+</main>
+<script type="module" src="./listen.js"></script>
+</body>
+</html>

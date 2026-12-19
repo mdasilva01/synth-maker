@@ -1,0 +1,185 @@
+{
+  "bright": [
+    "bright",
+    "brightness",
+    "brighten",
+    "brightly"
+  ],
+  "buzzy": [
+    "buzzy",
+    "buzz",
+    "buzzing",
+    "buzzes"
+  ],
+  "dark": [
+    "dark",
+    "darkness",
+    "darken",
+    "darkly"
+  ],
+  "dreamy": [
+    "dreamy",
+    "dream",
+    "dreaming",
+    "dreamily"
+  ],
+  "glassy": [
+    "glassy",
+    "glass",
+    "glassiness"
+  ],
+  "gritty": [
+    "gritty",
+    "grit",
+    "grittiness"
+  ],
+  "hollow": [
+    "hollow",
+    "hollowness",
+    "hollowed"
+  ],
+  "metallic": [
+    "metallic",
+    "metal",
+    "metallically"
+  ],
+  "neutral": [
+    "neutral",
+    "neutrality",
+    "neutrally"
+  ],
+  "thick": [
+    "thick",
+    "thickness",
+    "thicken",
+    "thickly"
+  ],
+  "warm": [
+    "warm",
+    "warmth",
+    "warming",
+    "warmly"
+  ],
+  "chaotic": [
+    "chaotic",
+    "chaos",
+    "chaotically"
+  ],
+  "pulse": [
+    "pulse",
+    "pulsing",
+    "pulsating",
+    "pulses"
+  ],
+  "still": [
+    "still",
+    "stillness",
+    "stilled"
+  ],
+  "subtle": [
+    "subtle",
+    "subtlety",
+    "subtly"
+  ],
+  "vibrato": [
+    "vibrato",
+    "vibrate",
+    "vibrating",
+    "vibration"
+  ],
+  "wobble": [
+    "wobble",
+    "wobbly",
+    "wobbling",
+    "wobbles"
+  ],
+  "balanced": [
+    "balanced",
+    "balance",
+    "balancing"
+  ],
+  "clean": [
+    "clean",
+    "cleanly",
+    "cleanness"
+  ],
+  "industrial": [
+    "industrial",
+    "industry",
+    "industrially"
+  ],
+  "focused": [
+    "focused",
+    "focus",
+    "focusing"
+  ],
+  "layered": [
+    "layered",
+    "layer",
+    "layering",
+    "layers"
+  ],
+  "lean": [
+    "lean",
+    "leanness",
+    "leanly"
+  ],
+  "stacked": [
+    "stacked",
+    "stack",
+    "stacking"
+  ],
+  "swarm": [
+    "swarm",
+    "swarming",
+    "swarms"
+  ],
+  "unison": [
+    "unison",
+    "in unison"
+  ],
+  "_types": {
+    "bass": [
+      "bass",
+      "bassline",
+      "sub bass",
+      "low end"
+    ],
+    "downlifter": [
+      "downlifter",
+      "falling sweep",
+      "drop down",
+      "descending"
+    ],
+    "drone": [
+      "drone",
+      "droning",
+      "sustained drone",
+      "hum"
+    ],
+    "lead": [
+      "lead",
+      "lead synth",
+      "melody",
+      "solo"
+    ],
+    "pad": [
+      "pad",
+      "synth pad",
+      "ambient pad",
+      "atmosphere"
+    ],
+    "pluck": [
+      "pluck",
+      "plucked",
+      "plucky",
+      "plucking"
+    ],
+    "riser": [
+      "riser",
+      "rising sweep",
+      "build-up",
+      "ascending"
+    ]
+  }
+}
