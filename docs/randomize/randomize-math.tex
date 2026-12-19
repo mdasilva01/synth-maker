@@ -1,0 +1,521 @@
+\documentclass[10pt]{article}
+\usepackage[margin=2.1cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,array,tabularx}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=1.4em}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+
+\newcommand{\U}{\mathcal{U}}
+\newcommand{\Ui}{\mathcal{U}_{\mathbb{Z}}}
+\newcommand{\LU}{\mathcal{L}}
+\newcommand{\A}{\mathcal{A}}
+\newcommand{\Pick}{\operatorname{Pick}}
+\newcommand{\Bern}{\operatorname{Bern}}
+\newcommand{\clip}[3]{\operatorname{clip}_{[#1,\,#2]}\!\left(#3\right)}
+\newcommand{\one}{\mathbf{1}}
+\newcommand{\f}[1]{\textsf{#1}}
+\newcommand{\lean}{\mathfrak{l}}
+
+\title{How Randomize and Chaos Work Today: the Mathematics, by Type, Character, Motion and Quality}
+\author{Foliage}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\noindent This describes \texttt{rollPatch} (\texttt{src/lib/randomizer/rollPatch.js}), its profile tables (\texttt{profiles.js}), its audible scales (\texttt{audible.js}, \texttt{audibleScales.json}), the FX recipes (\texttt{fxPatches.js}, with parts from \texttt{drumPatches.js}), and Chaos (\texttt{rollChaos.js}), exactly as they are in the code. Section~\ref{sec:sim} checks the main formulas against 138{,}600 simulated rolls, and 138{,}600 more for the LFO. Section~\ref{sec:chaos} specifies Chaos. Section~\ref{sec:findings} lists what is left for the audit. This version follows the removal of the drum, impact and zap Types and the changes of December 2026: more layers, a floor under every option, sparer effects, less mud, and draws spread evenly in how much the sound changes.
+
+\section{Notation}
+
+\textbf{Random draws.} Every draw is independent of every other unless stated.
+\begin{itemize}
+\item $\U[a,b]$: a real number drawn uniformly between $a$ and $b$.
+\item $\Ui[a,b]$: a whole number drawn uniformly from $a, a{+}1,\dots,b$.
+\item $\LU[a,b] = a\,(b/a)^{X}$ with $X\sim\U[0,1]$: log-uniform, so every octave (every doubling) between $a$ and $b$ is equally likely; rounded to a whole number for Hz. When $a\le0$ it falls back to $\U[a,b]$. Frequencies, times, rates, ratios and resonances that are not drawn on an audible scale (below) are mostly drawn this way; the exceptions are named where they occur. Levels, mixes, gains, cents, semitones and percentages are drawn with $\U$ or $\Ui$.
+\item $\A_\star[a,b;\lean]$: an \emph{audible} draw for setting $\star$ between $a$ and $b$, with lean $\lean\in[-1,1]$ (\texttt{audible.js}); $\A_\star[a,b]$ means $\lean=0$. Let $\operatorname{pos}_\star(v)\in[0,1]$ place a value $v$ along $\star$'s slider, clipped to $[0,1]$: on a log scale for the times, the cutoffs, the noise level and the oscillator level (as Nudge moves them; a range starting at 0 starts at $1/1000$ of its top), and linearly for the rest. Let $\operatorname{ch}_\star$ be the measured share of the sound's change reached at each slider position, piecewise linear through measured points: the quarters of the whole slider (run \texttt{main}), except inside the stretch Randomize draws $\star$ in (its 2nd--98th percentile over 4{,}000 rolls), where the fifths of that stretch replace them (run \texttt{fine}, scaled to the share the quarters give that stretch). Each step's share is its median change in the step-sensitivity test (\texttt{data/sweep}), mixed $70{:}30$ with an even share. The lean tilts a uniform draw $X\sim\U[0,1]$:
+\[
+T_\lean(X)=\begin{cases}X^{1-\lean} & \lean\ge0,\\ 1-(1-X)^{1+\lean} & \lean<0,\end{cases}
+\]
+so a positive lean favours the high end and $\lean=0.4$ moves the median from $0.5$ to $0.5^{0.6}\approx0.66$. Then, with $c_a=\operatorname{ch}_\star(\operatorname{pos}_\star(a))$ and $c_b=\operatorname{ch}_\star(\operatorname{pos}_\star(b))$,
+\[
+\A_\star[a,b;\lean]=\clip{a}{b}{\operatorname{pos}_\star^{-1}\Big(\operatorname{ch}_\star^{-1}\big(c_a+T_\lean(X)\,(c_b-c_a)\big)\Big)},
+\]
+so, at lean 0, every slice of measured change is equally likely. With an even $\operatorname{ch}_\star$ it is $\LU[a,b]$ on a log slider and $\U[a,b]$ on a linear one. Since positions are clipped, a value below the slider's minimum is never drawn: a range that starts there starts, in effect, at the minimum. A setting without a scale is drawn as $a+T_\lean(X)(b-a)$. There are 17 scales: attack, decay, sustain, release, glide, both filter cutoffs, Tone, noise level, drive, chorus mix, delay feedback, delay mix, reverb decay, reverb mix, oscillator level and unison spread.
+\item $\Pick(A)$: one entry of the list $A$, each \emph{entry} equally likely. A list may repeat an entry, which doubles its chance: $\Pick(\text{a},\text{a},\text{b})$ gives a with probability $2/3$.
+\item $\Bern(p)$: equals 1 (``yes'') with probability $p$, else 0. $\Pr(\cdot)$ is the probability of the event in brackets.
+\end{itemize}
+\textbf{Functions.} $\clip{a}{b}{x}=\min(b,\max(a,x))$ keeps $x$ between $a$ and $b$. $(x)^+=\max(x,0)$. $\one[\cdot]$ is 1 when the condition in brackets holds, else 0. Rolled values are rounded to 2--3 decimals; this document ignores rounding.
+
+\textbf{The floor.} $\epsilon=0.04$ (\f{rare}) is the smallest chance given to an option the profiles would otherwise rule out, so that no setting is impossible. Where it appears below, an option that used to have probability 0 now has $\epsilon$ or a small multiple of it.
+
+\textbf{Categories.} $\mathcal{T}$ is the set of 7 Types, $\mathcal{C}$ the 11 Characters, $\mathcal{M}$ the 6 Motions, $\mathcal{Q}$ the 3 Qualities and $\mathcal{D}$ the 6 Densities. A roll's choices are written $t\in\mathcal{T}$, $c\in\mathcal{C}$, $m\in\mathcal{M}$, $q\in\mathcal{Q}$ and $\delta\in\mathcal{D}$. The Types fall into two families, rolled in different ways:
+\[
+\mathcal{P}=\{\text{lead},\text{pad},\text{bass},\text{pluck}\}\ \text{(pitched)},\qquad
+\mathcal{F}=\{\text{riser},\text{downlifter},\text{drone}\}\ \text{(FX)}.
+\]
+The drum Types (kick, snare, clap, hat, cymbal, tom, rim, perc) and the impact and zap FX were removed; \texttt{docs/randomize/removed-drums.md} says how to bring them back.
+
+\textbf{Profile values.} Each category option has a profile: a table of numbers in \texttt{profiles.js}. A profile value is written as a symbol with the option as subscript, for example $s_c$ for Character $c$'s cutoff scale. Every symbol is defined where it first appears, with its code name in \f{sans serif}, and Tables~\ref{tab:quality}--\ref{tab:density} give the values.
+
+\section{Drawing the categories}
+
+Each unlocked category is drawn; a locked one keeps its current option. A Type is drawn in two steps: first one of 5 slots (the 4 pitched Types, and one shared FX slot), then, for the FX slot, one of the three FX Types:
+\[
+\Pr(t)=\tfrac15\ \ (t\in\mathcal{P}),\qquad \Pr(t)=\tfrac15\cdot\tfrac13=\tfrac1{15}\ \ (t\in\mathcal{F}).
+\]
+Then $c\sim\Pick(\mathcal{C})$, $m\sim\Pick(\mathcal{M})$, $q\sim\Pick(\mathcal{Q})$, and Density $\delta\sim\Pick(\mathcal{D})$. Density is hidden: it is drawn fresh on every roll and can't be locked. A caller (a test) may fix it with \texttt{categories.density}; the draw is still made first and then replaced, so a fixed Density leaves every other draw as it was. There are $7\cdot11\cdot6\cdot3=1{,}386$ visible combinations, or $8{,}316$ with Density. The sound is named for its Character and Type (``Dark Bass'').
+
+After the categories, the roll follows one of two paths. Pitched Types (Section~\ref{sec:pitched}) are built by a general procedure from the Type's profile. FX Types (Section~\ref{sec:recipes}) start from a hand-built recipe that Character, Motion and Quality then shade.
+
+\textbf{Locks and ranges.} A locked group (the oscillators, the filters, the envelope, an effect, and so on) is left as it is, but its values are still drawn, so a lock never changes the other draws. After the roll every number is pulled into its slider's range (\texttt{ranges.js}), and every setting locked on its own (\texttt{settingLocks.js}) is put back. The ear guard $\rho_{\max}$ (Section~\ref{sec:filters}) then still holds: a rolled resonance above the guard for the final type and cutoff is lowered to it, or, if the resonance itself is locked, the type and cutoff go back to what they were. Every patch must sound: the Sources switch comes back on, and so does the Oscillators switch when the sound leans on them. Chaos (Section~\ref{sec:chaos}) does the same.
+
+\section{Pitched Types: lead, pad, bass, pluck}\label{sec:pitched}
+
+\subsection{Effects on or off}
+
+Let $\mathcal{E}=\{\text{noise},\text{chorus},\text{delay},\text{crush},\text{ring},\text{reverb}\}$. Each effect $e\in\mathcal{E}$ is decided in two stages. Quality first gives a prior $I_e\sim\Bern(\pi_{q,e})$, where $\pi_{q,e}$ is Quality $q$'s odds for $e$ (\f{effects}). Then the effect is on, $E_e=1$, with
+\[
+E_e\sim\Bern\!\Big(\clip{0.03}{0.92}{\,h_e(I_e)+b_{t,e}+b'_{c,e}\,}\Big),
+\]
+where $h_e(1)=0.5$, $h_e(0)=0.06$ for every effect but noise, and $h_\text{noise}(1)=0.28$, $h_\text{noise}(0)=0.06$. $b_{t,e}$ is Type $t$'s bias for $e$ (\f{effectBias}, Table~\ref{tab:type}) and $b'_{c,e}$ is Character $c$'s (Table~\ref{tab:charpitched}). So the chance an effect is on is
+\[
+\Pr(E_e=1)=\pi_{q,e}\,\clip{0.03}{0.92}{h_e(1)+b_{t,e}+b'_{c,e}}+(1-\pi_{q,e})\,\clip{0.03}{0.92}{h_e(0)+b_{t,e}+b'_{c,e}}.
+\]
+Every effect is therefore on at least 3\% of the time. Two softened rules: an Industrial bass keeps its noise and its delay each only with probability 0.25; and a bass that gets OTT (Section~\ref{sec:ott}) loses its reverb with probability 0.8.
+
+\textbf{Drive} is decided apart from the other effects: $E_\text{drv}\sim\Bern\big(\clip{0.03}{0.9}{\aleph_q+\aleph'_c}\big)$, where $\aleph_q$ is Quality's \f{driveChance} and $\aleph'_c$ Character's \f{drive} entry in \f{effectBias}. Grit can come from waves, noise and filters too, so drive is not near-certain.
+
+\subsection{Oscillator layers}
+
+There are 8 oscillator slots, $i=1,\dots,8$. Each pitched Type lists odds $o'_{t,i}$ for all 8 slots, and Quality lists odds $o_{q,i}$ for slots 1--5 (both \f{oscOn}). An entry is either fixed (1 = always) or a probability. Density shifts every listed probability:
+\[
+\alpha'_i=\clip{0.01}{1}{o'_{t,i}+p'_\delta},\qquad \alpha_i=\clip{0.01}{1}{o_{q,i}+p_\delta}\quad(i\le5),
+\]
+where $p_\delta$ and $p'_\delta$ are Density's \f{profileBias} and \f{typeBias}; fixed entries stay 1. Quality's slots 6--8 use a fallback,
+\[
+\alpha_i=\clip{0.04}{0.82}{\lambda_q+x_c+x'_m-u_\delta(i-3)^+ + p_\delta}\quad(i\ge6),
+\]
+with $\lambda_q$ Quality's \f{layerChance}, $x_c$ and $x'_m$ Character's and Motion's \f{extraLayers}, and $u_\delta$ Density's \f{upperDropoff}. The Type's odds are a ceiling: a slot the Type doesn't roll stays off. Within it, Quality decides, or for slots 4 and up a Density rescue fills the slot anyway:
+\begin{gather*}
+L_i=Y'_i\cdot\max\!\big(Y_i,\ \one[i\ge4]\,B_i\big),\qquad Y'_i\sim\Bern(\alpha'_i),\quad Y_i\sim\Bern(\alpha_i),\quad B_i\sim\Bern(\beta_i),\\
+\beta_i=\clip{0}{0.72}{v_\delta+x_c-u_\delta(i-3)^+},
+\end{gather*}
+with $v_\delta$ Density's \f{upperLayerChance}. Hence
+\[
+\Pr(L_i=1)=\alpha'_i\big(\alpha_i+(1-\alpha_i)\,\one[i\ge4]\,\beta_i\big),
+\]
+and the expected number of layers is $\sum_i\Pr(L_i=1)$. Since $\alpha'_i\ge0.01$, every slot can sound on every pitched Type. Thick's $x_c=0.3$ raises both its fallback odds and its rescue, so it fills the upper slots most. If no layer is on and noise is off, slot 1 is switched on.
+
+\subsection{Each layer's settings}
+
+Let $i^\star$ be the first slot that is on: the \emph{main} layer. Independently for each slot:
+\begin{itemize}
+\item \textbf{Wave.} A drawn wave with probability $\omega_q$ (\f{drawWaveChance}), jagged if Character's \f{jaggedWaves} is set (otherwise smooth, bent on half of them). Otherwise $\Pick(W)$, where $W$ is Character's wave list if it has one, else Type's (Tables~\ref{tab:type}, \ref{tab:charpitched}); with probability $2\epsilon$, $W$ is instead all four basic waves (sine, triangle, saw, square). Then, with probability $1/3$ and whatever was drawn, the oscillator plays one of 7 built-in wavetables instead, at position $\U[0,1]$; so a drawn wave sounds on $\tfrac23\omega_q$ of layers.
+\item \textbf{Octave.} The main layer sits at 0 (bass: its rolled octave). Another layer gets $\Ui[\ell^-_{t,i},\ell^+_{t,i}]$ from Type's per-slot range (\f{octave}, Table~\ref{tab:type}; slot 4 and up use slot 4's; with the Unison Density, slot 3 and up use slot 2's), plus a spread offset when $S=1$, where $S\sim\Bern(\mathfrak{s}_t)$ is drawn once per roll with $\mathfrak{s}_t$ Type's \f{spreadChance}. The offsets cycle through $-1,0,1,0,1,-1,2,-2$. The result is clipped to $[-2,2]$ and, except for bass, to at least 0; a non-main layer escapes that last clip with probability $\epsilon$.
+\item \textbf{Level.} $g_i=\clip{0}{0.8}{\gamma_\delta\,\A_\text{gain}[g^-_{t,i},g^+_{t,i}]}$, where $\gamma_\delta$ is Density's \f{gainScale} and Type gives the range (Clean uses \f{cleanMax} for the top). A layer one octave above the main is capped at $0.9\,g_{i^\star}$, two or more above at $0.65\,g_{i^\star}$.
+\item \textbf{Detune} $\Ui[-n_\text{det},n_\text{det}]$ cents, where $n_\text{det}$ is $14\,\kappa_\delta$ rounded (times 1.15 first if $S=1$) and $\kappa_\delta$ is Density's \f{detuneScale}.
+\item \textbf{Pan.} With probability 0.3 per roll the layers spread, when at least two are on: the layers that are on get $-0.32$, $0.32$, $-0.18$, $0.18$, $-0.46$, $0.46$, $-0.08$, $0.08$ in order. Otherwise every pan is 0.
+\item \textbf{Unison.} The first of these rules that applies to the slot:
+\begin{enumerate}
+\item Density's (\f{unisonVoices}): on the first $J_\delta$ slots, voices $\Ui$ and spread $\A_\text{spr}$ in cents over Density's ranges (Table~\ref{tab:density}); Stacked gives it to each of its two slots with probability $1/2$.
+\item On a lead or pad, each of the first two slots with probability 0.2: 3 voices, spread $\A_\text{spr}[10,25]$.
+\item Each of the first two slots with probability $\varpi_c$, Character's \f{unisonChance} (Thick: 0.45; 0 for the others): $\Ui[2,4]$ voices, spread $\A_\text{spr}[12,28]$.
+\end{enumerate}
+Otherwise the slot has one voice.
+\item \textbf{FM or sync.} With wildness $w_q$ (Quality's \f{wildness}), FM with probability $\phi_c w_q$ and otherwise sync with probability $\sigma_{c,t} w_q$, where $\phi_c$ is Character's \f{fmChance} and $\sigma_{c,t}$ is Character's \f{syncChance} for lead, bass and pluck, or 0.05 for pad. FM index $\U[0.5,\,2+2w_q]$ and ratio $\Pick(1,1,2,3,0.5,1.5)$; sync ratio $\LU[1.5,\,2.5+1.5w_q]$.
+\item \textbf{Skew} $\U[-0.6,0.6]$ with probability 0.2.
+\end{itemize}
+
+\subsection{Filters and envelopes}\label{sec:filters}
+
+\textbf{Filter 1's type.} One draw $\Phi\sim\U[0,1]$: formant if $\Phi<\psi_c$, comb if $\Phi<\psi_c+\chi_c$, where $\psi_c$ and $\chi_c$ are Character's \f{formantChance} and \f{combChance}. Otherwise, with probability $\epsilon$, $\Pick(\text{lowpass},\text{highpass},\text{bandpass})$; else a bandpass with probability 0.5 when Character is Hollow (0.1 on a bass), else Type's list (lowpass for all four). The filter is on with probability 0.95. The formant vowel is $\U[0,4]$.
+
+\textbf{Cutoff and resonance.} Type gives a cutoff range $[f^-_t,f^+_t]$ in Hz and Character a scale $s_c$ (\f{cutoffScale}). With $\rho_{\max}(f)=\clip{3}{18}{18-15\log_2(f/2500)/\log_2 3.6}$, the ear guard that lowers the most resonance allowed as the cutoff rises:
+\begin{align*}
+f&=\begin{cases}\LU[500,1800] & \text{bandpass}\\ \LU[80,500] & \text{highpass}\\ \A_\text{cut}[s_cf^-_t,\ s_cf^+_t]\ \text{(low end clipped to $[80,10000]$, high end to $[100,10000]$)} & \text{otherwise,}\end{cases}\\
+\rho&=\begin{cases}\LU[0.7,2] & \text{bandpass}\\ \clip{0.1}{\rho_{\max}(f)}{\LU[\rho^-_t,\min(\rho^+_t,\bar\rho_q)]+\Delta\rho_c} & \text{otherwise,}\end{cases}
+\end{align*}
+with $[\rho^-_t,\rho^+_t]$ Type's resonance range, $\bar\rho_q$ Quality's cap (\f{filterResonanceCap}) and $\Delta\rho_c$ Character's \f{resonanceAdd}. A broad bandpass's resonance (at most 2) is below the guard at any cutoff it can have. At $s_c=1$ the cutoff's median is 4.7, 2.9, 1.3 and 3.4\,kHz for lead, pad, bass and pluck, a little under the geometric means $\sqrt{f^-_tf^+_t}$ (5.0, 3.1, 1.3, 3.7\,kHz) that a log-uniform draw would give. Both filters' key tracking is $\Ui[k^-_t,k^+_t]$ percent, drawn separately.
+
+\textbf{Filter 2.} A non-bass Type first gets a \emph{cleanup} with probability 0.6. Otherwise Filter 2 is on with probability $\zeta_q$ (\f{secondFilterChance}) and is a cleanup with probability 0.6. A cleanup is a highpass at $\A_\text{cut2}[60,200]$ Hz (bass: $\A_\text{cut2}[60,120]$), resonance $\LU[0.5,2]$, which clears rumble and low-mid mud. Anything else is a bandpass, notch or lowpass, each with probability $1/3$, at $\A_\text{cut2}[400,6000]$, resonance $\LU[0.5,8]$; both capped by $\rho_{\max}$. Serial with probability 0.75, else parallel. A lead, pad or pluck thus gets a cleanup with probability $0.6+0.4\cdot0.6\,\zeta_q$: 0.66 on Clean and Balanced, 0.71 on Industrial; a bass with probability $0.6\,\zeta_q$.
+
+\textbf{Amp envelope.} With Type's ranges $[\mathrm{A}^-_t,\mathrm{A}^+_t]$, $[\mathrm{D}^-_t,\mathrm{D}^+_t]$ and $[\mathrm{R}^-_t,\mathrm{R}^+_t]$ in seconds (Table~\ref{tab:type}):
+\[
+\text{attack}=\A_\text{att}[\mathrm{A}^-_t,\mathrm{A}^+_t;\,\lean^\mathrm{A}_c],\quad
+\text{decay}=\A_\text{dec}[\mathrm{D}^-_t,\mathrm{D}^+_t],\quad
+\text{release}=\A_\text{rel}[\mathrm{R}^-_t,\mathrm{R}^+_t;\,\lean^\mathrm{R}_c],
+\]
+and sustain $\A_\text{sus}$ over Type's sustain range. $\lean^\mathrm{A}_c$ and $\lean^\mathrm{R}_c$ are Character's \f{envelopeLean} (0 unless given): Dreamy 0.45 and 0.4, Warm 0.25 and 0.25, Glassy 0 and 0.35. They let soft Characters swell and linger inside the Type's range: a Dreamy pad's median attack moves from 0.39\,s to 0.55\,s and its release from 1.24\,s to 1.45\,s. The slider's minimums (6\,ms attack, 45\,ms release) bound the low end, so a Type range starting below them (attack 1\,ms, release 30\,ms) starts there in effect.
+
+\textbf{Filter envelope} (not on formant or comb): attack $\LU[\mathrm{A}^-_t,\mathrm{A}^+_t]$; decay $\LU[\mathrm{D}^-_t,\mathrm{D}^+_t]\cdot\LU[0.6,1.6]$; sustain $\U[0,0.25]$ for a pluck, else $\U[0.15,0.8]$; release $\LU[\mathrm{R}^-_t,\mathrm{R}^+_t]$; depth $\Ui[\mathrm{F}^-_t,\mathrm{F}^+_t]$ cents. Velocity deepens it with probability $\nu_t$ (\f{velocityFilter}).
+
+\subsection{Drive, noise, effect amounts and Tone}
+
+\begin{itemize}
+\item \textbf{Filter drive} (before Filter 1): with probability $\max(\theta_c,\underline\theta_q)$, amount $\U[0.1,\ 0.4+0.3(w_q-1)]$; $\theta_c$ is Character's \f{filterDriveChance}, $\underline\theta_q$ Quality's floor.
+\item \textbf{Drive} amount, when $E_\text{drv}=1$: $d=\clip{0}{1}{\A_\text{drv}[d^-_q,d^+_q]+\Delta d_c}$ ($d^\pm_q$: Quality's \f{driveMin}, \f{driveMax}; $\Delta d_c$: Character's \f{driveAdd}); $d=0$ otherwise. Before $\Delta d_c$ the median is 0.08, 0.17 and 0.43 on Clean, Balanced and Industrial; Balanced's floor of 0.1 keeps it clearly past Clean's, since drive changes the sound most in its first fifth. Its type is drawn from Character's list, else Quality's, else all five; with probability $1.5\epsilon$ from all five. SoftClip, asymmetric and fuzz measured nearly alike (0.02--0.04 apart, against 0.4--0.5 for foldback), so when a list holds $n$ of them each has weight $1/n$ and every other type weight 1 (\texttt{pickDistinct}).
+\item \textbf{Noise level} (if $E_\text{noise}=1$) $\A_\text{noi}\big[0.02,\ \max(\eta_c,\underline\eta_q)\big]$, with $\eta_c$ Character's \f{noiseMax} (0.09; Gritty 0.16) and $\underline\eta_q$ Quality's floor (\f{noiseMaxFloor}: Industrial 0.16). The step test heard no change below about 0.02. The median level is 0.063 for a top of 0.09 and 0.083 for 0.16. Its colour follows the cutoff: bandpass at $\clip{650}{5200}{0.75f}$, or for bass lowpass at $\clip{180}{2600}{0.85f}$. A short burst (decay $\LU[0.02,0.25]$ s) with probability 0.5 on a pluck, 0.2 on a bass or lead, $\epsilon$ on a pad.
+\item \textbf{Chorus} mix $\A_\text{cho}[0.04,0.3]$, depth $\U[0,\,\mu_q]$ ms (pad: $\U[0,18]$), with $\mu_q$ Quality's \f{chorusDepthMax}; division $\Pick$(4 bars, 2 bars, 1 bar, 1/2, 1/4). \textbf{Delay} time $\LU[0.05,0.65]$ s (pluck: up to 0.42), snapped to the nearest note length at the tempo; feedback $\A_\text{fb}[0.04,0.4]$, mix $\A_\text{dly}[0.04,0.3]$. \textbf{Crush} bits $\Ui[4,14]$, amount $\U[0.08,\,M^\text{cr}_q]$. \textbf{Ring} ratio $\Pick$ of 11 ratios from 0.5 to 8, mix $\U[0.04,\,M^\text{rg}_q]$. \textbf{Reverb} decay $\A_\text{rvd}[0.4,2]$ s, mix $\A_\text{rv}[0.04,0.2]$. ($M^\text{cr}_q$, $M^\text{rg}_q$: Quality's \f{crushMax}, \f{ringMax}.) Each amount is 0 when its effect is off.
+\item \textbf{Tone filter.} With grit $G=d+(\text{crush amount})+0.3E_\text{ring}$, the Tone filter closes about an octave per unit of grit:
+\[
+H=\max\!\big(4000,\ \tau^+_q\,2^{-(G-0.2)^+}\big),\quad
+\text{Tone}=\clip{400}{20000}{z_c\cdot\A_\text{tone}\big[\min(\tau^-_q,H),\,H\big]},
+\]
+with $\tau^\pm_q$ Quality's \f{toneCutoffMin}/\f{toneCutoffMax} (bass uses 1600 for $\tau^-_q$) and $z_c$ Character's \f{toneScale}. Tone resonance is $\min(\LU[0.2,\hat\rho_q],\rho_{\max}(\text{Tone}))$, $\hat\rho_q$ Quality's \f{toneResonanceMax}. Dark and Warm darken mostly through Filter 1 ($s_c$) rather than twice: their $z_c$ is 0.75 and 0.8.
+\end{itemize}
+
+\subsection{Voice, struck object and OTT}\label{sec:ott}
+
+\textbf{Voice.} With $\Lambda_t=0.4,0.3,0.1,\epsilon$ for bass, lead, pluck, pad: legato with probability $0.6\Lambda_t$, mono with $0.4\Lambda_t$, else poly. Glide $\A_\text{gl}[0.03,\,\Psi_q]$ s ($\Psi_q$: \f{glideMax}). The note follows the key.
+
+\textbf{Struck object} on with probability 0.12 for a pluck and 0.05 otherwise, with shape and material each $\Pick$ of 5 (the strike point is the shape's own), hardness $\U[0.25,0.95]$, decay $\LU[0.4,1.8]$, stretch $\U[-0.15,0.15]$, level $\U[0.3,0.8]$.
+
+\textbf{OTT} on with probability $\Omega_q\,(1-0.6\,\clip{0}{1}{G-0.3})$ and depth $\U\big[0.3,\ \max(0.35,\ \bar\Omega_q(1-0.5\,\clip{0}{1}{G-0.3}))\big]$, where $\Omega_q$, $\bar\Omega_q$ are Quality's \f{ottChance} and \f{ottDepthMax}: the grittier the sound, the rarer and lighter.
+
+\subsection{Modulation}\label{sec:mod}
+
+\textbf{The Motion LFO's target.} Let $N_{m,y}$ count how often target $y\in\{\text{off},\text{pitch},\text{filter},\text{amp}\}$ appears in Motion's list (\f{targets}, Table~\ref{tab:motion}), and let $\operatorname{suit}_t(y)=\one[\,y\text{ is off, or in Type's \f{lfoTargets}}\,]$. The target $Z$ is drawn with weights
+\[
+\Pr(Z=y)\ \propto\ N_{m,y}\big(\operatorname{suit}_t(y)+0.35\,(1-\operatorname{suit}_t(y))\big)+\epsilon,
+\]
+so a target the Type doesn't favour is picked about a third as often, and every target keeps a small chance under every Motion. Rate $\LU[\max(r^-_t,r^-_m),\,r^+_m]$ Hz from Type's and Motion's ranges. Depth is drawn over Motion's range for the target: $\Ui$ in cents for pitch and in percent for amp, $\LU$ in Hz for filter (a range from 0 falls back to $\U$); it is halved when $\operatorname{suit}_t(Z)=0$, and a filter depth is capped at $0.6f$ so the filter never closes to 0. A depth of 0 means no LFO. The shape is $\Pick$ of Motion's shapes (else a sine), and with probability $2\epsilon$ any of 7 loop shapes; the beat division is $\Pick$ of Motion's divisions (else the nearest to the rate). The LFO runs free of the tempo if its target is pitch or if Motion is free-running, the latter flipped with probability $2.5\epsilon$; a free LFO's rate is clipped to $[0.05,20]$ Hz. A pitch LFO restarts with each note with probability 0.7, fades in on a lead or pad with probability 0.6 (over $\LU[0.1,0.6]$ s), and follows velocity with probability 0.3.
+
+\textbf{Shapers.} Three more modulator slots $j=1,2,3$, each active with probability $\clip{\epsilon}{0.8}{\xi_q+\Delta\xi_m}\cdot(1,0.7,0.5)_j$, where $\xi_q$ is Quality's \f{modulatorChance} and $\Delta\xi_m$ Motion's \f{modulatorBonus}. An active slot picks a weighted ``idea'' (target and mode) from a per-Type list, only one-shots if Motion is Still (a pad has none, so a Still pad gets no shaper). Its rate is $\LU[r^-_m,r^+_m]$ (doubled for amp), its length $\clip{0.02}{4}{\LU[0.08,0.45]\cdot\Upsilon_t}$ s with $\Upsilon_t$ Type's \f{shaperLength}, and an Industrial Chaotic roll growls at $\LU[16,40]$ Hz with probability 0.3. Its depth is $\U$ over the target's range times 0.55, 0.8 or 1.1 for Clean, Balanced or Industrial. A synced shaper uses triplet divisions only when the Motion LFO does. A looping shaper on pan is scaled by the built-in random source with probability 0.35.
+
+\section{FX Types: recipes}\label{sec:recipes}
+
+\subsection{The recipe}
+
+For $t\in\mathcal{F}$ a variant is drawn, $V_t\sim\Pick(\cdot)$ from Table~\ref{tab:variants}, and the variant's recipe sets the oscillators, envelope, filter, noise, drive, Tone, reverb, struck object, a note length, and one sweep envelope routed to several targets. Every recipe number is a draw in a narrow range: $\LU$ for frequencies, times and resonances, $\U$ for levels, sweep amounts and unison. Quality enters the recipe through its grit $\Gamma_q=0,\ 0.5,\ 1$ for Clean, Balanced, Industrial, which raises the top of the drive range: the drive amount is $\U[\mathrm{d}_0,\ \mathrm{d}_1+0.2\,\Gamma_q]$, where $\mathrm{d}_0<\mathrm{d}_1$ are the variant's own bounds. The drone's saw bed is the exception: its drive is $\U[0,\ 0.1+0.15\,\Gamma_q]$, on only when $\Gamma_q>0$; the glass, wind and shimmer drones have none.
+
+\begin{table}[h]\centering\small
+\caption{FX variants and their probabilities. The sweep is one envelope over the note length.}\label{tab:variants}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+Type & Variants (probability) and what each is built from\\
+\midrule
+riser & supersaw $\tfrac25$, noise wash, sine sweep, gritty $\tfrac15$ each; length $\Pick(1,2,4)$ bars; sweep up on level and filter, pitch and noise colour\\
+downlifter & saw fall $\tfrac25$, noise wash, sub drop, tape stop $\tfrac15$ each; length $\Pick(\tfrac12,1,2)$ bars; sweep down on pitch, and filter and noise colour, while the amp envelope fades\\
+drone & saw bed $\tfrac26$, glass, wind, dark rumble, shimmer $\tfrac16$ each; length $\Pick(4,8)$ bars; swell on level and filter (wind: noise colour)\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Shading by Character}
+
+Character $c$'s \f{drum} field shades the recipe (\texttt{shapeDrum}; the names are kept from the drum recipes this was written for). With multipliers $\Theta^\text{len}_c$, $\Theta^\text{cut}_c$, $\Theta^\text{noi}_c$, $\Theta^\text{tone}_c$ (default 1) and additions $\mathrm{a}^\text{res}_c$, $\mathrm{a}^\text{drv}_c$, $\mathrm{a}^\text{rev}_c$ (default 0) from Table~\ref{tab:chardrum}:
+\begin{align*}
+\text{decay},\ \text{release},\ \text{noise decay}&\leftarrow\Theta^\text{len}_c\cdot(\cdot), &
+\text{cutoff}&\leftarrow\clip{80}{20000}{\Theta^\text{cut}_c\cdot\text{cutoff}},\\
+\text{resonance}&\leftarrow\min\!\big(\text{res}+\mathrm{a}^\text{res}_c,\ \rho_{\max}(\text{cutoff})\big), &
+\text{drive}&\leftarrow\clip{0}{1}{\text{drive}+\mathrm{a}^\text{drv}_c},\\
+\text{noise level}&\leftarrow\min(0.3,\ \Theta^\text{noi}_c\cdot\text{level}), &
+\text{Tone}&\leftarrow\clip{400}{20000}{\Theta^\text{tone}_c\cdot\text{Tone}},\\
+\text{reverb}&\leftarrow\clip{0}{0.6}{\text{reverb}+\mathrm{a}^\text{rev}_c}.
+\end{align*}
+The drive is on if it is above 0 and the recipe's drive was on or $\mathrm{a}^\text{drv}_c>0$. Character may also name distortion types (picked from), and adds ring modulation (mix $\U[0.12,0.35]$) with its \f{ring} probability if the recipe has oscillators and no ring. A recipe's struck object takes Character's object material; a recipe without one gets Character's object with its probability (a plate, bell or bar, hardness $\U[0.75,0.95]$, level $\U[0.15,0.35]$, ringing one to two times the recipe's decay). The reverb's decay is $\max(\text{floor}_t,\ \LU[0.4,2])$ s, with the recipe's floor 1.2, 1.5 and 2.5\,s for riser, downlifter and drone, so a drone's is always 2.5\,s.
+
+\subsection{The push by Character and Quality}
+
+Every FX then gets a second push (\texttt{pushDrum}) from Character's \f{drum.more} and Quality's \f{drum} fields. Lengths are multiplied by both; cutoff, noise level and Tone by the products of their multipliers, and resonance gets Character's addition; drive becomes
+\[
+\clip{0}{1}{(\text{drive}+\mathrm{a}^{\prime\,\text{drv}}_c+\mathrm{a}^\text{drv}_q)\cdot\Theta^\text{drv}_q}
+\]
+and is on only above 0.03, where $\mathrm{a}^{\prime\,\text{drv}}_c$ and $\mathrm{a}^\text{drv}_q$ are Character's and Quality's drive additions and $\Theta^\text{drv}_q$ is Quality's \f{driveScale}. Industrial switches the distortion to $\Pick(\text{hardClip},\text{fuzz},\text{asymmetric})$ with probability 0.6; otherwise Character's \f{more} list, if any, is picked from. Then, each with at least probability $\epsilon$:
+\begin{itemize}
+\item ring (if the FX has oscillators and no ring) with probability $\clip{\epsilon}{0.9}{\text{ring}'_c+\text{ring}_q}$, the two \f{ring} chances; mix $\U[0.15,0.4]$;
+\item a struck object (if the FX has none) with probability $\epsilon$, or Character's \f{objectChance} if larger and Character names an object; of that object's material, else a random one;
+\item an extra oscillator (if the FX has 1--7): Buzzy's quiet square or Thick's sine an octave down; otherwise, with probability 0.12, a quiet basic wave ($\U[0.04,0.12]$, detune $\Ui[-12,12]$) an octave above or below the first;
+\item OTT with probability $\max(\epsilon,\text{Quality's \f{ott}})$, depth $\U$ over Quality's \f{ottDepth} (default $[0.3,0.6]$);
+\item noise, if the recipe has none, with probability $\epsilon$ (level $\U[0.02,0.06]$, bandpass at $\LU[800,4000]$ Hz).
+\end{itemize}
+Reverb becomes $\clip{0}{0.6}{(\text{reverb}+\mathrm{a}^{\prime\,\text{rev}}_c)\,\Theta^\text{rev}_q}$ with $\mathrm{a}^{\prime\,\text{rev}}_c$ Character's reverb addition and $\Theta^\text{rev}_q$ Quality's \f{reverbScale}.
+
+\subsection{Sparing effects, filter and voice}
+
+After the push, the FX's drive is kept only if $E_\text{drv}=1$ (the same draw as for pitched sounds), and its reverb is set to 0 with probability $0.33$ unless Character is Dreamy. Then (\texttt{fxVariety}) Filter 1 stays a lowpass except: a bandpass with probability $2\epsilon$ (resonance $\U[0.7,1.5]$), so the sweep moves a band; a highpass with probability $\epsilon$ (resonance $\LU[0.7,1.5]$), at a quarter of the recipe's cutoff clipped to $[60,2000]$ Hz, so the sweep thins the sound rather than removing it. The voice is mono with probability $\epsilon$, legato with $\epsilon$, else poly. FX have no Filter 2, no filter drive and no filter envelope; their key tracking is 50\% and their Tone resonance 0.7.
+
+\subsection{Other effects, the LFO and shapers on FX}
+
+Delay is on with probability 0.2 and chorus 0.1; then, if off, with Character's \f{drum.more} chances. Crush is on with probability $\clip{\epsilon}{0.9}{\upsilon_t+b'_{c,\text{crush}}}$, where $\upsilon_t=0.05$ is Type's \f{crush}; failing that, with $\clip{0}{0.9}{\text{crush}'_c+\text{crush}_q}$, Character's and Quality's \f{crush} chances. If Character or Quality says \f{noCrush} (Clean, Warm), crush is instead on with probability $\epsilon$. The amounts of chorus, delay and crush are drawn as for pitched sounds (Section~3.5).
+
+The Motion LFO (target, rate and depth as in Section~\ref{sec:mod}, with the FX Type's \f{lfoTargets} and \f{lfoRate}) is added with probability $\max(\epsilon,\beth_m)$, $\beth_m$ Motion's \f{drum.lfo}; a drone always takes it unless Motion is Still, and every drone LFO is $1.5\times$ as deep. The rate is capped (4\,Hz riser and downlifter, 3\,Hz drone), and the division is a quarter note when Motion names divisions. Its filter depth is capped at $0.6$ times the lowest cutoff the sweep reaches. A free FX LFO restarts with each note. FX also roll the three shapers, at $0.3$ times the pitched chance, $0.3\,\clip{\epsilon}{0.8}{\xi_q+\Delta\xi_m}\cdot(1,0.7,0.5)_j$, with lead's list of ideas, $\Upsilon=1$ and no triplets.
+
+\section{What each category controls}
+
+\begin{table}[h]\centering\small
+\caption{Quality: how wild. Effect odds $\pi_{q,e}$ in the order noise, chorus, delay, crush, ring, reverb.}\label{tab:quality}
+\footnotesize\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.4cm}*{3}{>{\centering\arraybackslash}X}@{}}
+\toprule
+Field (symbol) & Clean & Balanced & Industrial\\
+\midrule
+Effect odds $\pi_{q,e}$ & .25 .4 .3 .03 .03 .35 & .55 .35 .35 .1 .1 .5 & .78 .2 .25 .4 .35 .4\\
+Drive odds $\aleph_q$ & .15 & .35 & .60\\
+Layer odds $o_{q,1..5}$ & 1, 1, .8, .3, .15 & 1, 1, 1, .65, .4 & 1, 1, 1, .85, .65\\
+Drive $[d^-_q,d^+_q]$; crush $M^\text{cr}_q$; ring $M^\text{rg}_q$ & [0, .16]; .18; .18 & [.1, .42]; .48; .38 & [.18, .82]; .74; .62\\
+Layer chance $\lambda_q$; drawn wave $\omega_q$; wildness $w_q$ & .12; .04; 0.4 & .34; .10; 1 & .50; .18; 1.5\\
+Filter 2 $\zeta_q$; filter-drive floor $\underline\theta_q$; noise floor $\underline\eta_q$ & .25; 0; 0 & .25; 0; 0 & .45; .3; .16\\
+Tone $[\tau^-_q,\tau^+_q]$ Hz; Tone res.\ $\hat\rho_q$; res.\ cap $\bar\rho_q$ & [2800, 10000]; 4.2; 4.8 & [2800, 10000]; 4.2; $\infty$ & [2500, 7000]; 6.5; $\infty$\\
+Glide $\Psi_q$; chorus depth $\mu_q$; modulators $\xi_q$ & .22; 10; .12 & .22; 16; .25 & .35; 16; .40\\
+OTT $\Omega_q$, depth $\bar\Omega_q$ & .04, .5 & .12, .9 & .25, .75\\
+Distortion list & softClip, asym. & all five & all five\\
+Recipe grit $\Gamma_q$ & 0 & 0.5 & 1\\
+FX push & drive $\times.35$, len $\times.9$, rev $\times.8$, no crush & OTT .08 (depth .2--.5) & drive +.2, hard dist.\ .6, crush .2, ring .15, Tone $\times.7$, OTT .35 (depth .4--.85)\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[h]\centering\small
+\caption{Type, pitched. Ranges are [low, high]; per-slot lists give slots 1, 2, \dots, and later slots use the last entry; $b_{t,e}$ in the order noise, chorus, delay, crush, ring, reverb.}\label{tab:type}
+\footnotesize\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.3cm}*{4}{>{\centering\arraybackslash}X}@{}}
+\toprule
+ & lead & pad & bass & pluck\\
+\midrule
+Layer odds $o'_{t,1..8}$ & 1, 1, .85, .5, .3, .2, .12, .08 & 1, 1, 1, .7, .45, .3, .2, .12 & 1, 1, .9, .5, .2, .06, .04, .02 & 1, 1, .9, .5, .2, .06, .04, .02\\
+Octave $[\ell^-_{t,i},\ell^+_{t,i}]$ & [0,1], [0,1], [$-$1,1], [0,2] & [$-$1,1], [0,1], [0,1], [0,2] & $-$1, $-$1, [$-$1,0], $-$1 & [0,1], [0,1], [$-$1,1], [0,1]\\
+Level $g^-_{t,i}$; $g^+_t$ (Clean) & .12, .12, .12, .04; .46 (.32) & .08, .08, .08, .03; .34 (.26) & .18, .08; .5 (.34) & .1, .1, .05; .42 (.3)\\
+Waves & saw, square, tri & sine, saw, tri & sine, saw, sq, tri & saw, square, tri\\
+Attack $\mathrm{A}$ (s) & [.001, .1] & [.15, 1] & [.001, .05] & [.001, .012]\\
+Decay $\mathrm{D}$; sustain; release $\mathrm{R}$ & [.04,.45]; [.35,.95]; [.06,.9] & [.25,1.6]; [.6,1]; [.7,2] & [.03,.32]; [.2,.85]; [.03,.36] & [.08,.5]; [0,.2]; [.03,.28]\\
+Cutoff $[f^-_t,f^+_t]$ Hz & [2500, 10000] & [1200, 8000] & [400, 4000] & [1500, 9000]\\
+Resonance $[\rho^-_t,\rho^+_t]$; env.\ $\mathrm{F}$ (cents) & [.4, 8.5]; [600, 7200] & [.2, 4.2]; [$-700$, 2600] & [.2, 6]; [0, 4800] & [.8, 10]; [1200, 8000]\\
+Key track $k$ (\%); velocity $\nu_t$; spread $\mathfrak{s}_t$ & [20, 60]; .35; .45 & [10, 60]; .15; .5 & [0, 40]; .4; 0 & [30, 70]; .5; .4\\
+LFO targets; rate $r_t$ (Hz) & off, pitch, filter, amp; [.12, 6] & filter, pitch, amp; [.05, 1.2] & off, filter, amp; [.08, 4] & off, filter, amp; [.12, 5]\\
+Bias $b_{t,e}$ & 0 .1 .08 0 0 0 & $-$.12 .28 .1 $-$.2 $-$.22 .34 & $-$.18 $-$.18 $-$.28 .03 $-$.08 $-$.3 & $-$.06 $-$.08 .18 .04 $-$.04 $-$.06\\
+Shaper length $\Upsilon_t$; mono share $\Lambda_t$ & 1; .3 & 1.3; $\epsilon$ & 0.75; .4 & 0.65; .1\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[h]\centering\footnotesize
+\caption{Character, pitched path. $b'_{c,e}$ lists only nonzero biases (n = noise, ch = chorus, dl = delay, cr = crush, rg = ring, rv = reverb); $\aleph'_c$ is the drive nudge. Waves ``Type'' keeps Type's list. The defaults, which Neutral has, are FM $\phi_c=.06$, sync $\sigma_{c,t}=.05$, formant $\psi_c=.04$, comb $\chi_c=.03$, filter drive $\theta_c=.08$, noise max $\eta_c=.09$, $x_c=0$, unison $\varpi_c=0$, leans $\lean^\mathrm{A}_c=\lean^\mathrm{R}_c=0$, and Quality's distortion list. After the semicolon: the distortion list (sc softClip, hc hardClip, fb foldback, as asymmetric, fz fuzz).}\label{tab:charpitched}
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}p{1.55cm}cccccc>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+$c$ & waves & $s_c$ & $z_c$ & $\Delta\rho_c$ & $\Delta d_c$ & $\aleph'_c$ & & $b'_{c,e}$ & other\\
+\midrule
+neutral & Type & 1 & 1 & 0 & 0 & 0 & & -- & --\\
+metallic & saw, sq & 1.28 & 1.38 & 2.2 & .08 & .1 & & rg .34, cr .14, ch $-$.1, rv .04 & FM .2, sync .2, comb .2, $x_c$ .12, jagged; fb hc as\\
+dreamy & sine, tri, saw & .86 & .82 & $-$.4 & $-$.04 & $-$.08 & & ch .34, dl .28, rv .36, cr $-$.14, rg $-$.12 & formant .18, $x_c$ .12, $\lean^\mathrm{A}_c$ .45, $\lean^\mathrm{R}_c$ .4; sc as\\
+dark & sine, tri, sq & .52 & .75 & 0 & .02 & .05 & & dl $-$.04, rv .08, n $-$.04 & sc as\\
+bright & saw, sq, tri & 1.45 & 1.55 & .8 & .02 & 0 & & n .08, dl .04 & FM .2\\
+gritty & saw, sq & 1.05 & 1.08 & .6 & .18 & .3 & & n .2, cr .28, rg .08, rv $-$.04 & sync .2, $\theta_c$ .35, $\eta_c$ .16, jagged; hc fz as\\
+hollow & sq, tri, saw & .78 & .72 & 1.6 & .04 & 0 & & ch $-$.04, rg .1, rv .08 & bandpass .5, formant .18; fb as sc\\
+buzzy & saw, sq & 1.22 & 1.34 & 1.1 & .1 & .3 & & n .1, cr .08, ch $-$.04, rg .02 & sync .2, $\theta_c$ .35, $x_c$ .12, jagged; sc as fz\\
+thick & saw, sq, tri & .86 & .78 & $-$.5 & .06 & .1 & & ch .22, rv .02, cr $-$.08, rg $-$.12 & $x_c$ .3, $\varpi_c$ .45; sc as\\
+warm & sine, tri, saw & .70 & .80 & $-$.8 & .04 & .12 & & ch .08, rv .12, cr $-$.2, rg $-$.18, n $-$.08 & $\lean^\mathrm{A}_c$ .25, $\lean^\mathrm{R}_c$ .25; sc\\
+glassy & sine, tri, sq & 1.36 & 1.42 & 1.4 & $-$.05 & $-$.08 & & ch .2, dl .12, rv .22, cr $-$.14, n $-$.04 & FM .2, formant .18, $x_c$ .12, $\lean^\mathrm{R}_c$ .35; sc fb\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[h]\centering\footnotesize
+\caption{Character, FX path: shading (first push) and \f{more} (second push). Multipliers default to 1, additions to 0. An object's number is its chance.}\label{tab:chardrum}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+$c$ & Shading & Second push\\
+\midrule
+neutral & -- & --\\
+metallic & Tone $\times1.3$, cut $\times1.15$, res $+1$, drv $+.06$, foldback/hardClip, ring .6, len $\times1.1$, metal object .8 & ring .25, object .1, Tone $\times1.1$\\
+dreamy & Tone $\times.8$, len $\times1.25$, drv $-.05$, rev $+.15$ & len $\times1.25$, rev $+.1$, chorus .45, delay .3\\
+dark & Tone $\times.5$, cut $\times.6$, noise $\times.7$ & Tone $\times.8$, cut $\times.85$, noise $\times.8$\\
+bright & Tone $\times1.5$, cut $\times1.3$, noise $\times1.35$ & Tone $\times1.15$, cut $\times1.1$, noise $\times1.15$\\
+gritty & drv $+.25$, hardClip/fuzz/asym., noise $\times1.2$ & drv $+.12$, crush .45, fuzz/hardClip\\
+hollow & cut $\times.8$, res $+2.5$, len $\times.85$, ring .15 & res $+1.5$, ring .15\\
+buzzy & drv $+.15$, fuzz/asym., noise $\times1.15$ & drv $+.08$, square layer ($\U[.05,.1]$)\\
+thick & Tone $\times.85$, len $\times1.2$, drv $+.06$ & len $\times1.15$, chorus .25, sine layer an octave down ($\U[.12,.22]$)\\
+warm & Tone $\times.6$, cut $\times.8$, drv $+.04$, softClip, noise $\times.8$, wood object 0 (material only) & Tone $\times.85$, drv $+.05$, no crush\\
+glassy & Tone $\times1.4$, cut $\times1.2$, len $\times1.1$, ring .25, rev $+.08$, glass object .5 & object .25, rev $+.06$, delay .2\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[h]\centering\small
+\caption{Motion. Rate in Hz; depths in cents (pitch), Hz (filter), percent (amp).}\label{tab:motion}
+\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcccccccl@{}}
+\toprule
+$m$ & targets & rate $[r^-_m,r^+_m]$ & pitch & filter & amp & $x'_m$; $\Delta\xi_m$ & $\beth_m$ & other\\
+\midrule
+still & off & [.05, .4] & [0, 8] & [0, 80] & [10, 30] & 0; $-$.1 & 0 & one-shots only, free\\
+subtle & off, filter, pitch & [.05, 1.4] & [2, 18] & [60, 550] & [15, 40] & 0; 0 & .2 & free\\
+pulse & amp, amp, filter & [.5, 5.5] & [0, 12] & [600, 2000] & [60, 100] & .06; .12 & .6 & gate/square, 1/16--1/8T\\
+wobble & filter & [.18, 4.2] & [12, 45] & [900, 3200] & [30, 70] & .06; .15 & .7 & sine/tri, 1/2--1/8\\
+vibrato & pitch & [3.5, 7.5] & [10, 40] & [0, 300] & [15, 35] & .06; .05 & .7 & free\\
+chaotic & pitch, filter & [2, 12] & [30, 120] & [900, 4000] & [40, 100] & .06; .4 & .85 & on the beat\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]\centering\small
+\caption{Density (hidden). Unison: voices, spread (cents), on the first $J_\delta$ slots. Mean layers: simulated, over pitched Types and Qualities (Table~\ref{tab:simdensity}).}\label{tab:density}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+$\delta$ & $p_\delta$; $p'_\delta$ & $u_\delta$ & $v_\delta$ & $\kappa_\delta$ & $\gamma_\delta$ & unison & mean layers\\
+\midrule
+lean & $-$.10; $-$.12 & .08 & .03 & .75 & 1 & -- & 3.0\\
+focused & 0; 0 & .055 & .06 & .9 & 1 & -- & 3.4\\
+layered & .10; .12 & .035 & .18 & 1 & 1 & -- & 4.0\\
+unison & .16; .16 & .02 & .34 & .65 & .88 & 3--5 voices, 12--30, $J_\delta=2$ & 4.4\\
+stacked & .2; .18 & .015 & .44 & 1.18 & .9 & 2--3, 10--22, $J_\delta=2$, each with prob.\ $\tfrac12$ & 4.6\\
+swarm & .34; .28 & 0 & .56 & 1.45 & .75 & 5--7, 20--45, $J_\delta=3$ & 5.3\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\clearpage
+\section{A simulated check}\label{sec:sim}
+
+The rolls are made as \texttt{data/sweep/make.mjs} makes them, one seed per roll:
+\[\texttt{rollPatch(initialPatchState, \{categories, random: seededRandom(seed), picks\})}.\] There are 6{,}600 rolls for each Type and Quality, 138{,}600 in all, with Character and Motion cycled evenly and Density drawn as usual. Tables~\ref{tab:sim} and~\ref{tab:sim2} give the mean number of oscillator layers on, the percent of rolls with each effect on, and the mean number of effects on per roll, counting chorus, delay, crush, ring, reverb, drive and OTT.
+
+\begin{table}[h]\centering\small
+\caption{Layers and effect odds by Type and Quality (Cl, Ba, In): 6{,}600 rolls per cell.}\label{tab:sim}
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}l|ccc|ccc|ccc|ccc|ccc|ccc@{}}
+\toprule
+ & \multicolumn{3}{c|}{layers} & \multicolumn{3}{c|}{reverb \%} & \multicolumn{3}{c|}{drive \%} & \multicolumn{3}{c|}{crush \%} & \multicolumn{3}{c|}{ring \%} & \multicolumn{3}{c}{OTT \%}\\
+Type & Cl & Ba & In & Cl & Ba & In & Cl & Ba & In & Cl & Ba & In & Cl & Ba & In & Cl & Ba & In\\
+\midrule
+lead & 3.80 & 4.17 & 4.40 & 29 & 36 & 31 & 22 & 42 & 67 & 11 & 14 & 25 & 11 & 15 & 24 & 4 & 12 & 21\\
+pad & 4.14 & 4.65 & 4.93 & 61 & 68 & 64 & 22 & 42 & 67 & 5 & 7 & 14 & 5 & 7 & 12 & 4 & 11 & 23\\
+bass & 3.69 & 3.98 & 4.17 & 12 & 14 & 12 & 22 & 43 & 67 & 12 & 16 & 28 & 7 & 10 & 19 & 4 & 11 & 21\\
+pluck & 3.68 & 4.01 & 4.15 & 25 & 31 & 26 & 21 & 43 & 67 & 14 & 16 & 29 & 9 & 12 & 21 & 4 & 11 & 20\\
+riser & 2.28 & 2.28 & 2.28 & 69 & 70 & 69 & 20 & 41 & 66 & 4 & 12 & 28 & 15 & 14 & 25 & 4 & 8 & 35\\
+downlifter & 1.87 & 1.87 & 1.88 & 70 & 70 & 70 & 19 & 41 & 67 & 4 & 12 & 28 & 15 & 14 & 25 & 4 & 9 & 34\\
+drone & 2.61 & 2.60 & 2.62 & 70 & 70 & 71 & 14 & 33 & 67 & 4 & 12 & 29 & 15 & 14 & 25 & 4 & 8 & 35\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]\centering\small
+\caption{Effects per roll by Quality; noise, chorus, delay and unison (any layer with more than one voice) averaged over the Qualities. Same rolls as Table~\ref{tab:sim}.}\label{tab:sim2}
+\begin{tabular}{@{}l|ccc|cccc@{}}
+\toprule
+ & \multicolumn{3}{c|}{effects per roll} & noise \% & chorus \% & delay \% & unison \%\\
+Type & Cl & Ba & In & & & & \\
+\midrule
+lead & 1.47 & 1.88 & 2.27 & 20 & 36 & 30 & 67\\
+pad & 1.87 & 2.25 & 2.59 & 11 & 53 & 33 & 68\\
+bass & 0.86 & 1.22 & 1.62 & 6 & 16 & 7 & 50\\
+pluck & 1.37 & 1.79 & 2.17 & 15 & 22 & 40 & 50\\
+riser & 1.51 & 1.83 & 2.64 & 81 & 16 & 23 & 60\\
+downlifter & 1.52 & 1.86 & 2.64 & 62 & 16 & 24 & 41\\
+drone & 1.48 & 1.75 & 2.65 & 68 & 16 & 24 & 83\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]\centering\small
+\caption{Mean layers on by Density, for the pitched Types: by Quality (over the four Types) and by Type (over the three Qualities). Same rolls as Table~\ref{tab:sim}, about 4{,}400 per Density and Quality.}\label{tab:simdensity}
+\begin{tabular}{@{}l|ccc|cccc@{}}
+\toprule
+$\delta$ & Clean & Balanced & Industrial & lead & pad & bass & pluck\\
+\midrule
+lean & 2.71 & 3.06 & 3.27 & 2.91 & 3.32 & 2.90 & 2.92\\
+focused & 3.01 & 3.49 & 3.72 & 3.32 & 3.74 & 3.28 & 3.28\\
+layered & 3.60 & 4.11 & 4.38 & 4.03 & 4.41 & 3.87 & 3.84\\
+unison & 4.10 & 4.50 & 4.73 & 4.47 & 4.89 & 4.20 & 4.19\\
+stacked & 4.41 & 4.66 & 4.88 & 4.67 & 5.16 & 4.37 & 4.41\\
+swarm & 5.15 & 5.37 & 5.47 & 5.35 & 5.90 & 5.04 & 5.02\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Each percentage has a sampling error of about $\pm1$ point. As a hand check of Section~3.1: a Balanced lead's reverb with a Neutral Character is $0.5\cdot0.5+0.5\cdot0.06=0.28$; averaged over the 11 Characters (mean $b'_{c,\text{reverb}}=+0.08$) it is $0.5\cdot0.58+0.5\cdot0.14=0.36$, against 36\% simulated. Drive tracks $\aleph_q+\aleph'_c$: the mean of $\aleph'_c$ is $+0.07$, giving about 22, 42 and 67\%, as simulated for the pitched Types (an FX's drive can also stay off when its recipe has none). Unison follows Section~3.3: Density alone gives it to $\tfrac16+\tfrac16\cdot\tfrac34+\tfrac16\approx0.46$ of rolls (Stacked's two slots each with probability $\tfrac12$), Thick adds about 0.03 more, and on a lead or pad the 0.2 rule raises it to about two thirds. Across all Types and Qualities a roll has about 1.9 effects on: 1.8 for a pitched roll and 2.0 for an FX. A pitched roll has about 3.8 (Clean), 4.2 (Balanced) and 4.4 (Industrial) layers. FX layer counts don't move with Quality: their recipes fix them, apart from the rare added layer.
+
+\begin{table}[h]\centering\small
+\caption{The Motion LFO that results, from 3{,}300 simulated rolls per cell (Character and Quality cycled): percent of rolls with each target (p = pitch, f = filter, a = amp); the rest have no LFO. For FX this includes $\beth_m$.}\label{tab:lfo}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Type & still & subtle & pulse & wobble & vibrato & chaotic\\
+\midrule
+lead & p3 f4 a4 & p34 f34 a2 & p1 f33 a64 & p4 f90 a3 & p89 f3 a3 & p48 f49 a2\\
+pad & p3 f4 a3 & p34 f34 a1 & p1 f32 a66 & p3 f90 a4 & p89 f4 a3 & p48 f48 a2\\
+bass & p3 f4 a4 & p14 f42 a2 & p1 f34 a64 & p4 f89 a3 & p77 f8 a8 & p27 f67 a3\\
+pluck & p3 f3 a3 & p16 f40 a2 & p1 f33 a64 & p4 f90 a3 & p75 f8 a8 & p26 f69 a2\\
+riser & p0 f0 a0 & p3 f9 a0 & p1 f34 a23 & p2 f64 a2 & p55 f5 a5 & p21 f60 a2\\
+downlifter & p0 f0 a0 & p3 f8 a0 & p1 f34 a24 & p2 f62 a2 & p52 f6 a6 & p23 f58 a2\\
+drone & p0 f0 a0 & p32 f35 a1 & p2 f56 a40 & p3 f90 a3 & p90 f3 a3 & p48 f49 a1\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\clearpage
+\section{Chaos}\label{sec:chaos}
+
+Chaos (\texttt{rollChaos.js}) rolls anything the controls allow. For a setting $\star$, write $R_\star=[\min_\star,\max_\star]$ for its slider's range in \texttt{ranges.js}, and $\U(R_\star)$, $\Ui(R_\star)$ and $\LU(R_\star)$ for draws across all of it. A \emph{coin} is a $\Bern(1/2)$ draw.
+
+\subsection{How it differs from Randomize}
+
+\begin{itemize}
+\item \textbf{No categories.} Type, Character, Motion and Quality are left as they are and steer nothing; there is no Density. The sound is named ``Chaos''.
+\item \textbf{No profiles, floor or audible scales.} Every number is drawn evenly across its slider's whole range, or nearly: $\U$ for levels, mixes, amounts, ratios, cents, semitones and percentages, and $\LU$ for frequencies, times and rates. The $\A$ draws, the leans and $\epsilon$ play no part.
+\item \textbf{Even choices.} Every switch is a coin and every choice a $\Pick$ over all its options. The three distortion types that sound alike do not share a weight.
+\item \textbf{No recipes.} The same procedure runs whatever the Type, and no layer is the main one: octaves are not centred on the played note.
+\item \textbf{Dry.} Delay and reverb are always switched off; their settings are still rolled.
+\item \textbf{The same guards.} Group locks skip their part, setting locks put their setting back, every number stays in its range, and the ear guard holds on Filter 1, Filter 2 and Tone. One more guard makes sure a source can be heard (step~4 below).
+\end{itemize}
+
+\subsection{What it draws, in order}
+
+Each step is skipped when its group is locked.
+\begin{enumerate}
+\item \textbf{Oscillators.} For each of the 8 slots not locked on its own: on by a coin; mode $\Pick(\text{none},\text{FM},\text{sync})$; wave $\Pick$(sine, saw, square, triangle, draw, table), a drawn wave getting a random shape, jagged on a coin; octave $\Ui[-2,2]$, semitone $\Ui[-24,24]$, detune $\Ui[-50,50]$ cents, level $\U[0,0.8]$, pan $\U[-1,1]$, unison $\Ui[1,7]$ voices, spread $\Ui[0,100]$ cents, skew $\U[-0.9,0.9]$, FM index $\U[0,16]$, sync ratio $\U[1,16]$, FM ratio $\Pick(0.5,1,1.5,2,3,4)$, wavetable $\Pick$ of 7 at position $\U[0,1]$.
+\item \textbf{Noise.} On by a coin; level $\U[0,0.3]$; filter $\Pick$(lowpass, bandpass, highpass); colour $\LU[40,16000]$ Hz; resonance $\Ui[0,100]$\%; snap $\Pick$(off, snare, clap); decay 0 (the note's length) on a coin, else $\LU[0.005,4]$ s.
+\item \textbf{Struck object.} On by a coin; shape and material each $\Pick$ of 5; strike point $\U[0,1]$ on each axis; hardness $\U[0,1]$; decay $\LU[0.1,4]$; stretch $\U[-0.5,0.5]$; level $\U[0,1]$.
+\item \textbf{A source that sounds.} A source counts if it is on and loud enough: an oscillator at level 0.1 or more (with the Oscillators switch on), noise at 0.03 or more, or the object at 0.2 or more. If none does, one unlocked oscillator, $\Pick$ of them, is switched on at level $\max(g,0.3)$ with the Oscillators switch; if every oscillator is locked, noise is switched on at level at least 0.08. This happens on about $0.5625^8\cdot0.55\cdot0.6\approx0.3\%$ of rolls. The Sources switch is turned on.
+\item \textbf{Voice.} $\Pick$(poly, mono, legato); note length: the key on a coin, else $\Pick$ of the 8 fixed lengths from 1/16 to 8 bars; glide $\LU[0.001,1]$ s, rounded to the slider's 5\,ms step, so $\log(2.5)/\log(1000)\approx13\%$ of glides are 0.
+\item \textbf{Envelope.} Attack $\LU(R_\text{att})=\LU[0.006,1]$, decay $\LU[0.001,4]$, sustain $\U[0,1]$, release $\LU[0.045,2.5]$, all in seconds.
+\item \textbf{Filters.} Filter 1: on by a coin; type $\Pick$(lowpass, highpass, bandpass, formant, comb); cutoff $\LU[80,20000]$; resonance $\Ui[0,\rho^{\%}_{\max}]$, the ear guard for that type and cutoff in percent; key tracking $\Ui[0,100]$\%; vowel $\U[0,4]$. Filter 2: on by a coin; type $\Pick$(lowpass, highpass, bandpass, notch); cutoff $\LU[20,20000]$; resonance as for Filter 1; key tracking $\Ui[0,100]$\%; serial or parallel by a coin.
+\item \textbf{Modulation} (only when both the modulators and the routing are unlocked).
+\begin{itemize}
+\item $\Ui[0,8]$ LFOs, each: polarity by a coin; wave $\Pick$ of 6 (sine, triangle, two ramps, square, drawn; a drawn one gets a random shape); division $\Pick$ of 16 from 8 bars to 1/128; free on a coin, at rate $\LU[0.05,20]$ Hz; restarting with each note on a coin; fade-in 0 on a coin, else $\LU[0.01,4]$ s.
+\item $\Ui[0,6]$ envelopes, each: polarity by a coin; ADSR or curve by a coin; attack $\LU[0.001,4]$, decay $\LU[0.001,4]$, sustain $\U[0,1]$, release $\LU[0.01,6]$; a random curve shape; division $\Pick$ of the same 16.
+\item Routes: every source (the LFOs, the envelopes, and the 3 built-ins: velocity, key track, random) gets $\Ui[0,2]$ routes. Each goes to a target $\Pick$ed from every target the patch has (17 fixed ones; 3 to 5 per added oscillator; each modulator's speed and depth), never the source's own; with probability $1/3$ it is scaled by a via, $\Pick$ed from the other modulators and built-ins; its amount is $\U[-r,r]$ in the target's units, $r$ the target's reach. The routes are shuffled, and then the first 16 are kept and any that would loop are dropped. Before that limit a roll averages $(4+3+3)\cdot1=10$ routes.
+\end{itemize}
+\item \textbf{Texture.} Drive on by a coin, type $\Pick$ of 5, amount $\U[0,1]$; filter drive $\U[0,1]$; Tone $\LU[400,20000]$ Hz, resonance $\Ui[0,\rho^{\%}_{\max}]$.
+\item \textbf{OTT} on by a coin, depth $\U[0,1]$. \textbf{Crush} on by a coin, bits $\Ui[2,16]$, amount $\U[0,1]$. \textbf{Ring} on by a coin, ratio $\Pick$ of 11, mix $\U[0,1]$. \textbf{Chorus} on by a coin, mix $\U[0,1]$, division $\Pick$ of 16, depth $\U[0,18]$ ms.
+\item \textbf{Delay} off; division $\Pick$ of 10 from 1/32 to 1/2; feedback $\U[0,0.85]$; mix $\U[0,0.75]$. \textbf{Reverb} off; decay $\LU[0.2,6]$ s; mix $\U[0,0.75]$.
+\end{enumerate}
+Here $\rho^{\%}_{\max}$ is $\rho_{\max}$ of the cutoff in the filter type's percent (\texttt{maxResonanceAt}); Chaos draws a whole number of percent up to it. The noise filter's resonance has no ear guard.
+
+\subsection{What it produces}
+
+Table~\ref{tab:chaos} gives 20{,}000 simulated Chaos rolls from the initial patch with nothing locked. The layer count is binomial: $\Pr(k\text{ layers})=\binom{8}{k}/256$, mean 4, so a Chaos sound has about as many layers as a Balanced Randomize roll (Table~\ref{tab:sim}) but with any wave, octave and level. Every effect Randomize keeps rare is on half the time: ring is on in 50\% of Chaos rolls against 4--25\% in Randomize, crush in 50\% against 4--29\%, OTT in 50\% against 4--35\%.
+
+\begin{table}[h]\centering\small
+\caption{Chaos: 20{,}000 simulated rolls.}\label{tab:chaos}
+\begin{tabular}{@{}lr@{\qquad}lr@{}}
+\toprule
+Part & Per roll & Part & Per roll\\
+\midrule
+Layers on (mean) & 4.01 & Noise, object on & 50\%, 51\%\\
+Layers at level $\ge0.1$ (mean) & 3.54 & Filter 1, Filter 2 on & 50\%, 50\%\\
+No layer on & 0.2\% & Drive, OTT, crush, ring, chorus on & 50\% each\\
+Source guard fired & 0.4\% & Delay, reverb on & 0\%\\
+Effects on (of drive, OTT, crush, ring, chorus) & 2.49 & Glide of 0 & 13\%\\
+LFOs; envelopes (mean) & 4.00; 2.99 & Routes (mean); at the limit of 16 & 9.7; 9\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Findings for the audit}\label{sec:findings}
+
+\begin{enumerate}
+\item \textbf{No setting is impossible any more}, but many are rare by design ($\epsilon=4\%$ or a small multiple). An audit of 3 rolls per visible combination (4{,}158 rolls) meets an option of chance $\epsilon$ about 166 times in all, but in any one combination only $1-0.96^3\approx12\%$ of the time, and an option of chance $\epsilon^2$ (two rare draws together) about 7 times in all. Chaos (Section~\ref{sec:chaos}) covers the whole of every slider, but not Randomize's rare recipe options (an FX's bandpass or mono voice, say), which only Randomize rolls.
+\item \textbf{FX layers are still thin}: about 1.9--2.6 oscillators against 3.7--4.9 for pitched Types, since each recipe fixes its own. Raising them means editing the recipes.
+\item \textbf{Still and Subtle may be hard to tell apart by ear}: Subtle's LFO is off on about 30\% of leads and pads and 40\% of basses and plucks, and gentle when on (2--18 cents, 60--550\,Hz), while Still's is off on about 90\%.
+\item \textbf{Character's wave list replaces Type's} (apart from the $2\epsilon$ escape): a Metallic or Gritty bass mostly loses sine and triangle, and a Dark lead gets sines.
+\item \textbf{FX are rarer than pitched Types on a free roll}: each FX Type is $1/15$ (6.7\%) against $1/5$ (20\%) for each pitched Type.
+\item \textbf{Bass remains the darkest}: Filter 1 (a lowpass) or Tone is under 1\,kHz on about a third of bass rolls (32\%, against 1--3\% for the other pitched Types), and a bass gets a highpass cleanup only with probability $0.6\,\zeta_q$ (0.15 or 0.27). This is mostly expected for a bass, but worth hearing in the audit.
+\item \textbf{Unison is common}: two thirds of leads and pads and half of basses and plucks have at least one unison layer, mostly from Density (Table~\ref{tab:sim2}).
+\item \textbf{Some profile ends can't be reached}: Type ranges that start below a slider's minimum (attack 1\,ms against 6\,ms; bass and pluck release 30\,ms against 45\,ms) start at that minimum in effect. And a drone's reverb decay is always 2.5\,s, its recipe's floor, above the 0.4--2\,s it is drawn from.
+\end{enumerate}
+
+\end{document}

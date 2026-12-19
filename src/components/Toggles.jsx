@@ -73,3 +73,26 @@ export function LockScope({ lockKey, children }) {
     </fieldset>
   );
 }
+
+// A row of buttons picking one of `options` ([value, label, title?]
+// triples).
+export function ChoiceRow({ options, value, onPick, disabled, title, className = "segmented" }) {
+  return (
+    <div className={className} title={title}>
+      {options.map(([id, label, note]) => (
+        <button key={id} type="button" title={note} className={value === id ? "active" : ""} onClick={() => onPick(id)} disabled={disabled}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// A ChoiceRow for a setting with its own lock, which switches it off.
+export function ChoiceButtons({ lockKey, ...row }) {
+  return (
+    <LockScope lockKey={lockKey}>
+      <ChoiceRow {...row} />
+    </LockScope>
+  );
+}

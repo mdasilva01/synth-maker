@@ -7,22 +7,17 @@ export function normalizeAudioBuffer(buffer, targetDb = -15) {
   let sumSquares = 0;
   let activeSamples = 0;
   let peak = 0;
-
   for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
     const data = buffer.getChannelData(channel);
-
     for (let i = 0; i < data.length; i++) {
-      const sample = data[i];
-      const abs = Math.abs(sample);
+      const abs = Math.abs(data[i]);
       peak = Math.max(peak, abs);
-
       if (abs >= threshold) {
-        sumSquares += sample * sample;
+        sumSquares += data[i] * data[i];
         activeSamples++;
       }
     }
   }
-
   if (activeSamples === 0 || peak === 0) return buffer;
 
   const activeRms = Math.sqrt(sumSquares / activeSamples);
@@ -30,12 +25,10 @@ export function normalizeAudioBuffer(buffer, targetDb = -15) {
   const rmsGain = targetRms / Math.max(activeRms, 0.0001);
   const peakGain = 0.96 / peak;
   const gain = clamp(Math.min(rmsGain, peakGain), 0.25, 10);
-
   for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
     const data = buffer.getChannelData(channel);
     for (let i = 0; i < data.length; i++) data[i] = clamp(data[i] * gain, -0.98, 0.98);
   }
-
   return buffer;
 }
 
@@ -62,11 +55,9 @@ export function audioBufferToWav(buffer, rootMidiNote, loop = null) {
   const arrayBuffer = new ArrayBuffer(headerSize + dataSize);
   const view = new DataView(arrayBuffer);
 
-  function writeString(offset, string) {
-    for (let i = 0; i < string.length; i++) {
-      view.setUint8(offset + i, string.charCodeAt(i));
-    }
-  }
+  const writeString = (offset, string) => {
+    for (let i = 0; i < string.length; i++) view.setUint8(offset + i, string.charCodeAt(i));
+  };
 
   writeString(0, "RIFF");
   view.setUint32(4, headerSize - 8 + dataSize, true);
@@ -84,24 +75,19 @@ export function audioBufferToWav(buffer, rootMidiNote, loop = null) {
 
   if (hasRootNote) {
     writeString(offset, "smpl");
-    view.setUint32(offset + 4, smplChunkSize, true);
-    view.setUint32(offset + 8, 0, true); // manufacturer
-    view.setUint32(offset + 12, 0, true); // product
-    view.setUint32(offset + 16, Math.round(1e9 / sampleRate), true); // sample period (ns)
-    view.setUint32(offset + 20, rootMidiNote, true); // MIDI unity note
-    view.setUint32(offset + 24, 0, true); // MIDI pitch fraction
-    view.setUint32(offset + 28, 0, true); // SMPTE format
-    view.setUint32(offset + 32, 0, true); // SMPTE offset
-    view.setUint32(offset + 36, loopCount, true); // num sample loops
-    view.setUint32(offset + 40, 0, true); // sampler data
-    if (loopCount) {
-      view.setUint32(offset + 44, 0, true); // cue point id
-      view.setUint32(offset + 48, 0, true); // type: forward
-      view.setUint32(offset + 52, loop.start, true);
-      view.setUint32(offset + 56, loop.end - 1, true); // last sample in the loop
-      view.setUint32(offset + 60, 0, true); // fraction
-      view.setUint32(offset + 64, 0, true); // play count: forever
-    }
+    const fields = [
+      smplChunkSize,
+      0, 0, // manufacturer, product
+      Math.round(1e9 / sampleRate), // sample period (ns)
+      rootMidiNote, // MIDI unity note
+      0, 0, 0, // MIDI pitch fraction, SMPTE format, SMPTE offset
+      loopCount, // number of sample loops
+      0, // sampler data
+      // The loop: cue point id, type (forward), first and last sample,
+      // fraction, play count (forever).
+      ...(loopCount ? [0, 0, loop.start, loop.end - 1, 0, 0] : []),
+    ];
+    fields.forEach((value, i) => view.setUint32(offset + 4 + 4 * i, value, true));
     offset += smplBytes;
   }
 

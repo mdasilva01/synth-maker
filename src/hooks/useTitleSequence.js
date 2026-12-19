@@ -6,7 +6,6 @@
 import { useEffect, useRef, useState } from "react";
 
 export function useTitleSequence() {
-  // The title screen shows until the first click; the synth loads under it.
   // `revealing` starts as soon as it's clicked (the page fades in while the
   // name is still flying up); `entered` once the name has landed.
   const [revealing, setRevealing] = useState(false);

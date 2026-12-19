@@ -29,10 +29,20 @@ export const logUniform = (min, max) => min * (max / min) ** Math.random();
 export const roll = (min, max, decimals = 3) => round(uniform(min, max), decimals);
 export const logRoll = (min, max, decimals = 0) => round(logUniform(min, max), decimals);
 
-// A roll, and the shared helpers it uses (these draws, pick and rand, and
-// the shape, modulation and drum modules), draw from Math.random. With a
-// `random` source given, Math.random is that source for the length of the
-// roll, which is synchronous, and is put back afterwards.
+// One option, each as likely as its weight.
+export function pickWeighted(options, weightOf) {
+  const weights = options.map(weightOf);
+  let left = Math.random() * weights.reduce((sum, weight) => sum + weight, 0);
+  for (let i = 0; i < options.length; i++) {
+    left -= weights[i];
+    if (left <= 0) return options[i];
+  }
+  return options[options.length - 1];
+}
+
+// A roll and every helper it uses draw from Math.random. With a `random`
+// source given, Math.random is that source for the (synchronous) roll, and
+// is put back afterwards.
 export function withRandom(random, run) {
   if (!random || random === Math.random) return run();
   const original = Math.random;
@@ -44,9 +54,8 @@ export function withRandom(random, run) {
   }
 }
 
-// Collects a roll's changes. Each field of the patch gets a setter like the
-// app's own (setDrive, setOscillators, ...), taking a value or an updater
-// function, so a roll reads like it sets the patch directly.
+// Collects a roll's changes through app-like setters (setDrive, ...), each
+// taking a value or an updater, so a roll reads like it sets the patch.
 export function collectChanges(patch) {
   const changes = {};
   const setters = Object.fromEntries(

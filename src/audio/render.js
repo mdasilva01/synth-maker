@@ -1,25 +1,30 @@
 // Offline rendering of a single note from any `sound`, for sample export and
 // loudness calibration.
-import {
-  buildVoice,
-  createEffectsBus,
-  createMasterBus,
-  getEffectsSettings,
-  releaseVoiceAt,
-  voiceOutputGain,
-} from "./engine.js";
+import { buildVoice, createEffectsBus, createMasterBus, getEffectsSettings, releaseVoiceAt, voiceOutputGain } from "./engine.js";
 import { loadWorklets } from "./worklets.js";
 import { calibrationMidiNotes, getCalibrationCorrectionDb, measureGatedRmsDb, measureMomentaryLoudnessDb } from "./loudness.js";
 import { normalizeAudioBuffer } from "./wav.js";
 import { clamp } from "../lib/helpers.js";
 import { midiToFrequency } from "../lib/notes.js";
 
+const sampleRate = 44100;
+
+// Stops a held voice's sources at the render's end.
+function stopSources(voice, time) {
+  voice.sources.forEach((source) => {
+    try {
+      source.stop(time);
+    } catch {
+      // The percussion transient has already scheduled its own stop.
+    }
+  });
+}
+
 // Measurement (`measure`) reads the raw voice level: no master bus, unity
 // gain, the note held for the whole render, and no normalization.
 // `noteOff`: when the key is let go, in seconds; null holds it to the end
 // (for samples a sampler loops while the key is down).
 export async function renderSound(sound, { baseFrequency, durationSeconds = 2.5, measure = false, master = {}, leveler = true, noteOff = 0.7 }) {
-  const sampleRate = 44100;
   const audioContext = new OfflineAudioContext(2, Math.ceil(sampleRate * durationSeconds), sampleRate);
   await loadWorklets(audioContext).catch(() => {});
 
@@ -28,24 +33,13 @@ export async function renderSound(sound, { baseFrequency, durationSeconds = 2.5,
   const effects = createEffectsBus(audioContext, output, getEffectsSettings(sound), { leveler });
   // Notes play at their live output gain so the shared leveler sees the same
   // level it does live; measurements scale back to unity afterwards.
-  const voice = buildVoice(audioContext, sound, {
-    baseFrequency,
-    now: 0,
-    destination: effects.input,
-    outputGain: voiceOutputGain,
-  });
+  const voice = buildVoice(audioContext, sound, { baseFrequency, now: 0, destination: effects.input, outputGain: voiceOutputGain });
 
   // Exports release at `noteOff` exactly as a live note does (amp, filter
   // and modulation envelopes together). Measurements hold the note.
   if (!measure && noteOff != null) releaseVoiceAt(voice, noteOff, clamp(sound.release, 0.045, 2.5));
 
-  voice.sources.forEach((source) => {
-    try {
-      source.stop(durationSeconds);
-    } catch {
-      // The percussion transient has already scheduled its own stop.
-    }
-  });
+  stopSources(voice, durationSeconds);
 
   const rendered = await audioContext.startRendering();
   return measure ? rendered : normalizeAudioBuffer(rendered);
@@ -68,7 +62,6 @@ export async function measureSoundCalibration(sound, { leveler = true, weighting
 
   // Long enough to reach the sustain stage, short enough to stay cheap.
   const durationSeconds = clamp(Math.max(sound.attack, 0.006) + sound.decay + 0.35, 0.5, 1.6);
-  const sampleRate = 44100;
   const length = Math.ceil(sampleRate * durationSeconds);
   const channels = calibrationMidiNotes.length * 2;
   const audioContext = new OfflineAudioContext(channels, length, sampleRate);
@@ -90,19 +83,8 @@ export async function measureSoundCalibration(sound, { leveler = true, weighting
     splitter.connect(merger, 0, index * 2);
     splitter.connect(merger, 1, index * 2 + 1);
     const effects = createEffectsBus(audioContext, out, getEffectsSettings(sound), { leveler });
-    const voice = buildVoice(audioContext, sound, {
-      baseFrequency: midiToFrequency(midi),
-      now: 0,
-      destination: effects.input,
-      outputGain: voiceOutputGain,
-    });
-    voice.sources.forEach((source) => {
-      try {
-        source.stop(durationSeconds);
-      } catch {
-        // The percussion transient has already scheduled its own stop.
-      }
-    });
+    const voice = buildVoice(audioContext, sound, { baseFrequency: midiToFrequency(midi), now: 0, destination: effects.input, outputGain: voiceOutputGain });
+    stopSources(voice, durationSeconds);
   });
 
   const rendered = await audioContext.startRendering();
@@ -126,7 +108,6 @@ export async function measureSoundCalibration(sound, { leveler = true, weighting
 const stageTapIds = ["source", "envelope", "filter", "drive", "tone"];
 
 export async function renderStageTaps(sound, { baseFrequency, durationSeconds = 1.8, noteOff = 0.8, velocity = 1 }) {
-  const sampleRate = 44100;
   const audioContext = new OfflineAudioContext(stageTapIds.length, Math.ceil(sampleRate * durationSeconds), sampleRate);
   await loadWorklets(audioContext).catch(() => {});
 

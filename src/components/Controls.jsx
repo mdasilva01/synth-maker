@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { InfoTip } from "./Explain.jsx";
-import { SettingLockButton } from "./Toggles.jsx";
+import { LockScope, SettingLockButton } from "./Toggles.jsx";
 import { useSettingLock } from "../state/settingLocks.js";
 import { clamp } from "../lib/helpers.js";
 
@@ -160,5 +160,20 @@ export function SliderControl({ label, value, min, max, step = 0.01, unit = "", 
         }}
       />
     </label>
+  );
+}
+
+// A labelled menu (`children` are its options) whose setting has a
+// padlock; the lock switches the menu off.
+export function SelectControl({ info, lock, label, value, disabled, onChange, children }) {
+  return (
+    <LockScope lockKey={lock}>
+      <label className="select-label stacked">
+        <span className="control-label"><InfoTip id={info} value={value}>{label}</InfoTip><SettingLockButton lockKey={lock} /></span>
+        <select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+          {children}
+        </select>
+      </label>
+    </LockScope>
   );
 }

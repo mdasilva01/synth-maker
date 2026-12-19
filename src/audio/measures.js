@@ -15,24 +15,38 @@ import { fft } from "../lib/dsp.js";
 const N = 2048;
 const hop = 512;
 const bins = N / 2;
-const hann = Float32Array.from({ length: N }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N));
-export const bandEdges = [20, 120, 250, 500, 1000, 2000, 4000, 8000, 12000, 22050];
+const hannWindow = (n) => Float32Array.from({ length: n }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n));
+const hann = hannWindow(N);
+const bandEdges = [20, 120, 250, 500, 1000, 2000, 4000, 8000, 12000, 22050];
 const logBands = Array.from({ length: 41 }, (_, i) => 30 * Math.pow(18000 / 30, i / 40));
 const r3 = (x) => (Number.isFinite(x) ? Math.round(x * 1000) / 1000 : null);
 const db = (x) => 10 * Math.log10(x + 1e-20);
+
+// The power spectrum (bins 1 and up) of `x` from `start`, through `window`.
+function powerAt(x, start, window, re, im) {
+  const n = window.length;
+  for (let i = 0; i < n; i++) {
+    re[i] = x[start + i] * window[i];
+    im[i] = 0;
+  }
+  fft(re, im);
+  const P = new Float64Array(n / 2);
+  for (let k = 1; k < n / 2; k++) P[k] = re[k] * re[k] + im[k] * im[k];
+  return P;
+}
 
 // Roughness of one frame (Vassilakis 2007, after Sethares): the beating of
 // every pair of strong partials. Partials are the spectrum's peaks from 50 Hz
 // to 5 kHz within 40 dB of the frame's strongest anywhere (the 16 strongest,
 // their frequency refined between bins), read relative to that strongest,
-// so the number doesn't depend on level. A pair of equal partials about a
-// quarter of a critical band apart is the roughest pair, about 0.09 at any
-// pitch (440 and 470 Hz, or 2,000 and 2,080 Hz); a pure tone or an octave
-// gives 0. Many partials add up: a saw is about 0.15, white noise 0.5+. It reads a longer
-// frame than the other measures (8192 points, 5.4 Hz apart at 44.1 kHz),
-// so partials beating 20-90 Hz apart, the roughest range, stay apart.
+// so the number doesn't depend on level. Two equal partials about a quarter
+// of a critical band apart are the roughest pair, about 0.09 at any pitch
+// (440 and 470 Hz, or 2,000 and 2,080 Hz); a pure tone or an octave gives 0.
+// Many partials add up: a saw is about 0.15, white noise 0.5+. Its frames are
+// longer (8192 points, 5.4 Hz apart at 44.1 kHz), so partials beating 20-90
+// Hz apart, the roughest range, stay apart.
 const roughN = 8192;
-const roughHann = Float32Array.from({ length: roughN }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / roughN));
+const roughHann = hannWindow(roughN);
 function frameRoughness(power, binHz) {
   const n = power.length;
   const lo = Math.max(2, Math.round(50 / binHz));
@@ -94,20 +108,15 @@ export function measureAudio({ channels, sampleRate, notes = null, phraseEnd = n
   const x = new Float32Array(len);
   let side = 0;
   let mid = 0;
+  let peak = 0;
   for (let i = 0; i < len; i++) {
     x[i] = 0.5 * (left[i] + right[i]);
     const s = 0.5 * (left[i] - right[i]);
     side += s * s;
     mid += x[i] * x[i];
+    if (Math.abs(x[i]) > peak) peak = Math.abs(x[i]);
   }
-  let peak = 0;
-  let sumSq = 0;
-  for (let i = 0; i < len; i++) {
-    const a = Math.abs(x[i]);
-    if (a > peak) peak = a;
-    sumSq += x[i] * x[i];
-  }
-  const rms = Math.sqrt(sumSq / len);
+  const rms = Math.sqrt(mid / len);
 
   // Frames.
   const frames = [];
@@ -120,16 +129,10 @@ export function measureAudio({ channels, sampleRate, notes = null, phraseEnd = n
   const pkLo = hzBin(2000);
   const pkHi = hzBin(12000);
   for (let start = 0; start + N <= len; start += hop) {
-    for (let i = 0; i < N; i++) {
-      re[i] = x[start + i] * hann[i];
-      im[i] = 0;
-    }
-    fft(re, im);
-    const P = new Float64Array(bins);
+    const P = powerAt(x, start, hann, re, im);
     let E = 0;
     let cent = 0;
     for (let k = 1; k < bins; k++) {
-      P[k] = re[k] * re[k] + im[k] * im[k];
       E += P[k];
       cent += P[k] * k * binHz;
       totalSpec[k] += P[k];
@@ -174,32 +177,22 @@ export function measureAudio({ channels, sampleRate, notes = null, phraseEnd = n
     return w > 0 ? s / w : null;
   };
   // Roughness, from its own longer frames, weighed by energy like the rest.
+  const rRe = new Float64Array(roughN);
+  const rIm = new Float64Array(roughN);
+  const rFrames = [];
+  for (let start = 0; start + roughN <= len; start += roughN / 2) {
+    const P = powerAt(x, start, roughHann, rRe, rIm);
+    let E = 0;
+    for (let k = 1; k < roughN / 2; k++) E += P[k];
+    rFrames.push({ P, E });
+  }
+  const rMax = Math.max(...rFrames.map((f) => f.E), 1e-20);
   let roughSum = 0;
   let roughWeight = 0;
-  {
-    const rRe = new Float64Array(roughN);
-    const rIm = new Float64Array(roughN);
-    const rFrames = [];
-    for (let start = 0; start + roughN <= len; start += roughN / 2) {
-      for (let i = 0; i < roughN; i++) {
-        rRe[i] = x[start + i] * roughHann[i];
-        rIm[i] = 0;
-      }
-      fft(rRe, rIm);
-      const P = new Float64Array(roughN / 2);
-      let E = 0;
-      for (let k = 1; k < roughN / 2; k++) {
-        P[k] = rRe[k] * rRe[k] + rIm[k] * rIm[k];
-        E += P[k];
-      }
-      rFrames.push({ P, E });
-    }
-    const rMax = Math.max(...rFrames.map((f) => f.E), 1e-20);
-    for (const f of rFrames) {
-      if (f.E <= rMax * 1e-4) continue;
-      roughSum += frameRoughness(f.P, sampleRate / roughN) * f.E;
-      roughWeight += f.E;
-    }
+  for (const f of rFrames) {
+    if (f.E <= rMax * 1e-4) continue;
+    roughSum += frameRoughness(f.P, sampleRate / roughN) * f.E;
+    roughWeight += f.E;
   }
 
   // Band shares and the long-term spectrum.

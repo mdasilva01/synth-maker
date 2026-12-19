@@ -44,6 +44,7 @@ export const builtinSources = [
 // "mix" does the same to an effect's wet/dry mix. `group` sorts the menus.
 const percent = { unit: "%", range: 100, step: 1, decimals: 0 };
 const octaves = { unit: "oct", range: 5, step: 0.01, decimals: 2 };
+const hertz = { unit: "Hz", range: 8000, step: 1, decimals: 0 };
 const modTargets = [
   { id: "pitch", label: "Pitch", group: "Voice", kind: "param", unit: "st", range: 24, step: 0.05, decimals: 2 },
   { id: "amp", label: "Volume", group: "Voice", kind: "level", ...percent },
@@ -52,11 +53,11 @@ const modTargets = [
   { id: "position", label: "Table position (all)", group: "Voice", kind: "param", ...percent },
   { id: "filter", label: "Filter 1", group: "Filters", kind: "param", ...octaves },
   // Linear in Hz: swings past zero close the filter completely, for choppy gates.
-  { id: "filterHz", label: "Filter 1 (Hz)", group: "Filters", kind: "param", unit: "Hz", range: 8000, step: 1, decimals: 0 },
-  { id: "res1", label: "Filter 1 resonance", group: "Filters", kind: "param", unit: "%", range: 100, step: 1, decimals: 0 },
+  { id: "filterHz", label: "Filter 1 (Hz)", group: "Filters", kind: "param", ...hertz },
+  { id: "res1", label: "Filter 1 resonance", group: "Filters", kind: "param", ...percent },
   { id: "filter2", label: "Filter 2", group: "Filters", kind: "param", ...octaves },
-  { id: "filter2Hz", label: "Filter 2 (Hz)", group: "Filters", kind: "param", unit: "Hz", range: 8000, step: 1, decimals: 0 },
-  { id: "res2", label: "Filter 2 resonance", group: "Filters", kind: "param", unit: "%", range: 100, step: 1, decimals: 0 },
+  { id: "filter2Hz", label: "Filter 2 (Hz)", group: "Filters", kind: "param", ...hertz },
+  { id: "res2", label: "Filter 2 resonance", group: "Filters", kind: "param", ...percent },
   { id: "noise", label: "Noise level", group: "Sources", kind: "level", ...percent },
   { id: "noiseColor", label: "Noise colour", group: "Sources", kind: "param", ...octaves },
   { id: "object", label: "Object level", group: "Sources", kind: "level", ...percent },
@@ -291,14 +292,11 @@ function sanitizeModulator(raw) {
 
 export function sanitizeModulation(value) {
   const modulators = [];
-  const lfos = { count: 0 };
-  const envs = { count: 0 };
+  const limits = { lfo: maxLfos, env: maxEnvelopes };
   (Array.isArray(value?.modulators) ? value.modulators : []).forEach((raw) => {
     const modulator = sanitizeModulator(raw);
     if (!modulator || modulators.some((item) => item.id === modulator.id)) return;
-    const counter = modulator.kind === "lfo" ? lfos : envs;
-    if (counter.count >= (modulator.kind === "lfo" ? maxLfos : maxEnvelopes)) return;
-    counter.count++;
+    if (modulators.filter((item) => item.kind === modulator.kind).length >= limits[modulator.kind]) return;
     modulators.push(modulator);
   });
 
@@ -375,12 +373,7 @@ export function motionLfo({ target, rate, depth, shape = null, division = null }
     ...(shape ? { wave: "custom", shape: typeof shape === "string" ? buildPreset(shape) : shape } : {}),
     ...(division ? { division } : {}),
   });
-  const route =
-    target === "pitch"
-      ? { source: "lfo1", target: "pitch", amount: depth / 100 }
-      : target === "amp"
-        ? { source: "lfo1", target: "amp", amount: depth }
-        : { source: "lfo1", target: "filterHz", amount: depth };
+  const route = target === "pitch" ? { source: "lfo1", target, amount: depth / 100 } : { source: "lfo1", target: target === "amp" ? "amp" : "filterHz", amount: depth };
   return { modulator, route };
 }
 

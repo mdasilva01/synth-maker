@@ -5,7 +5,6 @@ import { fft } from "./spectrum.js";
 import { buildFromSpectra, cycleSpectrum, maxHarmonic, tableSize } from "./wavetables.js";
 import { clamp } from "./helpers.js";
 
-
 function mixDown(channels) {
   if (channels.length === 1) return channels[0];
   const mono = new Float32Array(channels[0].length);
@@ -140,7 +139,6 @@ function spectralFrame(signal, at, sampleRate) {
   }
   return { sin, cos };
 }
-
 
 // Builds the tables for one request: `channels` (one, or two for stereo)
 // holding the region from `from` to `to` (sample indexes) with some margin

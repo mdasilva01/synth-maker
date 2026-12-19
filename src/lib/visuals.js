@@ -11,9 +11,7 @@ import { clamp } from "./helpers.js";
 
 const COUNT = 72;
 
-function flat(count = COUNT) {
-  return new Float32Array(count).fill(0.5);
-}
+const flat = () => new Float32Array(COUNT).fill(0.5);
 
 // Signed values (-1..1) -> display range, scaled so the loudest point fills it.
 function toDisplay(signed, normalize = true) {

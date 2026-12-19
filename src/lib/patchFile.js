@@ -134,28 +134,28 @@ export function readPatch(json) {
     synthQuality: option(qualityOptions, randomizer.quality, start.synthQuality),
     oscillators: initialOscillators.map((base, index) => {
       const osc = (Array.isArray(json.oscillators) && json.oscillators[index]) || {};
-      const r = ranges.osc;
+      const number = (key) => inRange(ranges.osc[key], osc[key], base[key]);
       const enabled = flag(osc.enabled, base.enabled);
       return {
         id: base.id,
         enabled,
         added: flag(osc.added, enabled),
         type: pick(waveTypes, osc.type, base.type),
-        wave: sanitizeShape(osc.wave, undefined),
-        octave: inRange(r.octave, osc.octave, base.octave),
-        semi: inRange(r.semi, osc.semi, base.semi),
-        detune: inRange(r.detune, osc.detune, base.detune),
-        gain: inRange(r.gain, osc.gain, base.gain),
-        pan: inRange(r.pan, osc.pan, base.pan),
-        unison: inRange(r.unison, osc.unison, base.unison),
-        unisonSpread: inRange(r.unisonSpread, osc.unisonSpread, base.unisonSpread),
-        skew: inRange(r.skew, osc.skew, base.skew),
+        wave: sanitizeShape(osc.wave),
+        octave: number("octave"),
+        semi: number("semi"),
+        detune: number("detune"),
+        gain: number("gain"),
+        pan: number("pan"),
+        unison: number("unison"),
+        unisonSpread: number("unisonSpread"),
+        skew: number("skew"),
         mod: pick(["none", "fm", "sync"], osc.mod, base.mod),
-        fmIndex: inRange(r.fmIndex, osc.fmIndex, base.fmIndex),
-        syncRatio: inRange(r.syncRatio, osc.syncRatio, base.syncRatio),
+        fmIndex: number("fmIndex"),
+        syncRatio: number("syncRatio"),
         modRatio: pick(fmRatios, osc.modRatio, base.modRatio),
         table: pick(builtInTables.map((table) => table.id), osc.table, base.table),
-        tablePosition: inRange(r.tablePosition, osc.tablePosition, base.tablePosition),
+        tablePosition: number("tablePosition"),
       };
     }),
     attack: number("attack", envelope.attack),

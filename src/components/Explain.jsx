@@ -38,12 +38,9 @@ export function InfoTip({ id, value, choice, children }) {
       if (event.type === "pointerdown" && buttonRef.current?.contains(event.target)) return;
       setOpen(null);
     };
-    window.addEventListener("pointerdown", close);
-    window.addEventListener("keydown", close);
-    return () => {
-      window.removeEventListener("pointerdown", close);
-      window.removeEventListener("keydown", close);
-    };
+    const types = ["pointerdown", "keydown"];
+    types.forEach((type) => window.addEventListener(type, close));
+    return () => types.forEach((type) => window.removeEventListener(type, close));
   }, [open]);
 
   useEffect(() => () => clearTimeout(timerRef.current), []);

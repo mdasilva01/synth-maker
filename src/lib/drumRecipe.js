@@ -1,4 +1,5 @@
-// Applying a drum or FX recipe (lib/drumPatches, lib/fxPatches) to the patch.
+// Applying an FX recipe (lib/fxPatches, built from lib/drumPatches parts) to
+// the patch.
 
 import { resonanceFromNative } from "./resonance.js";
 import { builtinSources, sanitizeModulation } from "./modulation.js";
@@ -31,7 +32,8 @@ export function applyDrumRecipe(drum, setters, isLocked) {
   setIfUnlocked(setSustain, drum.envelope.sustain, "group-envelope");
   setIfUnlocked(setRelease, drum.envelope.release, "group-envelope");
   if (!isLocked("group-voice")) {
-    setVoiceMode("poly");
+    // Poly unless the roll chose otherwise (rollPatch's fxVariety).
+    setVoiceMode(drum.voice ?? "poly");
     setNoteLength(drum.noteLength ?? "key");
   }
   if (!isLocked("group-filter")) {

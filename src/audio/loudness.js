@@ -57,9 +57,11 @@ function kWeight(data, sampleRate) {
   return out;
 }
 
+const kWeightChannels = (buffer) => Array.from({ length: buffer.numberOfChannels }, (_, c) => kWeight(buffer.getChannelData(c), buffer.sampleRate));
+
 // Gated level in dB with K-weighting, i.e. close to how loud it sounds.
 export function measureLoudnessDb(buffer) {
-  const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => kWeight(buffer.getChannelData(c), buffer.sampleRate));
+  const channels = kWeightChannels(buffer);
   return measureGatedRmsDb({ numberOfChannels: channels.length, getChannelData: (c) => channels[c] });
 }
 
@@ -70,7 +72,7 @@ export function measureLoudnessDb(buffer) {
 // more of a lift. The gated average read such hits as loud as a held tone, and
 // in the check-up they came out about 1 SD quieter than their Type.
 export function measureMomentaryLoudnessDb(buffer, windowSeconds = 0.4) {
-  const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => kWeight(buffer.getChannelData(c), buffer.sampleRate));
+  const channels = kWeightChannels(buffer);
   const length = channels[0]?.length ?? 0;
   const window = Math.min(length, Math.round(windowSeconds * buffer.sampleRate));
   if (window === 0) return null;
@@ -87,18 +89,15 @@ export function measureMomentaryLoudnessDb(buffer, windowSeconds = 0.4) {
     if (sum > loudest) loudest = sum;
   }
   const meanSquare = loudest / window;
-  if (meanSquare < 1e-10) return null;
-  return 10 * Math.log10(meanSquare);
+  return meanSquare < 1e-10 ? null : 10 * Math.log10(meanSquare);
 }
 
 export function measureGatedRmsDb(buffer) {
   let peak = 0;
-
   for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
     const data = buffer.getChannelData(channel);
     for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]));
   }
-
   if (peak < 1e-5) return null;
 
   // Ignore samples more than 40 dB below the peak so silence before a slow
@@ -106,7 +105,6 @@ export function measureGatedRmsDb(buffer) {
   const gate = peak * 0.01;
   let sumSquares = 0;
   let count = 0;
-
   for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
     const data = buffer.getChannelData(channel);
     for (let i = 0; i < data.length; i++) {
@@ -116,28 +114,22 @@ export function measureGatedRmsDb(buffer) {
       }
     }
   }
-
   return 20 * Math.log10(Math.sqrt(sumSquares / count));
 }
 
 export function getCalibrationCorrectionDb(measuredDb) {
-  if (measuredDb === null) return 0;
-  return clamp((calibrationTargetDb - measuredDb) * calibrationStrength, -calibrationMaxDb, calibrationMaxDb);
+  return measuredDb === null ? 0 : clamp((calibrationTargetDb - measuredDb) * calibrationStrength, -calibrationMaxDb, calibrationMaxDb);
 }
 
 export function getCalibratedGain(calibration, frequency) {
   if (!calibration || calibration.length === 0) return 1;
-
   const midi = 69 + 12 * Math.log2(frequency / 440);
   if (midi <= calibration[0].midi) return 10 ** (calibration[0].db / 20);
-
-  const last = calibration[calibration.length - 1];
+  const last = calibration.at(-1);
   if (midi >= last.midi) return 10 ** (last.db / 20);
-
   const upperIndex = calibration.findIndex((point) => point.midi >= midi);
   const lower = calibration[upperIndex - 1];
   const upper = calibration[upperIndex];
   const t = (midi - lower.midi) / (upper.midi - lower.midi);
-
   return 10 ** ((lower.db + (upper.db - lower.db) * t) / 20);
 }

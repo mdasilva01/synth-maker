@@ -1,0 +1,4 @@
+# Made by make.mjs (same seeds, same output): rebuild with
+#   node data/sweep/make.mjs main 5 5
+*/jobs.json
+__pycache__/

@@ -14,14 +14,7 @@ export function tableLabel(osc) {
 }
 
 // The drive section's distortion types, by name.
+const distortionLabels = { softClip: "Soft clip", hardClip: "Hard clip", foldback: "Foldback", asymmetric: "Asym", fuzz: "Fuzz" };
 export function getDistortionLabel(type) {
-  const labels = {
-    softClip: "Soft clip",
-    hardClip: "Hard clip",
-    foldback: "Foldback",
-    asymmetric: "Asym",
-    fuzz: "Fuzz",
-  };
-
-  return labels[type] || type;
+  return distortionLabels[type] || type;
 }

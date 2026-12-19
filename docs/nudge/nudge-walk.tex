@@ -190,6 +190,9 @@ The long-run balance matters only for long automated searches.
     with the dry signal can cause phase cancellation.
   \item \textbf{Modulators that are off.} An LFO or envelope that switches on
     needs targets for its routes. That is part of the category question.
+  \item \textbf{Audibility weights.} The same share of a slider is not the same amount of sound. Each coordinate gets a weight $w_i$, measured with the renderer, and steps by $w_i\,\sigma_i(u_i)\,Z_i$.
+  \item \textbf{Ear safety.} After each press, project the sound back into the safe set: resonance is capped at high cutoffs, as Randomize and Chaos do.
+  \item \textbf{Size of a press.} With more parts on, more coordinates move. Scale $\varepsilon$ by $1/\sqrt{|F|}$ if every sound should move about the same per press.
   \item \textbf{Values to tune by ear:} $c$, $T_0$, and the dial's range.
   \item \textbf{Logged in \texttt{docs/ideas.md}:} raise $\varepsilon$ during a
     search that has stopped finding better sounds.

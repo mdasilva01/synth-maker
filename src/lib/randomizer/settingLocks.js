@@ -21,9 +21,7 @@ const oscCompanions = { type: ["wave"], table: ["tablePair"] };
 export function keepLockedSettings(changes, patch, isLocked) {
   const kept = { ...changes };
 
-  Object.keys(kept).forEach((field) => {
-    if (isLocked(settingLockKey(field))) delete kept[field];
-  });
+  for (const field of Object.keys(kept)) if (isLocked(settingLockKey(field))) delete kept[field];
 
   if (kept.oscillators) {
     kept.oscillators = kept.oscillators.map((osc) => {

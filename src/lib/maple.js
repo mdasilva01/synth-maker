@@ -48,11 +48,7 @@ function outline(random) {
     const before = angle - (angle - start) * 0.5;
     const after = angle + (next - angle) * 0.25;
     const tip = jitter(reach);
-    points.push(polar(before - (angle - before) * 0.35, tip * 0.62));
-    points.push(polar(before, tip * 0.78));
-    points.push(polar(angle, tip));
-    points.push(polar(after, tip * 0.78));
-    points.push(polar(after + (after - angle) * 0.4, tip * 0.6));
+    points.push(polar(before - (angle - before) * 0.35, tip * 0.62), polar(before, tip * 0.78), polar(angle, tip), polar(after, tip * 0.78), polar(after + (after - angle) * 0.4, tip * 0.6));
     if (i < lobes.length - 1) points.push(polar((angle + next) / 2, jitter(0.21)));
   });
   let edge = points;

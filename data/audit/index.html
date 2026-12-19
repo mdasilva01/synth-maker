@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Foliage sound audit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredericka+the+Great&family=Inter:wght@400;500;600;700;800&display=swap" />
+<style>
+  :root {
+    --bg: #06140d; --panel: rgba(13, 30, 20, 0.85); --panel-2: rgba(5, 16, 10, 0.6);
+    --border: rgba(212, 120, 56, 0.22); --text: #eef3e6; --muted: rgba(226, 236, 214, 0.6);
+    --accent: #d47838; --gold: #d5a369; --button-text: #f7dc9c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: radial-gradient(circle at 30% 0%, #10281a, var(--bg) 60%); color: var(--text); font: 14px/1.4 Inter, system-ui, sans-serif; min-height: 100vh; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; max-width: 1180px; margin: 0 auto; padding: 18px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  h1 { font: 400 1.6rem "Fredericka the Great", serif; color: var(--accent); margin: 0; }
+  h2 { font: 700 0.72rem Inter, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); margin: 0 0 8px; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .progress { color: var(--muted); font-size: 0.8rem; }
+  .bar { height: 6px; background: var(--panel-2); border-radius: 99px; overflow: hidden; margin-top: 8px; }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--gold)); width: 0; }
+  button { font: inherit; color: var(--button-text); background: transparent; border: 1px solid var(--border); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: 0.4; cursor: default; }
+  .play { font-size: 1rem; padding: 10px 22px; border-color: var(--accent); }
+  .play.is-playing { background: rgba(212, 120, 56, 0.18); }
+  .stack { display: grid; gap: 12px; }
+  .axis-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .axis-head small { color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .chip { position: relative; padding: 6px 12px; color: var(--text); }
+  .chip[data-rank] { border-color: var(--accent); background: rgba(212, 120, 56, calc(0.42 - var(--r) * 0.11)); color: #fff; }
+  .chip[data-rank]::after { content: attr(data-rank); position: absolute; top: -7px; right: -6px; width: 17px; height: 17px; border-radius: 50%; background: var(--accent); color: #1a0d04; font-size: 0.68rem; font-weight: 800; display: grid; place-items: center; }
+  .unsure.is-on { border-color: var(--gold); color: var(--gold); background: rgba(213, 163, 105, 0.12); }
+  .axis.is-unsure .chips { opacity: 0.35; }
+  .rating button.is-on { border-color: var(--accent); background: rgba(212, 120, 56, 0.25); color: #fff; }
+  .actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; align-items: center; }
+  .actions .hint { margin-right: auto; color: var(--muted); font-size: 0.75rem; }
+  .save { border-color: var(--accent); color: #fff; background: rgba(212, 120, 56, 0.35); }
+  .tally { display: grid; gap: 3px; margin-bottom: 12px; }
+  .tally div { display: grid; grid-template-columns: 76px 1fr 34px; align-items: center; gap: 6px; font-size: 0.75rem; }
+  .tally span:first-child { color: var(--muted); }
+  .tally b { display: block; height: 7px; border-radius: 99px; background: var(--accent); min-width: 1px; }
+  .tally em { font-style: normal; text-align: right; color: var(--muted); }
+  .side p { color: var(--muted); font-size: 0.75rem; margin: 6px 0 0; }
+  .side .buttons { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .words-input { width: 100%; margin-top: 2px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); font: inherit; }
+  .words-input:focus { outline: none; border-color: var(--accent); }
+  .chip.is-word { border-color: var(--gold); color: var(--gold); }
+  #suggestions .chip { color: var(--muted); font-size: 0.78rem; padding: 4px 10px; }
+  #status { color: var(--muted); font-size: 0.8rem; min-height: 1.2em; }
+</style>
+</head>
+<body>
+<main>
+  <section class="stack">
+    <div class="panel">
+      <div class="top">
+        <h1>Sound audit</h1>
+        <span class="progress" id="progress">Loading…</span>
+      </div>
+      <div class="bar"><i id="bar"></i></div>
+    </div>
+    <div class="panel top">
+      <button class="play" id="play">▶ Play</button>
+      <span id="status"></span>
+    </div>
+    <div class="stack" id="axes"></div>
+    <div class="panel">
+      <h2>How good is it?</h2>
+      <div class="chips rating" id="rating"></div>
+    </div>
+    <div class="panel">
+      <h2>Your own words <small style="text-transform:none;letter-spacing:0;color:var(--muted);font-weight:500">(optional)</small></h2>
+      <input id="wordInput" class="words-input" placeholder="e.g. glassy, video-game, underwater (comma or Enter adds)" />
+      <div class="chips" id="words"></div>
+      <div class="chips" id="suggestions"></div>
+    </div>
+    <div class="actions">
+      <span class="hint">Space plays · every sound plays the same phrase · click an option for 1st, then 2nd and 3rd; click again to take it back · G / O / X rate · Enter saves</span>
+      <button id="back">← Back</button>
+      <button id="skip">Skip</button>
+      <button class="save" id="save" disabled>Save &amp; next →</button>
+    </div>
+  </section>
+  <aside class="panel side">
+    <h2>Your labels so far</h2>
+    <p id="count"></p>
+    <p>How often you've ranked each option 1st. The real categories stay hidden.</p>
+    <div id="tallies" style="margin-top: 12px"></div>
+    <div class="buttons">
+      <button id="export">Export labels</button>
+      <button id="import">Import</button>
+      <input type="file" id="importFile" accept="application/json" hidden />
+    </div>
+    <p>Labels save in this browser as you go. Export writes them to a file (put it in data/checkup/labels/).</p>
+  </aside>
+</main>
+<script type="module" src="./audit.js"></script>
+</body>
+</html>

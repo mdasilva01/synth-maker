@@ -18,13 +18,10 @@ export function FaqPanel() {
       if (event.type === "pointerdown" && panelRef.current?.contains(event.target)) return;
       setOpen(false);
     };
-    window.addEventListener("pointerdown", close);
-    window.addEventListener("keydown", close);
+    const types = ["pointerdown", "keydown"];
+    types.forEach((type) => window.addEventListener(type, close));
     panelRef.current?.focus();
-    return () => {
-      window.removeEventListener("pointerdown", close);
-      window.removeEventListener("keydown", close);
-    };
+    return () => types.forEach((type) => window.removeEventListener(type, close));
   }, [open]);
 
   return (

@@ -210,12 +210,8 @@ export default function MathPanel({ sound, name, noteName, frequency: f0, ottDep
   }, [timelapse]);
 
   function startTimelapse() {
-    if (timelapse) {
-      setTimelapse(false);
-      return;
-    }
-    setTime(0);
-    setTimelapse(true);
+    if (!timelapse) setTime(0);
+    setTimelapse(!timelapse);
   }
 
   // --- Drawing ---------------------------------------------------------------

@@ -1382,6 +1382,28 @@ select:disabled {
   color: var(--accent);
 }
 
+.phrase-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--button-text);
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.phrase-button:hover,
+.phrase-button.is-playing {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .keyboard-dock-selects {
   display: flex;
   gap: 8px;

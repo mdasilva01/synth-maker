@@ -9,7 +9,7 @@ import { seededRandom } from "./rollKit.js";
 import { settingLockKey } from "./settingLocks.js";
 
 // Rolled sounds of every kind to nudge.
-const types = ["lead", "pad", "bass", "pluck", "kick", "snare", "hat", "perc", "riser", "drone"];
+const types = ["lead", "pad", "bass", "pluck", "riser", "downlifter", "drone"];
 const sounds = types.flatMap((type) =>
   [1, 2, 3].map((seed) => ({
     ...initialPatchState,

@@ -6,23 +6,12 @@
 // speeds up (ease in), below 0 it starts fast and settles (ease out).
 
 import { clamp, pick } from "./helpers.js";
-import { uniform } from "./randomizer/rollKit.js";
+import { logUniform, pickWeighted, uniform } from "./randomizer/rollKit.js";
 
 export const MAX_SHAPE_POINTS = 32;
 
-function fromFunction(fn, count = 17) {
-  return Array.from({ length: count }, (_, i) => {
-    const x = i / (count - 1);
-    return { x, y: clamp(fn(x), 0, 1) };
-  });
-}
-
-function fromSteps(levels) {
-  return [
-    ...levels.map((y, i) => ({ x: i / levels.length, y })),
-    { x: 1, y: levels[levels.length - 1] },
-  ];
-}
+const fromFunction = (fn, count = 17) => Array.from({ length: count }, (_, i) => ({ x: i / (count - 1), y: clamp(fn(i / (count - 1)), 0, 1) }));
+const fromSteps = (levels) => [...levels.map((y, i) => ({ x: i / levels.length, y })), { x: 1, y: levels[levels.length - 1] }];
 
 export const shapePresets = {
   sine: { label: "Sine", build: () => ({ curve: "line", points: fromFunction((x) => 0.5 + 0.5 * Math.sin(2 * Math.PI * x)) }) },
@@ -32,10 +21,7 @@ export const shapePresets = {
   square: { label: "Square", build: () => ({ curve: "step", points: fromSteps([1, 0]) }) },
   zap: { label: "Zap", build: () => ({ curve: "line", points: fromFunction((x) => 0.5 + 0.5 * Math.exp(-7 * x), 13) }) },
   gate: { label: "Gate", build: () => ({ curve: "step", points: fromSteps([1, 0, 1, 1, 0, 1, 0, 0]) }) },
-  random: {
-    label: "Random",
-    build: () => ({ curve: "step", points: fromSteps(Array.from({ length: 8 }, () => Math.round(Math.random() * 8) / 8)) }),
-  },
+  random: { label: "Random", build: () => ({ curve: "step", points: fromSteps(Array.from({ length: 8 }, () => Math.round(Math.random() * 8) / 8)) }) },
 };
 
 export function buildPreset(name) {
@@ -114,17 +100,10 @@ export function getHarmonicAmplitude(type, n) {
   if (type === "sine") return n === 1 ? 1 : 0;
   if (type === "saw") return -(2 / Math.PI) * (1 / n);
 
-  if (type === "square") {
-    if (n % 2 === 0) return 0;
-    return (4 / Math.PI) * (1 / n);
-  }
-
-  if (type === "triangle") {
-    if (n % 2 === 0) return 0;
-    const k = (n - 1) / 2;
-    return (8 / (Math.PI * Math.PI)) * ((-1) ** k) * (1 / (n * n));
-  }
-
+  // Square and triangle have odd harmonics only.
+  if (n % 2 === 0) return 0;
+  if (type === "square") return (4 / Math.PI) * (1 / n);
+  if (type === "triangle") return (8 / (Math.PI * Math.PI)) * ((-1) ** ((n - 1) / 2)) * (1 / (n * n));
   return 0;
 }
 
@@ -276,10 +255,6 @@ export function envelopeDisplaySamples(attack, decay, sustain, release, count = 
 // Randomizer support: drawn waves and shaper slots that follow the patch's
 // categories instead of being independent noise.
 
-function roundTo(value, step) {
-  return Math.round(value / step) * step;
-}
-
 // Randomize's three shaper slots, all off until rollShaper rolls them.
 export function createDefaultShapers() {
   return [
@@ -315,7 +290,7 @@ export function randomWaveShape({ jagged = false, bends = false, maxBend = 1 } =
 }
 
 // Every segment of a line shape bent by the same `bend` (-1 to 1).
-export function bendShape(shape, bend) {
+function bendShape(shape, bend) {
   if (shape.curve !== "line" || !bend) return shape;
   const value = Number(clamp(bend, -1, 1).toFixed(2));
   return { ...shape, points: shape.points.map((point, i) => (i < shape.points.length - 1 ? { ...point, bend: value } : point)) };
@@ -342,15 +317,6 @@ const shaperIdeasByType = {
   pluck: [{ target: "filter", mode: "once", weight: 2 }, { target: "pitch", mode: "once", weight: 2 }, { target: "amp", mode: "loop", weight: 1 }],
   lead: [{ target: "pitch", mode: "once", weight: 2 }, { target: "filter", mode: "loop", weight: 2 }, { target: "morph", mode: "loop", weight: 1 }, { target: "amp", mode: "loop", weight: 1 }, { target: "drive", mode: "loop", weight: 1 }],
 };
-
-function pickWeighted(options) {
-  let roll = Math.random() * options.reduce((sum, option) => sum + option.weight, 0);
-  for (const option of options) {
-    roll -= option.weight;
-    if (roll <= 0) return option;
-  }
-  return options[options.length - 1];
-}
 
 function shapePresetFor(target, mode, quality) {
   const wild = quality === "industrial";
@@ -387,7 +353,7 @@ function depthFor(target, mode, quality, type) {
     morph: [40, 100],
   }[target];
   const { maxDepth, step } = shaperTargets[target];
-  return Math.min(maxDepth, roundTo(uniform(ranges[0], ranges[1]) * intensity, step));
+  return Math.min(maxDepth, Math.round((uniform(ranges[0], ranges[1]) * intensity) / step) * step);
 }
 
 // Rolls one shaper slot from the patch's categories: on for `activeChance`
@@ -403,11 +369,12 @@ export function rollShaper(slot, { type, quality, motionId, motionRate, lengthSc
 
   const ideas = (shaperIdeasByType[type] || shaperIdeasByType.lead).filter((option) => !oneShotsOnly || option.mode === "once");
   if (!ideas.length) return { ...slot, enabled: false };
-  const idea = pickWeighted(ideas);
+  const idea = pickWeighted(ideas, (option) => option.weight);
   const gateRate = idea.target === "amp" ? 2 : 1;
   const growl = quality === "industrial" && motionId === "chaotic" && Math.random() < 0.3;
-  const rate = growl ? uniform(16, 40) : uniform(motionRate[0], motionRate[1]) * gateRate;
-  const baseLength = uniform(0.08, 0.45);
+  // Rates and lengths on a log scale (each doubling equally likely).
+  const rate = growl ? logUniform(16, 40) : logUniform(motionRate[0], motionRate[1]) * gateRate;
+  const baseLength = logUniform(0.08, 0.45);
 
   // Rhythmic loops (gates, drive pulses) lock to the tempo most of the time;
   // slower sweeps sometimes do.

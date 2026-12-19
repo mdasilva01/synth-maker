@@ -1,0 +1,323 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{microtype}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\1}{\mathbf{1}}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator{\median}{median}
+\DeclareMathOperator{\sd}{sd}
+\DeclareMathOperator{\mean}{mean}
+
+\title{Weighting Nudge's settings by how they sound}
+\author{Foliage}
+\date{December 2026 \quad (draft; companion to \texttt{nudge-walk.pdf})}
+
+\begin{document}
+\maketitle
+
+\section*{The goal, and the plan}
+In the walk (\texttt{nudge-walk.pdf}), every setting takes steps of the same
+size $\varepsilon$ along its slider. But the same slider distance is not the
+same amount of sound. A few percent of filter cutoff is easy to hear, while a
+few percent of chorus depth barely registers. The aim is to reshape each
+slider's coordinate so that a step of $\varepsilon$ is about the same
+\emph{audible} change, whichever setting moves and wherever it sits on its
+slider.
+\begin{enumerate}
+  \item Define candidate ways to measure how different two sounds are (\S2).
+  \item Pick the one that agrees best with your ears, using an odd-one-out listening test (\S3).
+  \item Drag each slider through its range on many sounds, and measure how much the sound changes along the way (\S4).
+  \item Turn that into a new coordinate for each slider (\S5), check that it worked (\S6), and, only if needed, handle settings that interact (\S7).
+\end{enumerate}
+
+\section{Setup}
+\begin{align*}
+  &i \in \{1,\dots,m\} && \text{a setting; } m \text{ settings in all}\\
+  &v_i \in [\ell_i, h_i] && \text{its value, between its lowest } \ell_i \text{ and highest } h_i\\
+  &u_i = g_i(v_i) \in [0,1] && \text{its walk coordinate, through its current map } g_i \text{ (linear or log)}\\
+  &v = (v_1,\dots,v_m) && \text{a sound: all of its settings}\\
+  &x = R(v) && \text{its render: the audio of } v \text{ playing its Type's phrase}\\
+  &x \in \R^{2 \times n} && \text{2 channels (left, right) of } n \text{ samples}\\
+  &v[u_i{=}a] && \text{the sound } v \text{ with only setting } i \text{ moved, to coordinate } a
+\end{align*}
+Renders are \emph{loudness-calibrated}: like a live note in the app, each
+sound is played at an evened-out loudness, so it is heard as you would hear it.
+
+\section{Ways to measure how different two sounds are}
+Each method below is a \emph{distance} $D(x, x')$ between two renders $x$ and
+$x'$. It is $0$ for identical audio and grows as they differ. Every render
+plays the same phrase with the same timing, so two renders line up moment by
+moment and can be compared directly, with no need to align them first.
+
+\paragraph{1. Our measures.} The drift test's 14 summary numbers:
+loudness, brightness (spectral centroid), 85\% rolloff frequency, noisiness
+(spectral flatness), share of energy above 4\,kHz, stereo width, crest
+factor (peak against average), attack time, ring-out time, tail share,
+level wobble while held, pitch wobble while held, spectral flux (how fast the
+spectrum changes) and roughness. Let $q(x) \in \R^{14}$ be the 14 measures of
+$x$, with $q_r(x)$ measure $r$. Let $\sigma_r$ be the standard deviation of
+measure $r$ over round 3's 480 renders. Dividing by $\sigma_r$ puts all 14 on
+one scale, so a change of $1$ means ``one typical spread''. The distance is
+the root mean square of the scaled differences:
+\[
+  D_{\mathrm{meas}}(x,x') = \Big(\tfrac{1}{14}\textstyle\sum_{r=1}^{14} \big((q_r(x) - q_r(x'))/\sigma_r\big)^2\Big)^{1/2}.
+\]
+\emph{Good:} each number means something you can name.
+\emph{Weak:} these are summaries built to predict ratings. Two sounds can
+match on all 14 and still sound different, and small changes often don't show.
+
+\paragraph{2. Spectrogram.} A \emph{short-time Fourier transform} (STFT)
+chops the audio into short, overlapping frames of $w$ samples. It takes a
+\emph{fast Fourier transform} (FFT) of each frame, which says how much energy
+each frequency has in that frame. The result $S_w(x) \in \R^{F_w \times T_w}$
+is a picture of the sound: $F_w$ frequency bins up, $T_w$ frames across,
+each cell the energy at that frequency and moment (left and right channels
+averaged).
+\begin{itemize}
+  \item \emph{Why a logarithm:} ears hear level roughly logarithmically
+    (decibels), so a doubling counts the same whether loud or quiet. A
+    small floor $\delta > 0$ (e.g.\ $10^{-5}$) avoids $\log 0$ in silence.
+  \item \emph{Why several frame sizes:} a short frame sees timing sharply
+    (attacks, clicks) but blurs frequency. A long frame sees pitch and
+    frequency detail but blurs timing. Using a set $W$ of sizes, e.g.\
+    $W = \{256, 1024, 4096\}$ samples, catches both.
+\end{itemize}
+The distance is the average absolute difference over all cells and all sizes:
+\[
+  D_{\mathrm{spec}}(x,x') = \frac{1}{|W|}\sum_{w \in W} \frac{1}{F_w T_w} \big\| \log(S_w(x) + \delta) - \log(S_w(x') + \delta) \big\|_1,
+\]
+where $|W|$ is the number of sizes and $\|\cdot\|_1$ is the sum of absolute values.
+\emph{Good:} detailed in both time and frequency, and sensitive to small
+changes. \emph{Weak:} every cell counts equally, though ears do not weigh all
+frequencies equally.
+
+\paragraph{3. Mel-frequency cepstral coefficients (MFCCs).} A classic
+description of timbre, used for decades in speech and timbre research. For
+each frame:
+\begin{enumerate}
+  \item take its spectrum;
+  \item group it into bands on the \emph{mel scale}, which is spaced the way
+    pitch is heard: narrow bands low down, wide bands high up;
+  \item take the logarithm of each band's energy;
+  \item take a discrete cosine transform and keep the first $n_c$
+    coefficients (e.g.\ $n_c = 20$).
+\end{enumerate}
+The result is the frame's overall spectral \emph{shape}, its ``colour'',
+without fine pitch detail. Let $c(x) \in \R^{n_c \times T_c}$ be the
+coefficients over $T_c$ frames, and $c_{\cdot t}(x)$ those of frame $t$. The
+distance is the average straight-line (Euclidean) distance between matching
+frames:
+\[
+  D_{\mathrm{mfcc}}(x,x') = \frac{1}{T_c}\sum_{t=1}^{T_c} \| c_{\cdot t}(x) - c_{\cdot t}(x') \|_2 .
+\]
+\emph{Good:} compact and focused on timbre. \emph{Weak:} ignores pitch,
+stereo and fine detail, so some setting changes will not register.
+
+\paragraph{4. A learned embedding.} A neural network trained on a large
+collection of audio maps a clip to a list of $p$ numbers, $e(x) \in \R^p$,
+placed so that clips that sound alike get similar lists. Candidates, each
+run offline in Python and never shipped:
+\begin{itemize}
+  \item \emph{CLAP} (Contrastive Language--Audio Pretraining), trained to
+    match sounds with text descriptions of them;
+  \item \emph{OpenL3}, an open version of ``Look, Listen and Learn'', trained
+    to match sounds with the video they came from;
+  \item \emph{PANNs} (Pretrained Audio Neural Networks), trained to name the
+    sound events in a clip.
+\end{itemize}
+The distance compares the directions of the two lists. $1 - \cos$ of the
+angle between them is $0$ when they point the same way:
+\[
+  D_{\mathrm{emb}}(x,x') = 1 - \frac{e(x)^{\top} e(x')}{\|e(x)\|_2\,\|e(x')\|_2}.
+\]
+\emph{Good:} closest to how people group sounds. \emph{Weak:} these networks
+learned to tell a dog from a car, so they may barely notice the small timbre
+changes a nudge makes.
+
+\medskip
+\noindent The candidates are $\mathcal{D} = \{D_{\mathrm{meas}}, D_{\mathrm{spec}}, D_{\mathrm{mfcc}}, D_{\mathrm{emb}}\}$.
+
+\paragraph{Noise floor.} The engine's noise sources are random, so the same
+sound rendered twice comes out slightly different. For a distance $D$, its
+noise floor is the typical distance between two renders of one sound:
+\[
+  \eta_D = \median_{v}\, D\big(R(v), R'(v)\big),
+\]
+where $R'(v)$ is a second render of $v$ and the median is over many sounds. A
+change smaller than $\eta_D$ cannot be told from render noise. If the batch
+renderer's noise is seeded, so that renders repeat exactly, then $\eta_D = 0$.
+
+\section{Choosing a distance: odd one out}
+Which distance is right is a question for ears, so we test them against
+yours. You hear three sounds and pick the one that is most different from
+the other two. That is easier and more consistent than rating a difference
+from 1 to 10, and it is the standard way to study how people hear timbre.
+\begin{align*}
+  &(x_s^1, x_s^2, x_s^3),\ s = 1,\dots,Q && \text{the triplets: } Q \text{ of them, mostly nudge-sized differences}\\
+  &o_s \in \{1,2,3\} && \text{the one you picked in triplet } s
+\end{align*}
+A distance's pick is the sound farthest from the other two:
+\[
+  \hat o_s(D) = \argmax_{y \in \{1,2,3\}} \ \sum_{z \in \{1,2,3\},\ z \ne y} D(x_s^y, x_s^z).
+\]
+Its agreement with you is the share of triplets where it picked what you
+picked, with $\1[\cdot]$ equal to $1$ if true and $0$ if not:
+\[
+  \alpha(D) = \frac{1}{Q}\sum_{s=1}^{Q} \1\big[\hat o_s(D) = o_s\big],
+  \qquad
+  D^{*} = \argmax_{D \in \mathcal{D}} \alpha(D).
+\]
+Guessing gives $\alpha = 1/3$. A mix of distances may beat any single one.
+Let $\bar D$ be the median of $D$ over all pairs in the triplets, so that
+$D/\bar D$ puts each distance on a common scale. Then the blend is
+$D_\beta = \sum_{D \in \mathcal{D}} \beta_D\, D/\bar D$, with weights
+$\beta_D \ge 0$ chosen to maximize $\alpha$. From here on, $D$ means
+whichever wins.
+
+\section{How much each slider changes the sound}
+\begin{align*}
+  &B && \text{base sounds: Randomize rolls, about 5 per Type}\\
+  &B_i \subseteq B && \text{those in which setting } i\text{'s part is on}\\
+  &a_k = k/K,\ k = 0,\dots,K && \text{a grid of } K+1 \text{ evenly spaced coordinates along the slider}
+\end{align*}
+For one setting $i$ in one base sound $b$, drag the slider from bottom to top
+in $K$ steps. Render the sound at each grid point, and add up how much the
+sound changes from each point to the next. The \emph{audible length} up to
+grid point $k$ is
+\[
+  \Lambda_{ib}(a_k) = \sum_{l=1}^{k} \max\!\Big(0,\; D\big(R(b[u_i{=}a_{l-1}]),\, R(b[u_i{=}a_l])\big) - \eta_D\Big),
+\]
+with the noise floor taken off each step, so that render noise does not count
+as change. Averaged over the base sounds that use setting $i$:
+\[
+  \Lambda_i(a_k) = \frac{1}{|B_i|}\sum_{b \in B_i} \Lambda_{ib}(a_k).
+\]
+Between grid points, $\Lambda_i$ is filled in by straight lines. It starts at
+$\Lambda_i(0) = 0$ and only goes up. Its total, $L_i = \Lambda_i(1)$, is how
+much the whole slider changes the sound.
+
+\paragraph{Example.} Resonance with $K = 4$. Suppose the four steps change the
+sound by $0.1, 0.1, 0.4, 1.0$. Then $\Lambda$ at the five grid points is
+$0, 0.1, 0.2, 0.6, 1.6$ and $L = 1.6$. Almost all of the audible change is
+in the top half.
+
+\paragraph{Cost.} Renders needed: $\sum_{i=1}^{m} |B_i|\,(K+1)$. With 85
+sounds, about 50 settings each and $K = 8$, that is about $38{,}000$. Time =
+renders $\times\ \tau / P$, where $\tau$ is the seconds per render and $P$ is
+the number of browser tabs rendering at once. At the drift test's rate of
+about 6.6 renders a second, that is about 1.6 hours.
+
+\section{The new coordinate for each slider}
+The new coordinate is the audible distance from the bottom of the slider.
+Let $\bar L = \median_i L_i$, the typical total over all settings. Two
+choices:
+\[
+  \tilde u_i = \tilde g_i(v_i) =
+  \begin{cases}
+    \Lambda_i\big(g_i(v_i)\big) / L_i \ \in [0, 1] & \text{(a) every slider equally explorable},\\[1ex]
+    \Lambda_i\big(g_i(v_i)\big) / \bar L \ \in [0, L_i/\bar L] & \text{(b) every step equally audible}.
+  \end{cases}
+\]
+\begin{itemize}
+  \item \textbf{(a)} rescales each slider to $[0,1]$. Every slider takes
+    about the same number of steps to cross, but a step on a slider with a
+    big effect (large $L_i$) is louder than a step on a subtle one.
+  \item \textbf{(b)} gives each slider an interval as long as its effect.
+    Cutoff gets a long interval and chorus depth a short one, so every step
+    is about equally audible. A subtle slider is crossed in few steps, which
+    is harmless because it is subtle.
+\end{itemize}
+In the example, under (a) the grid points move to
+$0, 0.06, 0.13, 0.38, 1$. The top half of the resonance slider gets most of
+the walk's room, which is where its sound changes.
+
+\noindent To read a setting back out, $v_i = \tilde g_i^{-1}(\tilde u_i)$:
+find where the straight-line $\Lambda_i$ reaches the target, then apply
+$g_i^{-1}$. The walk itself is unchanged. It now runs on $\tilde u_i$ over
+$[0, \tilde L_i]$, where $\tilde L_i = 1$ under (a) and
+$\tilde L_i = L_i/\bar L$ under (b). A part's presence coordinate runs over
+$[-d_j, \tilde L_j]$, with $d_j$ its off stretch from the walk.
+
+\paragraph{What (b) buys.} For a small step $\Delta$ in $\tilde u_i$, the
+expected change averaged over the base sounds is
+\[
+  \E\big[D\big(R(v),\, R(v[\tilde u_i{=}\tilde u_i + \Delta])\big)\big] \approx \eta_D +
+  \begin{cases}
+    L_i\,|\Delta| & \text{(a)},\\
+    \bar L\,|\Delta| & \text{(b): the same for every setting and every position}.
+  \end{cases}
+\]
+So under (b), the dial's $\varepsilon$ means one amount of audible change
+everywhere.
+
+\section{Checking that it worked}
+For each setting $i$, take single steps of size $\varepsilon$ at random
+positions in sounds from $B_i$. Let $v'$ be $v$ after one such step, and let
+$\gamma_i$ be the typical audible change per unit of step:
+\[
+  \gamma_i = \median\, \frac{D\big(R(v), R(v')\big) - \eta_D}{\varepsilon}.
+\]
+How evenly the settings behave is measured by the coefficient of variation:
+the standard deviation of the $\gamma_i$ divided by their mean,
+\[
+  \mathrm{CV} = \frac{\sd_i(\gamma_i)}{\mean_i(\gamma_i)}.
+\]
+$\mathrm{CV} = 0$ means every setting changes the sound equally per step.
+Under (b), CV should drop a lot from the current maps $g_i$ to the new maps
+$\tilde g_i$. After that, the walk simulation is rerun with the new maps, and
+you listen.
+
+\section{Later, if needed: settings that interact}
+Some settings do almost the same thing to the sound. For example, filter
+cutoff and tone cutoff both darken it. Stepping both at random then moves
+the sound twice as far in that one direction. To see this:
+\begin{itemize}
+  \item Let $\phi(x) \in \R^{n_\phi}$ be a list of $n_\phi$ features of a
+    render whose straight-line distance matches $D$:
+    $\|\phi(x) - \phi(x')\|_2 \approx D(x, x')$. For the spectrogram
+    distance, $\phi$ is every cell of the log spectrograms laid out in one list.
+  \item Let $J(v) \in \R^{n_\phi \times m}$ be the \emph{Jacobian}: entry
+    $(f, i)$ is how fast feature $f$ changes as coordinate $\tilde u_i$
+    moves, with $\tilde u = (\tilde u_1, \dots, \tilde u_m)$.
+  \item Let $M = \E_{v \in B}\big[J(v)^{\top} J(v)\big] \in \R^{m \times m}$,
+    its average over the base sounds.
+\end{itemize}
+Entry $M_{ii}$ is how strongly setting $i$ changes the sound, which is about
+$\bar L^2$ under (b). Entry $M_{ii'}$ for $i \ne i'$ is large when settings
+$i$ and $i'$ push the sound the same way. If the check in \S6 shows this
+matters, steps can be drawn together instead of one setting at a time, from
+a normal distribution with covariance $\varepsilon^2 \bar L^2 M^{-1}$:
+\[
+  \Delta \tilde u \sim \mathcal{N}\big(0,\ \varepsilon^2 \bar L^2 M^{-1}\big),
+\]
+which takes smaller steps along directions that several settings share.
+
+\section*{Symbols}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{l p{4.3cm}@{\quad}l p{4.3cm}}
+\toprule
+$i, m$ & setting, number of settings & $B, B_i, b$ & base sounds, those using $i$, one of them \\
+$v_i, \ell_i, h_i$ & value, lowest, highest & $K, a_k, k, l$ & grid size, grid points, grid index, sum index \\
+$g_i, u_i$ & current map, coordinate & $\Lambda_{ib}, \Lambda_i$ & audible length (one sound; averaged) \\
+$\tilde g_i, \tilde u_i, \tilde u$ & new map, coordinate, all coordinates & $L_i, \bar L$ & total audible length, median total \\
+$v[u_i{=}a]$ & $v$ with only $u_i$ moved, to $a$ & $\tilde L_i$ & length of the new interval \\
+$R, R', x, x', n$ & render, re-render, audio, samples & $\Delta, \varepsilon$ & a step, the walk's step size \\
+$q, q_r, r, \sigma_r$ & measures, one, its index, its spread & $j, d_j$ & part, its off stretch \\
+$W, w, S_w, F_w, T_w$ & frame sizes, one, spectrogram, bins, frames & $\tau, P$ & seconds per render, tabs \\
+$\delta$ & floor inside the logarithm & $v', \gamma_i$ & stepped sound, audible change per step \\
+$c, c_{\cdot t}, n_c, T_c, t$ & MFCCs, one frame's, count, frames, frame & sd, mean, CV & standard deviation, mean, their ratio \\
+$e, p$ & embedding, its length & $\phi, n_\phi, f$ & features, their count, one \\
+$D, \mathcal{D}, \eta_D, \bar D$ & distance, candidates, noise floor, median & $J(v), M$ & Jacobian, average of $J^{\top}J$ \\
+$x_s^{1,2,3}, s, Q$ & triplet, index, count & $\mathcal{N}$ & normal distribution \\
+$o_s, \hat o_s, y, z$ & your pick, $D$'s pick, members & $\alpha, D^{*}, \beta_D, \1[\cdot]$ & agreement, winner, blend weights, indicator \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\end{document}

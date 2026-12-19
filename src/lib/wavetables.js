@@ -107,21 +107,10 @@ export const builtInTables = [
 
 // Sine and cosine coefficients (index = harmonic) of one frame.
 function frameSpectrum(source, t) {
+  if (source.cycle) return cycleSpectrum(Float32Array.from({ length: tableSize }, (_, i) => source.cycle(t, (2 * Math.PI * i) / tableSize)));
   const sin = new Float64Array(maxHarmonic + 1);
-  const cos = new Float64Array(maxHarmonic + 1);
-  if (source.harmonic) {
-    for (let n = 1; n <= maxHarmonic; n++) sin[n] = source.harmonic(t, n);
-    return { sin, cos };
-  }
-  const re = new Float32Array(tableSize);
-  const im = new Float32Array(tableSize);
-  for (let i = 0; i < tableSize; i++) re[i] = source.cycle(t, (2 * Math.PI * i) / tableSize);
-  fft(re, im);
-  for (let n = 1; n <= maxHarmonic; n++) {
-    cos[n] = (2 * re[n]) / tableSize;
-    sin[n] = (-2 * im[n]) / tableSize;
-  }
-  return { sin, cos };
+  for (let n = 1; n <= maxHarmonic; n++) sin[n] = source.harmonic(t, n);
+  return { sin, cos: new Float64Array(maxHarmonic + 1) };
 }
 
 // What a standard or drawn oscillator wave was as a PeriodicWave: 64

@@ -55,12 +55,7 @@ export function sanitizeModal(value) {
     enabled: Boolean(value.enabled),
     shape: modalShapes.some((shape) => shape.id === value.shape) ? value.shape : fallback.shape,
     material: modalMaterials.some((material) => material.id === value.material) ? value.material : fallback.material,
-    strikeU: number("strikeU"),
-    strikeV: number("strikeV"),
-    hardness: number("hardness"),
-    decay: number("decay"),
-    stretch: number("stretch"),
-    level: number("level"),
+    ...Object.fromEntries(["strikeU", "strikeV", "hardness", "decay", "stretch", "level"].map((key) => [key, number(key)])),
   };
 }
 

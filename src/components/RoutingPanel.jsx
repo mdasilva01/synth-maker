@@ -34,6 +34,33 @@ export function RoutingPanel({ modulation, oscillators = [], onChange, disabled 
     onChange({ modulators, routes: [...routes, { source, target: "filter", amount: defaultRouteAmount("filter") }] });
   }
 
+  // Every source as an option, by group, leaving out `skip` (a route can't
+  // be scaled by its own source).
+  const sourceOptions = (skip) => (
+    <>
+      {modulators.length > 0 && (
+        <optgroup label="Modulators">
+          {modulators
+            .filter((modulator) => modulator.id !== skip)
+            .map((modulator) => (
+              <option key={modulator.id} value={modulator.id}>
+                {getModulatorLabel(modulator.id)}
+              </option>
+            ))}
+        </optgroup>
+      )}
+      <optgroup label="Playing">
+        {builtinSources
+          .filter((item) => item.id !== skip)
+          .map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.label}
+            </option>
+          ))}
+      </optgroup>
+    </>
+  );
+
   return (
     <div className="mod-matrix">
       {routes.length === 0 ? (
@@ -73,22 +100,7 @@ export function RoutingPanel({ modulation, oscillators = [], onChange, disabled 
                 {sounding ? "On" : "Off"}
               </button>
               <select value={route.source} disabled={disabled} onChange={(e) => updateRoute(index, { source: e.target.value })} title={source?.note} aria-label={`Route ${index + 1} source`}>
-                {modulators.length > 0 && (
-                  <optgroup label="Modulators">
-                    {modulators.map((modulator) => (
-                      <option key={modulator.id} value={modulator.id}>
-                        {getModulatorLabel(modulator.id)}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                <optgroup label="Playing">
-                  {builtinSources.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.label}
-                    </option>
-                  ))}
-                </optgroup>
+                {sourceOptions()}
               </select>
               <ArrowRight size={12} className="mod-slot-arrow" aria-hidden="true" />
               <select value={route.target} disabled={disabled} onChange={(e) => updateRoute(index, { target: e.target.value })} aria-label={`Route ${index + 1} target`}>
@@ -119,26 +131,7 @@ export function RoutingPanel({ modulation, oscillators = [], onChange, disabled 
                 aria-label={`Route ${index + 1} via`}
               >
                 <option value="">None (full amount)</option>
-                {modulators.length > 0 && (
-                  <optgroup label="Modulators">
-                    {modulators
-                      .filter((modulator) => modulator.id !== route.source)
-                      .map((modulator) => (
-                        <option key={modulator.id} value={modulator.id}>
-                          {getModulatorLabel(modulator.id)}
-                        </option>
-                      ))}
-                  </optgroup>
-                )}
-                <optgroup label="Playing">
-                  {builtinSources
-                    .filter((item) => item.id !== route.source)
-                    .map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.label}
-                      </option>
-                    ))}
-                </optgroup>
+                {sourceOptions(route.source)}
               </select>
             </label>
             <SliderControl

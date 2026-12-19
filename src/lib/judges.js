@@ -45,7 +45,7 @@ export function notGoodChance(type, measures) {
 // score is the measure (signed), so a higher score is more of the word.
 // Opposites share a measure.
 const body = (m) => (m.b120_250 ?? 0) + (m.b250_500 ?? 0);
-export const timbreWords = {
+const timbreWords = {
   bright: (m) => Math.log2(Math.max(m.centroid ?? 20, 20)),
   dark: (m) => -Math.log2(Math.max(m.centroid ?? 20, 20)),
   thick: body,

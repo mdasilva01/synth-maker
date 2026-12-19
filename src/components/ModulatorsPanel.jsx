@@ -5,6 +5,7 @@ import { Section } from "./Section.jsx";
 import { SliderControl } from "./Controls.jsx";
 import { RateControl } from "./RateControl.jsx";
 import { ChoiceLabel, InfoTip } from "./Explain.jsx";
+import { ChoiceRow } from "./Toggles.jsx";
 import { ShapeEditor, WavePreview } from "./ShapeEditor.jsx";
 import { modulatorPreviewValues } from "../lib/visuals.js";
 import { buildPreset, shaperDivisions } from "../lib/shapes.js";
@@ -53,8 +54,7 @@ export function ModulatorsPanel({ modulation, oscillators = [], onChange, getPla
   function toggleOpen(id) {
     setOpenIds((current) => {
       const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      if (!next.delete(id)) next.add(id);
       return next;
     });
   }
@@ -129,19 +129,12 @@ export function ModulatorsPanel({ modulation, oscillators = [], onChange, getPla
             {modulator.kind === "lfo" && (
               <>
                 <ChoiceLabel id="lfoWave" choice={modulator.wave} />
-                <div className="segmented">
-                  {lfoWaves.map((wave) => (
-                    <button
-                      key={wave.id}
-                      type="button"
-                      className={modulator.wave === wave.id ? "active" : ""}
-                      disabled={disabled}
-                      onClick={() => set(wave.id === "custom" ? { wave: "custom" } : { wave: wave.id, shape: buildPreset(wave.id) })}
-                    >
-                      {wave.label}
-                    </button>
-                  ))}
-                </div>
+                <ChoiceRow
+                  options={lfoWaves.map((wave) => [wave.id, wave.label])}
+                  value={modulator.wave}
+                  disabled={disabled}
+                  onPick={(wave) => set(wave === "custom" ? { wave: "custom" } : { wave, shape: buildPreset(wave) })}
+                />
                 <ShapeEditor
                   shape={modulator.wave === "custom" ? modulator.shape : buildPreset(modulator.wave)}
                   bipolar={bipolar}
@@ -153,16 +146,7 @@ export function ModulatorsPanel({ modulation, oscillators = [], onChange, getPla
                 {/* Synced: a note length at the BPM (rhythmic movement). Free:
                     a speed in Hz whatever the tempo (vibrato, slow drifts). */}
                 <ChoiceLabel id="lfoTiming" choice={modulator.free ? "free" : "synced"} />
-                <div className="segmented">
-                  {[
-                    [false, "Synced"],
-                    [true, "Free"],
-                  ].map(([free, text]) => (
-                    <button key={text} type="button" className={Boolean(modulator.free) === free ? "active" : ""} disabled={disabled} onClick={() => set({ free })}>
-                      {text}
-                    </button>
-                  ))}
-                </div>
+                <ChoiceRow options={[[false, "Synced"], [true, "Free"]]} value={Boolean(modulator.free)} disabled={disabled} onPick={(free) => set({ free })} />
                 {modulator.free ? (
                   <SliderControl
                     info="lfoHz"
@@ -180,16 +164,7 @@ export function ModulatorsPanel({ modulation, oscillators = [], onChange, getPla
                   <RateControl info="lfoRate" label="Rate" division={modulator.division} disabled={disabled} onChange={set} />
                 )}
                 <ChoiceLabel id="lfoRestart" choice={modulator.retrigger ? "note" : "clock"} />
-                <div className="segmented">
-                  {[
-                    [true, "Each note"],
-                    [false, "Off"],
-                  ].map(([retrigger, text]) => (
-                    <button key={text} type="button" className={Boolean(modulator.retrigger) === retrigger ? "active" : ""} disabled={disabled} onClick={() => set({ retrigger })}>
-                      {text}
-                    </button>
-                  ))}
-                </div>
+                <ChoiceRow options={[[true, "Each note"], [false, "Off"]]} value={Boolean(modulator.retrigger)} disabled={disabled} onPick={(retrigger) => set({ retrigger })} />
                 <SliderControl
                   info="lfoFade"
                   label="Fade in"
@@ -208,21 +183,14 @@ export function ModulatorsPanel({ modulation, oscillators = [], onChange, getPla
             {modulator.kind === "env" && (
               <>
                 <ChoiceLabel id="envStyle" choice={modulator.style} />
-                <div className="segmented">
-                  {[["adsr", "ADSR"], ["curve", "Draw"]].map(([style, text]) => (
-                    <button key={style} type="button" className={modulator.style === style ? "active" : ""} disabled={disabled} onClick={() => set({ style })}>
-                      {text}
-                    </button>
-                  ))}
-                </div>
+                <ChoiceRow options={[["adsr", "ADSR"], ["curve", "Draw"]]} value={modulator.style} disabled={disabled} onPick={(style) => set({ style })} />
                 {modulator.style === "adsr" ? (
                   <>
                     <WavePreview className="wave-preview large" width={320} height={70} values={modulatorPreviewValues(modulator)} />
                     <div className="param-grid">
-                      <SliderControl info="envAttack" {...control(ranges.envelope.attack)} label="Attack" value={modulator.attack} disabled={disabled} onChange={(attack) => set({ attack })} />
-                      <SliderControl info="envDecay" {...control(ranges.envelope.decay)} label="Decay" value={modulator.decay} disabled={disabled} onChange={(decay) => set({ decay })} />
-                      <SliderControl info="envSustain" {...control(ranges.envelope.sustain)} label="Sustain" value={modulator.sustain} disabled={disabled} onChange={(sustain) => set({ sustain })} />
-                      <SliderControl info="envRelease" {...control(ranges.envelope.release)} label="Release" value={modulator.release} disabled={disabled} onChange={(release) => set({ release })} />
+                      {[["attack", "Attack"], ["decay", "Decay"], ["sustain", "Sustain"], ["release", "Release"]].map(([stage, text]) => (
+                        <SliderControl key={stage} info={`env${text}`} {...control(ranges.envelope[stage])} label={text} value={modulator[stage]} disabled={disabled} onChange={(value) => set({ [stage]: value })} />
+                      ))}
                     </div>
                   </>
                 ) : (
@@ -250,13 +218,14 @@ export function ModulatorsPanel({ modulation, oscillators = [], onChange, getPla
 
             <div className="modulator-footer">
               <InfoTip id="polarity" choice={modulator.polarity} />
-              <div className="segmented compact" title="Bipolar swings around the middle line; unipolar rises from the bottom">
-                {[["bipolar", "± Bipolar"], ["unipolar", "+ Unipolar"]].map(([polarity, text]) => (
-                  <button key={polarity} type="button" className={modulator.polarity === polarity ? "active" : ""} disabled={disabled} onClick={() => set({ polarity })}>
-                    {text}
-                  </button>
-                ))}
-              </div>
+              <ChoiceRow
+                className="segmented compact"
+                title="Bipolar swings around the middle line; unipolar rises from the bottom"
+                options={[["bipolar", "± Bipolar"], ["unipolar", "+ Unipolar"]]}
+                value={modulator.polarity}
+                disabled={disabled}
+                onPick={(polarity) => set({ polarity })}
+              />
               <select
                 value=""
                 disabled={disabled || routingDisabled || routes.length >= maxRoutes}

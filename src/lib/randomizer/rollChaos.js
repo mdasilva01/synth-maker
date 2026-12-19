@@ -74,6 +74,10 @@ function roll(patch, { isLocked }) {
   } = setters;
 
   const coin = () => Math.random() < 0.5;
+  // Draws across a setting's whole range (lib/ranges.js).
+  const intIn = ({ min, max }) => randInt(min, max);
+  const evenIn = ({ min, max }, decimals) => round(uniform(min, max), decimals);
+  const logIn = ({ min, max }) => logUniform(min, max);
   const divisions = Object.keys(shaperDivisions);
   const unlocked = (key) => !isLocked(key);
 
@@ -96,17 +100,17 @@ function roll(patch, { isLocked }) {
         enabled: on,
         type,
         wave: type === "draw" ? randomWaveShape({ jagged: coin(), bends: true }) : osc.wave,
-        octave: randInt(ranges.osc.octave.min, ranges.osc.octave.max),
-        semi: randInt(ranges.osc.semi.min, ranges.osc.semi.max),
-        detune: randInt(ranges.osc.detune.min, ranges.osc.detune.max),
-        gain: round(uniform(ranges.osc.gain.min, ranges.osc.gain.max), 2),
-        pan: round(uniform(ranges.osc.pan.min, ranges.osc.pan.max), 2),
-        unison: randInt(ranges.osc.unison.min, ranges.osc.unison.max),
-        unisonSpread: randInt(ranges.osc.unisonSpread.min, ranges.osc.unisonSpread.max),
-        skew: round(uniform(ranges.osc.skew.min, ranges.osc.skew.max), 2),
+        octave: intIn(ranges.osc.octave),
+        semi: intIn(ranges.osc.semi),
+        detune: intIn(ranges.osc.detune),
+        gain: evenIn(ranges.osc.gain, 2),
+        pan: evenIn(ranges.osc.pan, 2),
+        unison: intIn(ranges.osc.unison),
+        unisonSpread: intIn(ranges.osc.unisonSpread),
+        skew: evenIn(ranges.osc.skew, 2),
         mod,
-        fmIndex: round(uniform(ranges.osc.fmIndex.min, ranges.osc.fmIndex.max), 2),
-        syncRatio: round(uniform(ranges.osc.syncRatio.min, ranges.osc.syncRatio.max), 2),
+        fmIndex: evenIn(ranges.osc.fmIndex, 2),
+        syncRatio: evenIn(ranges.osc.syncRatio, 2),
         modRatio: pick(fmRatios),
         table: pick(builtInTables).id,
         tablePosition: round(uniform(0, 1), 2),
@@ -116,13 +120,13 @@ function roll(patch, { isLocked }) {
 
   const noiseFree = unlocked("group-noise");
   const nextNoise = noiseFree ? coin() : noiseEnabled;
-  const nextNoiseLevel = noiseFree ? round(uniform(ranges.noiseLevel.min, ranges.noiseLevel.max), 3) : noiseLevel;
+  const nextNoiseLevel = noiseFree ? evenIn(ranges.noiseLevel, 3) : noiseLevel;
   if (noiseFree) {
     setNoiseEnabled(nextNoise);
     setNoiseLevel(nextNoiseLevel);
     setNoiseFilterType(pick(noiseFilterTypes)[0]);
-    setNoiseColor(Math.round(logUniform(ranges.noiseColor.min, ranges.noiseColor.max)));
-    setNoiseResonance(randInt(ranges.noiseResonance.min, ranges.noiseResonance.max));
+    setNoiseColor(Math.round(logIn(ranges.noiseColor)));
+    setNoiseResonance(intIn(ranges.noiseResonance));
     setNoiseSnap(pick(noiseSnaps)[0]);
     // Half last the note; half fade on their own, from a click to 4 s.
     setNoiseDecay(coin() ? 0 : round(logUniform(0.005, 4), 3));
@@ -138,7 +142,7 @@ function roll(patch, { isLocked }) {
       strikeU: round(uniform(0, 1), 2),
       strikeV: round(uniform(0, 1), 2),
       hardness: round(uniform(0, 1), 2),
-      decay: round(logUniform(ranges.object.decay.min, ranges.object.decay.max), 2),
+      decay: round(logIn(ranges.object.decay), 2),
       stretch: round(uniform(-0.5, 0.5), 2),
       level: round(uniform(0, 1), 2),
     };
@@ -153,10 +157,11 @@ function roll(patch, { isLocked }) {
   const oscillatorsSound = oscillatorsEnabled && nextOscillators.some((osc) => osc.enabled && osc.gain >= 0.1);
   const noiseSounds = nextNoise && nextNoiseLevel >= 0.03;
   const objectSounds = nextModal.enabled && nextModal.level >= 0.2;
-  if (!sourcesEnabled || (!oscillatorsSound && !noiseSounds && !objectSounds)) {
-    const free = nextOscillators.filter((osc) => oscillatorsFree && !isLocked(`osc-${osc.id}`));
+  const anySounds = oscillatorsSound || noiseSounds || objectSounds;
+  if (!sourcesEnabled || !anySounds) {
     let fixed = false;
-    if (!oscillatorsSound && !noiseSounds && !objectSounds) {
+    if (!anySounds) {
+      const free = nextOscillators.filter((osc) => oscillatorsFree && !isLocked(`osc-${osc.id}`));
       if (free.length) {
         const chosen = pick(free).id;
         nextOscillators = nextOscillators.map((osc) => (osc.id === chosen ? { ...osc, added: true, enabled: true, gain: Math.max(osc.gain, 0.3) } : osc));
@@ -168,7 +173,7 @@ function roll(patch, { isLocked }) {
         fixed = true;
       }
     }
-    if (!sourcesEnabled && (fixed || oscillatorsSound || noiseSounds || objectSounds)) setSourcesEnabled(true);
+    if (!sourcesEnabled && (fixed || anySounds)) setSourcesEnabled(true);
   }
   if (oscillatorsFree) setOscillators(nextOscillators);
 
@@ -181,15 +186,15 @@ function roll(patch, { isLocked }) {
     setGlideTime(round(Math.round(logUniform(0.001, 1) / 0.005) * 0.005, 3));
   }
   if (unlocked("group-envelope")) {
-    setAttack(round(logUniform(ranges.attack.min, ranges.attack.max), 3));
+    setAttack(round(logIn(ranges.attack), 3));
     setDecay(round(logUniform(0.001, 4), 3));
     setSustain(round(uniform(0, 1), 2));
-    setRelease(round(logUniform(ranges.release.min, ranges.release.max), 2));
+    setRelease(round(logIn(ranges.release), 2));
   }
 
   if (unlocked("group-filter")) {
-    const cutoff = Math.round(logUniform(ranges.filterCutoff.min, ranges.filterCutoff.max));
-    const cutoff2 = Math.round(logUniform(ranges.filter2Cutoff.min, ranges.filter2Cutoff.max));
+    const cutoff = Math.round(logIn(ranges.filterCutoff));
+    const cutoff2 = Math.round(logIn(ranges.filter2Cutoff));
     const type = pick(filterTypes);
     const type2 = pick(filter2Types);
     setFilterEnabled(coin());
@@ -197,13 +202,13 @@ function roll(patch, { isLocked }) {
     setFilterCutoff(cutoff);
     // Resonance in %, up to the ear guard for that type and cutoff.
     setFilterResonance(randInt(0, maxResonanceAt(type, cutoff)));
-    setFilterKeytrack(randInt(ranges.filterKeytrack.min, ranges.filterKeytrack.max));
+    setFilterKeytrack(intIn(ranges.filterKeytrack));
     setFilterVowel(round(uniform(0, 4), 2));
     setFilter2Enabled(coin());
     setFilter2Type(type2);
     setFilter2Cutoff(cutoff2);
     setFilter2Resonance(randInt(0, maxResonanceAt(type2, cutoff2)));
-    setFilter2Keytrack(randInt(ranges.filter2Keytrack.min, ranges.filter2Keytrack.max));
+    setFilter2Keytrack(intIn(ranges.filter2Keytrack));
     setFilter2Routing(coin() ? "serial" : "parallel");
   }
 
@@ -217,7 +222,6 @@ function roll(patch, { isLocked }) {
     // subset is kept; any that would loop are dropped.
     let next = { modulators: [], routes: [] };
     const routeSources = [];
-    const addRoutes = (id) => routeSources.push(id);
     for (let i = randInt(0, maxLfos); i > 0; i--) {
       const id = nextModulatorId(next.modulators, "lfo");
       const wave = pick(lfoWaves).id;
@@ -236,7 +240,7 @@ function roll(patch, { isLocked }) {
           fade: coin() ? 0 : round(logUniform(0.01, 4), 2),
         })
       );
-      addRoutes(id);
+      routeSources.push(id);
     }
     for (let i = randInt(0, maxEnvelopes); i > 0; i--) {
       const id = nextModulatorId(next.modulators, "env");
@@ -253,9 +257,9 @@ function roll(patch, { isLocked }) {
           division: pick(divisions),
         })
       );
-      addRoutes(id);
+      routeSources.push(id);
     }
-    builtinSources.forEach((source) => addRoutes(source.id));
+    builtinSources.forEach((source) => routeSources.push(source.id));
     const targetIds = listModTargets({ oscillators: nextOscillators, modulators: next.modulators }).flatMap((group) => group.targets.map((target) => target.id));
     const viaIds = [...next.modulators.map((modulator) => modulator.id), ...builtinSources.map((source) => source.id)];
     routeSources.forEach((id) => {
@@ -275,7 +279,7 @@ function roll(patch, { isLocked }) {
   }
 
   if (unlocked("group-texture")) {
-    const tone = Math.round(logUniform(ranges.toneCutoff.min, ranges.toneCutoff.max));
+    const tone = Math.round(logIn(ranges.toneCutoff));
     setDriveEnabled(coin());
     setDistortionType(pick(distortionTypes));
     setDrive(round(uniform(0, 1), 2));

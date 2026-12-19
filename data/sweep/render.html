@@ -1,0 +1,67 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Step sensitivity renders</title>
+<p id="status">Starting…</p>
+<script type="module">
+  // Renders and measures every job of a sweep run (make.mjs), silently, and
+  // posts each to the collector: python3 data/checkup/scripts/server.py sweep-<run>
+  // writes data/checkup/renders/sweep-<run>.jsonl. Resumes where it left off,
+  // so several tabs can share a run (?part=0&parts=2 splits the jobs;
+  // &reverse=1 walks a part from its end, so a second tab can share it, and
+  // every tab re-reads what's done every 25 jobs so they meet with little overlap).
+  // Phrases play an octave down (shift -7), as the drift test's did.
+  import { renderPatch } from "/src/audio/batch.js";
+  import { measureRender } from "/src/audio/measures.js";
+  import { readPatch } from "/src/lib/patchFile.js";
+  import { typePhrase } from "/src/lib/phrases.js";
+  const params = new URLSearchParams(location.search);
+  const run = params.get("run") ?? "main";
+  const shift = Number(params.get("shift") ?? -7);
+  const part = Number(params.get("part") ?? 0);
+  const parts = Number(params.get("parts") ?? 1);
+  const limit = Number(params.get("limit") ?? Infinity);
+  const reverse = params.get("reverse") === "1";
+
+  const status = document.getElementById("status");
+  const jobs = (await (await fetch(`/data/sweep/${run}/jobs.json`)).json()).filter((_, i) => i % parts === part).slice(0, limit);
+  if (reverse) jobs.reverse();
+  const readDone = async () => new Set(await (await fetch("http://127.0.0.1:8787/")).json());
+  const countDone = () => jobs.filter((job) => done.has(job.id)).length;
+  let done = await readDone();
+  let count = countDone();
+  const errors = [];
+  const started = performance.now();
+  let rendered = 0;
+  let sinceRead = 0;
+  for (const job of jobs) {
+    if (++sinceRead >= 25) {
+      done = await readDone();
+      count = countDone();
+      sinceRead = 0;
+    }
+    if (done.has(job.id)) continue;
+    try {
+      const t0 = performance.now();
+      const patch = readPatch(job.patch);
+      const phrase = typePhrase(job.type).map((e) => ({ ...e, keys: e.keys.map((k) => k + shift) }));
+      const result = await renderPatch(patch, { phrase });
+      const measures = measureRender(result);
+      await fetch("http://127.0.0.1:8787/", { method: "POST", body: JSON.stringify({ id: job.id, duration: result.duration, measures, elapsed: Math.round(performance.now() - t0) }) });
+      count++;
+      rendered++;
+      // Memory builds up across renders (long ones most), so the tab starts
+      // over every 25 renders; it resumes from what the collector has.
+      if (rendered >= 25) {
+        location.reload();
+        await new Promise(() => {});
+      }
+    } catch (e) {
+      errors.push(`${job.id}: ${e.message}`);
+    }
+    const rate = rendered / ((performance.now() - started) / 1000);
+    const left = (jobs.length - count) / Math.max(rate, 0.01) / 60;
+    status.textContent = `${count} / ${jobs.length} · ${rate.toFixed(1)}/s · about ${left.toFixed(0)} min left${errors.length ? ` · ${errors.length} errors` : ""}`;
+  }
+  status.textContent += " · finished";
+  window.__errors = errors;
+</script>

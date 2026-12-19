@@ -8,6 +8,7 @@
 // Pure like the rolls: it returns the changes, every number in its range
 // (lib/ranges.js), locked groups and settings left alone.
 
+import { clamp, pick } from "../helpers.js";
 import { sanitizeModulation } from "../modulation.js";
 import { distortionTypes } from "../patchDefaults.js";
 import { clampChanges } from "../ranges.js";
@@ -87,7 +88,7 @@ function moved(value, how, amount) {
  */
 export function nudgePatch(patch, { amount = 0.25, isLocked = () => false, random, share = 0.5 } = {}) {
   return withRandom(random, () => {
-    const a = Math.min(1, Math.max(0, amount));
+    const a = clamp(amount, 0, 1);
     const changes = {};
     const moves = () => Math.random() < share;
     // A choice switches only on bigger nudges, and rarely then.
@@ -97,9 +98,7 @@ export function nudgePatch(patch, { amount = 0.25, isLocked = () => false, rando
       if (!moves() || isLocked(group)) continue;
       changes[field] = moved(patch[field], how, a);
     }
-    if (switches() && !isLocked("group-texture")) {
-      changes.distortionType = distortionTypes[Math.floor(Math.random() * distortionTypes.length)];
-    }
+    if (switches() && !isLocked("group-texture")) changes.distortionType = pick(distortionTypes);
 
     if (!isLocked("group-oscillators")) {
       changes.oscillators = patch.oscillators.map((osc) => {
@@ -109,7 +108,7 @@ export function nudgePatch(patch, { amount = 0.25, isLocked = () => false, rando
           if ((applies && !applies(osc)) || !moves()) continue;
           next[field] = moved(osc[field], how, a);
         }
-        if (plainWaves.includes(osc.type) && switches()) next.type = plainWaves[Math.floor(Math.random() * plainWaves.length)];
+        if (plainWaves.includes(osc.type) && switches()) next.type = pick(plainWaves);
         return next;
       });
     }
@@ -127,7 +126,7 @@ export function nudgePatch(patch, { amount = 0.25, isLocked = () => false, rando
       changes.modulation = sanitizeModulation({
         modulators: patch.modulation.modulators.map((modulator) =>
           modulator.kind === "lfo" && !modulator.sync && moves()
-            ? { ...modulator, rate: Math.min(80, Math.max(0.02, moved(modulator.rate, { octaves: 1 }, a))) }
+            ? { ...modulator, rate: clamp(moved(modulator.rate, { octaves: 1 }, a), 0.02, 80) }
             : modulator
         ),
         routes: patch.modulation.routes.map((route) => (moves() ? { ...route, amount: Number(moved(route.amount, { octaves: 0.8 }, a).toFixed(2)) } : route)),
@@ -141,9 +140,10 @@ export function nudgePatch(patch, { amount = 0.25, isLocked = () => false, rando
 // Numbers rounded as the controls show them, and whole where they must be.
 const whole = new Set(["filterResonance", "filterKeytrack", "filter2Resonance", "noiseResonance", "toneResonance", "filterCutoff", "filter2Cutoff", "noiseColor", "toneCutoff", "detune", "unisonSpread"]);
 const roundTo = (field, value) => (typeof value !== "number" ? value : whole.has(field) ? Math.round(value) : Number(value.toFixed(3)));
+const roundFields = (object) => Object.fromEntries(Object.entries(object).map(([field, value]) => [field, roundTo(field, value)]));
 function roundAll(changes, patch) {
-  const out = Object.fromEntries(Object.entries(changes).map(([field, value]) => [field, roundTo(field, value)]));
-  if (out.oscillators) out.oscillators = out.oscillators.map((osc, i) => (osc === patch.oscillators[i] ? osc : Object.fromEntries(Object.entries(osc).map(([field, value]) => [field, roundTo(field, value)]))));
-  if (out.modal) out.modal = Object.fromEntries(Object.entries(out.modal).map(([field, value]) => [field, roundTo(field, value)]));
+  const out = roundFields(changes);
+  if (out.oscillators) out.oscillators = out.oscillators.map((osc, i) => (osc === patch.oscillators[i] ? osc : roundFields(osc)));
+  if (out.modal) out.modal = roundFields(out.modal);
   return out;
 }

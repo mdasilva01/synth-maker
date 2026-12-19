@@ -18,24 +18,14 @@ export const qualityOptions = [
   { id: "balanced", label: "Balanced", note: "playable range with a mix of clean and dirty effects" },
   { id: "industrial", label: "Industrial", note: "more oscillators, noise, crush, ring mod, and reverb" },
 ];
-// Grouped in the Type menu: Pitched, Drums, FX.
+// Grouped in the Type menu: Pitched, FX.
 export const synthTypeOptions = [
   { id: "lead", label: "Lead", group: "Pitched", note: "bright, present, playable melodic synth" },
   { id: "pad", label: "Pad", group: "Pitched", note: "wide sustained tone with slower movement" },
   { id: "bass", label: "Bass", group: "Pitched", note: "low, tight, weight-forward patch" },
   { id: "pluck", label: "Pluck", group: "Pitched", note: "short struck synth for riffs and arps" },
-  { id: "kick", label: "Kick", group: "Drums", note: "short low transient with pitch drop energy" },
-  { id: "snare", label: "Snare", group: "Drums", note: "noise-forward mid hit with quick body" },
-  { id: "clap", label: "Clap", group: "Drums", note: "bright noisy snap with a short room tail" },
-  { id: "hat", label: "Hat", group: "Drums", note: "tight high metallic/noise percussion" },
-  { id: "cymbal", label: "Cymbal", group: "Drums", note: "long bright metallic wash" },
-  { id: "tom", label: "Tom", group: "Drums", note: "pitched drum body with a falling hit" },
-  { id: "rim", label: "Rim", group: "Drums", note: "short woody click with narrow tone" },
-  { id: "perc", label: "Perc", group: "Drums", note: "compact synthetic percussion hit" },
   { id: "riser", label: "Riser", group: "FX", note: "builds up over one to four bars" },
   { id: "downlifter", label: "Downlifter", group: "FX", note: "falls away over one to four bars" },
-  { id: "impact", label: "Impact", group: "FX", note: "a deep boom that marks a drop" },
-  { id: "zap", label: "Zap", group: "FX", note: "a quick laser or blip" },
   { id: "drone", label: "Drone", group: "FX", note: "a wide low bed that swells over several bars" },
 ];
 export const fxTypes = synthTypeOptions.filter((option) => option.group === "FX").map((option) => option.id);
@@ -89,20 +79,7 @@ export const ringRatios = [0.5, 1, 1.41, 1.5, 2, 2.5, 3, 4, 5, 6, 8];
 export const chromaticNotes = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 // Every key, black keys spelled as sharps. The value is what the note maths
 // reads (C#); the label is how the menu shows it (C♯).
-export const rootOptions = [
-  ["C", "C"],
-  ["C#", "C♯"],
-  ["D", "D"],
-  ["D#", "D♯"],
-  ["E", "E"],
-  ["F", "F"],
-  ["F#", "F♯"],
-  ["G", "G"],
-  ["G#", "G♯"],
-  ["A", "A"],
-  ["A#", "A♯"],
-  ["B", "B"],
-];
+export const rootOptions = chromaticNotes.map((note) => [note, note.replace("#", "♯")]);
 export const maxLiveVoices = 10;
 
 // How long a note plays: "key" while the key is held (the usual), or at
